@@ -19,7 +19,10 @@ const DashboardLayout = ({ children }: { children: React.ReactNode }) => (
 
 const Dashboard = () => (
   <div className="animate-fade-in">
-    <h1 className="text-2xl font-bold mb-6">Tableau de bord</h1>
+    <div className="flex items-center gap-4 mb-6">
+      <img src="/stafftool.png" alt="StaffTool Logo" className="h-8" />
+      <h1 className="text-2xl font-bold">Tableau de bord</h1>
+    </div>
     <p>Contenu du tableau de bord à venir...</p>
   </div>
 );
