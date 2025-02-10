@@ -67,7 +67,7 @@ export function CreateClientForm() {
   async function onSubmit(values: z.infer<typeof clientSchema>) {
     setIsLoading(true);
     try {
-      const { error } = await supabase.from("clients").insert([values]);
+      const { error } = await supabase.from("clients").insert(values);
 
       if (error) throw error;
 
