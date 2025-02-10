@@ -32,6 +32,8 @@ const clientSchema = z.object({
   type: z.string().min(1, "La typologie est requise"),
 });
 
+type ClientFormValues = z.infer<typeof clientSchema>;
+
 const sectors = [
   "Immobilier",
   "BAF",
@@ -55,7 +57,7 @@ export function CreateClientForm() {
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(false);
 
-  const form = useForm<z.infer<typeof clientSchema>>({
+  const form = useForm<ClientFormValues>({
     resolver: zodResolver(clientSchema),
     defaultValues: {
       name: "",
@@ -64,10 +66,14 @@ export function CreateClientForm() {
     },
   });
 
-  async function onSubmit(values: z.infer<typeof clientSchema>) {
+  async function onSubmit(values: ClientFormValues) {
     setIsLoading(true);
     try {
-      const { error } = await supabase.from("clients").insert(values);
+      const { error } = await supabase.from("clients").insert({
+        name: values.name,
+        sector: values.sector,
+        type: values.type,
+      });
 
       if (error) throw error;
 
