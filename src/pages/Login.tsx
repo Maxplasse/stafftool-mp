@@ -6,7 +6,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { Lock } from "lucide-react";
 
 const Login = () => {
   const [email, setEmail] = useState("");
@@ -34,10 +33,7 @@ const Login = () => {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary-light via-background to-background p-4">
       <div className="w-full max-w-md space-y-8 animate-fade-in">
         <div className="text-center">
-          <h1 className="text-4xl font-bold tracking-tight text-gray-900 flex items-center justify-center gap-2">
-            <Lock className="w-8 h-8 text-primary" />
-            ActivitySync
-          </h1>
+          <img src="/stafftool.png" alt="StaffTool Logo" className="h-12 mx-auto mb-4" />
           <p className="mt-2 text-sm text-gray-600">
             Gestion des temps et suivi des activités
           </p>
