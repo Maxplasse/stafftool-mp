@@ -61,9 +61,8 @@ export function CreateMissionForm({ onSuccess }: Props) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("user_roles")
-        .select("user_id, profiles:profiles(*)")
-        .eq("role", "manager")
-        .not("profiles", "is", null);
+        .select("user_id, users:profiles(full_name)")
+        .eq("role", "manager");
       if (error) throw error;
       return data;
     },
@@ -136,7 +135,7 @@ export function CreateMissionForm({ onSuccess }: Props) {
                 <SelectContent>
                   {managers.map((manager) => (
                     <SelectItem key={manager.user_id} value={manager.user_id}>
-                      {manager.profiles.full_name}
+                      {manager.users?.full_name}
                     </SelectItem>
                   ))}
                 </SelectContent>
