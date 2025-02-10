@@ -9,6 +9,74 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      clients: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      missions: {
+        Row: {
+          client_id: string
+          created_at: string
+          end_date: string
+          id: string
+          label: string
+          manager_id: string
+          start_date: string
+          status: Database["public"]["Enums"]["mission_status"]
+          type: Database["public"]["Enums"]["mission_type"]
+          updated_at: string
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          end_date: string
+          id?: string
+          label: string
+          manager_id: string
+          start_date: string
+          status: Database["public"]["Enums"]["mission_status"]
+          type: Database["public"]["Enums"]["mission_type"]
+          updated_at?: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          end_date?: string
+          id?: string
+          label?: string
+          manager_id?: string
+          start_date?: string
+          status?: Database["public"]["Enums"]["mission_status"]
+          type?: Database["public"]["Enums"]["mission_type"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "missions_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string
@@ -63,6 +131,8 @@ export type Database = {
     }
     Enums: {
       app_role: "admin" | "manager" | "consultant"
+      mission_status: "pipeline" | "signed" | "completed"
+      mission_type: "internal" | "billable"
     }
     CompositeTypes: {
       [_ in never]: never

@@ -7,6 +7,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Sidebar } from "@/components/Sidebar";
 import Login from "./pages/Login";
 import NotFound from "./pages/NotFound";
+import Missions from "./pages/Missions";
 
 const queryClient = new QueryClient();
 
@@ -19,7 +20,7 @@ const DashboardLayout = ({ children }: { children: React.ReactNode }) => (
 
 const Dashboard = () => (
   <div className="animate-fade-in">
-    <h1 className="text-2xl font-bold mb-6">Tableau de bord</h1>
+    <h1 className="text-2xl font-bold">Tableau de bord</h1>
     <p>Contenu du tableau de bord à venir...</p>
   </div>
 );
@@ -40,6 +41,14 @@ const App = () => (
               </DashboardLayout>
             }
           />
+          <Route
+            path="/missions"
+            element={
+              <DashboardLayout>
+                <Missions />
+              </DashboardLayout>
+            }
+          />
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
@@ -49,4 +58,3 @@ const App = () => (
 );
 
 export default App;
-
