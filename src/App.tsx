@@ -8,6 +8,7 @@ import { Sidebar } from "@/components/Sidebar";
 import Login from "./pages/Login";
 import NotFound from "./pages/NotFound";
 import Missions from "./pages/Missions";
+import Activities from "./pages/Activities";
 
 const queryClient = new QueryClient();
 
@@ -46,6 +47,14 @@ const App = () => (
             element={
               <DashboardLayout>
                 <Missions />
+              </DashboardLayout>
+            }
+          />
+          <Route
+            path="/activities"
+            element={
+              <DashboardLayout>
+                <Activities />
               </DashboardLayout>
             }
           />
