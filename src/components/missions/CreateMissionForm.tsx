@@ -33,10 +33,19 @@ interface Props {
 export function CreateMissionForm({ onSuccess }: Props) {
   const form = useForm<MissionFormValues>({
     resolver: zodResolver(formSchema),
+    defaultValues: {
+      label: "",
+      client_id: "",
+      manager_id: "",
+      type: "billable",
+      status: "pipeline",
+      start_date: "",
+      end_date: "",
+    },
   });
 
-  async function onSubmit(data: MissionFormValues) {
-    const { error } = await supabase.from("missions").insert(data);
+  async function onSubmit(values: MissionFormValues) {
+    const { error } = await supabase.from("missions").insert(values);
     if (error) throw error;
     if (onSuccess) onSuccess();
   }

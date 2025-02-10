@@ -17,7 +17,10 @@ export const useMissionFormData = () => {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("user_roles")
-        .select("user_id, users:profiles(full_name)")
+        .select(`
+          user_id,
+          profile:profiles!user_roles_user_id_fkey(full_name)
+        `)
         .eq("role", "manager");
       if (error) throw error;
       return data;
