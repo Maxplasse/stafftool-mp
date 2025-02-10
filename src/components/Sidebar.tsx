@@ -77,7 +77,7 @@ export function Sidebar({ userRole = "consultant" }: SidebarProps) {
     >
       <div className="flex h-14 items-center justify-between px-4 border-b">
         {!isCollapsed && (
-          <span className="font-semibold text-primary">ActivitySync</span>
+          <img src="/stafftool.png" alt="StaffTool Logo" className="h-6" />
         )}
         <Button
           variant="ghost"
@@ -124,4 +124,4 @@ export function Sidebar({ userRole = "consultant" }: SidebarProps) {
       </div>
     </div>
   );
-};
+}
