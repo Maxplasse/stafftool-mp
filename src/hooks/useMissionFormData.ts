@@ -19,7 +19,7 @@ export const useMissionFormData = () => {
         .from("user_roles")
         .select(`
           user_id,
-          profiles (
+          user:profiles!user_roles_user_id_fkey (
             full_name
           )
         `)

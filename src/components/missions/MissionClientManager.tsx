@@ -66,7 +66,7 @@ export function MissionClientManager({ form }: Props) {
               <SelectContent>
                 {managers.map((manager) => (
                   <SelectItem key={manager.user_id} value={manager.user_id}>
-                    {manager.profiles?.full_name}
+                    {manager.user.full_name}
                   </SelectItem>
                 ))}
               </SelectContent>
