@@ -1,4 +1,3 @@
-
 import { useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -12,6 +11,7 @@ import {
   ChevronLeft,
   LogOut,
   Menu,
+  Users,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -39,6 +39,12 @@ const navItems: NavItem[] = [
     title: "Missions",
     icon: Briefcase,
     href: "/missions",
+    roles: ["admin", "manager", "consultant"],
+  },
+  {
+    title: "Clients",
+    icon: Users,
+    href: "/clients",
     roles: ["admin", "manager", "consultant"],
   },
   {

@@ -26,6 +26,13 @@ const Dashboard = () => (
   </div>
 );
 
+const Clients = () => (
+  <div className="animate-fade-in">
+    <h1 className="text-2xl font-bold">Clients</h1>
+    <p>Page des clients à venir...</p>
+  </div>
+);
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
@@ -55,6 +62,14 @@ const App = () => (
             element={
               <DashboardLayout>
                 <Activities />
+              </DashboardLayout>
+            }
+          />
+          <Route
+            path="/clients"
+            element={
+              <DashboardLayout>
+                <Clients />
               </DashboardLayout>
             }
           />
