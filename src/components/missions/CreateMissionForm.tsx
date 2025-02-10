@@ -45,7 +45,15 @@ export function CreateMissionForm({ onSuccess }: Props) {
   });
 
   async function onSubmit(values: MissionFormValues) {
-    const { error } = await supabase.from("missions").insert(values);
+    const { error } = await supabase.from("missions").insert({
+      label: values.label,
+      client_id: values.client_id,
+      manager_id: values.manager_id,
+      type: values.type,
+      status: values.status,
+      start_date: values.start_date,
+      end_date: values.end_date,
+    });
     if (error) throw error;
     if (onSuccess) onSuccess();
   }
