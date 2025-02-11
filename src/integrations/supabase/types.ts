@@ -147,6 +147,7 @@ export type Database = {
           daily_rate: number | null
           id: string
           mission_id: string
+          monthly_days: Json[] | null
           revenue: number | null
           validated: boolean | null
         }
@@ -156,6 +157,7 @@ export type Database = {
           daily_rate?: number | null
           id?: string
           mission_id: string
+          monthly_days?: Json[] | null
           revenue?: number | null
           validated?: boolean | null
         }
@@ -165,6 +167,7 @@ export type Database = {
           daily_rate?: number | null
           id?: string
           mission_id?: string
+          monthly_days?: Json[] | null
           revenue?: number | null
           validated?: boolean | null
         }
