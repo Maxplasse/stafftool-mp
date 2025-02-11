@@ -25,6 +25,7 @@ const formSchema = z.object({
   start_date: z.string().min(1, "La date de début est requise"),
   end_date: z.string().min(1, "La date de fin est requise"),
   consultants: z.array(z.string().uuid()).default([]),
+  consultant_days: z.record(z.string(), z.number()).default({}),
 });
 
 export type MissionFormValues = z.infer<typeof formSchema>;

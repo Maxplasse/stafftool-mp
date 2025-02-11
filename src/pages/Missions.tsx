@@ -18,6 +18,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useAuthCheck } from "@/hooks/useAuthCheck";
 import { Input } from "@/components/ui/input";
+import { MissionDetailsDialog } from "@/components/missions/MissionDetailsDialog";
 
 const currentYear = new Date().getFullYear();
 const years = Array.from({ length: 5 }, (_, i) => currentYear + i);
@@ -25,7 +26,8 @@ const years = Array.from({ length: 5 }, (_, i) => currentYear + i);
 export default function Missions() {
   useAuthCheck();
   const [selectedYear, setSelectedYear] = useState(currentYear.toString());
-  const [open, setOpen] = useState(false);
+  const [createFormOpen, setCreateFormOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [selectedMission, setSelectedMission] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const { toast } = useToast();
@@ -35,7 +37,6 @@ export default function Missions() {
     queryFn: async () => {
       console.log("Fetching missions...");
       
-      // First, get the user's role
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error("No session");
       
@@ -50,7 +51,6 @@ export default function Missions() {
       const isAdminOrManager = userRoles?.some(ur => ["admin", "manager"].includes(ur.role));
       console.log("Is admin or manager:", isAdminOrManager);
 
-      // If admin/manager, fetch all missions
       if (isAdminOrManager) {
         const { data, error } = await supabase
           .from("missions")
@@ -68,7 +68,6 @@ export default function Missions() {
         return data || [];
       }
       
-      // If consultant, only fetch assigned missions
       const { data, error } = await supabase
         .from("mission_consultants")
         .select(`
@@ -86,7 +85,6 @@ export default function Missions() {
       console.log("Consultant missions:", data);
       if (error) throw error;
       
-      // Transform the data to match the expected format
       return data?.map(item => item.mission) || [];
     },
   });
@@ -117,7 +115,7 @@ export default function Missions() {
   };
 
   const handleSuccess = () => {
-    setOpen(false);
+    setCreateFormOpen(false);
     setSelectedMission(null);
     toast({
       title: selectedMission ? "Mission mise à jour" : "Mission créée",
@@ -129,12 +127,7 @@ export default function Missions() {
 
   const handleMissionSelect = (mission: any) => {
     setSelectedMission(mission);
-    setOpen(true);
-  };
-
-  const handleClose = () => {
-    setOpen(false);
-    setSelectedMission(null);
+    setDetailsOpen(true);
   };
 
   return (
@@ -168,9 +161,9 @@ export default function Missions() {
           </div>
         </div>
 
-        <Sheet open={open} onOpenChange={setOpen}>
+        <Sheet open={createFormOpen} onOpenChange={setCreateFormOpen}>
           <SheetTrigger asChild>
-            <Button onClick={() => setOpen(true)}>
+            <Button>
               <Plus className="h-4 w-4 mr-2" />
               Nouvelle mission
             </Button>
@@ -178,15 +171,14 @@ export default function Missions() {
           <SheetContent className="w-[600px] overflow-hidden flex flex-col">
             <SheetHeader>
               <SheetTitle>
-                {selectedMission ? `Modifier ${selectedMission.label}` : "Créer une nouvelle mission"}
+                Créer une nouvelle mission
               </SheetTitle>
             </SheetHeader>
             <ScrollArea className="flex-1">
               <div className="pr-4">
                 <CreateMissionForm 
                   onSuccess={handleSuccess} 
-                  mission={selectedMission}
-                  onClose={handleClose}
+                  onClose={() => setCreateFormOpen(false)}
                 />
               </div>
             </ScrollArea>
@@ -247,6 +239,17 @@ export default function Missions() {
           </div>
         )}
       </div>
+
+      {selectedMission && (
+        <MissionDetailsDialog
+          mission={selectedMission}
+          isOpen={detailsOpen}
+          onClose={() => {
+            setDetailsOpen(false);
+            setSelectedMission(null);
+          }}
+        />
+      )}
     </div>
   );
 }
