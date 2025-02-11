@@ -72,7 +72,7 @@ export default function Activities() {
 
         <TabsContent value="cra" className="space-y-8">
           {/* Missions Client */}
-          <div className="space-y-4">
+          <div className="space-y-4 mt-8">
             <h2 className="text-lg font-semibold px-1">Missions Client</h2>
             <div className="space-y-3">
               {clientMissions.map((mission) => (
@@ -111,17 +111,15 @@ export default function Activities() {
             </div>
           </div>
 
-          {/* Calendrier pleine largeur */}
-          <div className="w-full">
-            <Calendar
-              mode="single"
-              month={new Date(selectedYear, selectedMonth - 1)}
-              locale={fr}
-              weekStartsOn={1}
-              className="w-full"
-              selected={new Date()}
-            />
-          </div>
+          {/* Calendrier */}
+          <Calendar
+            mode="single"
+            month={new Date(selectedYear, selectedMonth - 1)}
+            locale={fr}
+            weekStartsOn={1}
+            className="w-full"
+            selected={new Date()}
+          />
         </TabsContent>
 
         <TabsContent value="absence">
