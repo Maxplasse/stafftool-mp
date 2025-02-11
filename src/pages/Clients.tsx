@@ -78,20 +78,28 @@ export default function Clients() {
           <div className="p-4 text-muted-foreground">Aucun client pour le moment.</div>
         ) : (
           <div className="divide-y">
-            {clients.map((client, index) => (
-              <div key={client.id} className="flex items-center justify-between p-4 hover:bg-accent/50 transition-colors">
+            {/* Header */}
+            <div className="grid grid-cols-3 p-4 bg-accent/50 font-medium">
+              <div>Client</div>
+              <div>Secteur</div>
+              <div>Typologie</div>
+            </div>
+            
+            {/* Client rows */}
+            {clients.map((client) => (
+              <div key={client.id} className="grid grid-cols-3 p-4 items-center hover:bg-accent/50 transition-colors">
                 <div className="flex items-center space-x-4">
                   <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
                     <Building2 className="h-5 w-5 text-primary" />
                   </div>
-                  <div>
-                    <h3 className="font-medium">{client.name}</h3>
-                    <p className="text-sm text-muted-foreground">{client.sector}</p>
-                  </div>
+                  <div className="font-medium">{client.name}</div>
                 </div>
-                <Badge className={`${getTypeColor(client.type)}`}>
-                  {client.type}
-                </Badge>
+                <div className="text-muted-foreground">{client.sector}</div>
+                <div>
+                  <Badge className={`${getTypeColor(client.type)}`}>
+                    {client.type}
+                  </Badge>
+                </div>
               </div>
             ))}
           </div>
