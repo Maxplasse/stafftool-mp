@@ -1,4 +1,3 @@
-
 import * as React from "react";
 import {
   FormControl,
@@ -25,6 +24,33 @@ interface Props {
 }
 
 export function MissionClientManager({ form }: Props) {
+  // Test query to fetch all users who are either consultants or managers
+  const { data: users = [], isLoading } = useQuery({
+    queryKey: ["users-test"],
+    queryFn: async () => {
+      console.log("Testing user roles query...");
+      const { data, error } = await supabase
+        .from("user_roles")
+        .select(`
+          user_id,
+          role,
+          profiles!user_roles_user_id_fkey (
+            id,
+            full_name,
+            email
+          )
+        `)
+        .in("role", ["consultant", "manager"]);
+
+      console.log("Test query result:", data);
+      if (error) {
+        console.error("Query error:", error);
+        throw error;
+      }
+      return data || [];
+    },
+  });
+
   const { data: clients = [] } = useQuery({
     queryKey: ["clients"],
     queryFn: async () => {
@@ -162,6 +188,9 @@ export function MissionClientManager({ form }: Props) {
           );
         }}
       />
+      <div>
+        <pre>{JSON.stringify(users, null, 2)}</pre>
+      </div>
     </>
   );
 }
