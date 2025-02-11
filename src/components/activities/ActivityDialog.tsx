@@ -41,19 +41,62 @@ export function ActivityDialog({
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error("No session");
 
-      // Create CRA entries for each selected date
-      const promises = selectedDates.map(async (date) => {
-        const { error } = await supabase.from("cra").insert({
-          user_id: session.user.id,
-          mission_id: selectedMission,
-          date: date.toISOString().split("T")[0],
-          duration: parseFloat(duration),
-        });
+      const mission = missions.find(m => m.id === selectedMission);
+      if (!mission) throw new Error("Mission not found");
 
-        if (error) throw error;
-      });
+      // Get user's daily rates
+      const { data: userProfile } = await supabase
+        .from("profiles")
+        .select("daily_rate, internal_daily_rate")
+        .eq("id", session.user.id)
+        .single();
 
-      await Promise.all(promises);
+      if (!userProfile) throw new Error("User profile not found");
+
+      const dayDuration = parseFloat(duration);
+      const firstDate = selectedDates[0];
+      const monthDate = new Date(firstDate.getFullYear(), firstDate.getMonth(), 1);
+
+      // Check if CRA exists for this month and mission
+      const { data: existingCra } = await supabase
+        .from("cra")
+        .select("*")
+        .eq("user_id", session.user.id)
+        .eq("mission_id", selectedMission)
+        .eq("month", monthDate.toISOString().split("T")[0])
+        .single();
+
+      if (existingCra) {
+        // Update existing CRA
+        const { error: updateError } = await supabase
+          .from("cra")
+          .update({
+            days_count: existingCra.days_count + (selectedDates.length * dayDuration),
+            days_list: [...existingCra.days_list, ...selectedDates.map(d => d.toISOString().split("T")[0])],
+            revenue: existingCra.revenue + (selectedDates.length * dayDuration * (userProfile.daily_rate || 0)),
+            cost: existingCra.cost + (selectedDates.length * dayDuration * (userProfile.internal_daily_rate || 0))
+          })
+          .eq("id", existingCra.id);
+
+        if (updateError) throw updateError;
+      } else {
+        // Create new CRA
+        const { error: insertError } = await supabase
+          .from("cra")
+          .insert({
+            user_id: session.user.id,
+            mission_id: selectedMission,
+            month: monthDate.toISOString().split("T")[0],
+            year: monthDate.getFullYear(),
+            days_count: selectedDates.length * dayDuration,
+            days_list: selectedDates.map(d => d.toISOString().split("T")[0]),
+            revenue: selectedDates.length * dayDuration * (userProfile.daily_rate || 0),
+            cost: selectedDates.length * dayDuration * (userProfile.internal_daily_rate || 0),
+            status: 'en_cours'
+          });
+
+        if (insertError) throw insertError;
+      }
 
       toast({
         title: "Activité ajoutée avec succès",

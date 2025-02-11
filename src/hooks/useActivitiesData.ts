@@ -48,8 +48,8 @@ export const useActivitiesData = (year: number, month: number) => {
       if (!session) throw new Error("No session");
       
       // Create date range for the month
-      const startDate = new Date(year, month - 1, 1).toISOString().split('T')[0];
-      const endDate = new Date(year, month, 0).toISOString().split('T')[0];
+      const startDate = new Date(year, month - 1, 1);
+      const monthDate = startDate.toISOString().split('T')[0];
       
       const { data, error } = await supabase
         .from("cra")
@@ -57,11 +57,15 @@ export const useActivitiesData = (year: number, month: number) => {
           id,
           mission_id,
           date,
-          duration
+          duration,
+          revenue,
+          cost,
+          days_count,
+          days_list,
+          status
         `)
         .eq('user_id', session.user.id)
-        .gte('date', startDate)
-        .lte('date', endDate);
+        .eq('month', monthDate);
       
       if (error) throw error;
       return data;
