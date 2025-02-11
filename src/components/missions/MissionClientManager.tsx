@@ -34,7 +34,7 @@ export function MissionClientManager({ form }: Props) {
     },
   });
 
-  const { data: managers = [], isLoading: isLoadingManagers } = useQuery({
+  const { data: managers = [] } = useQuery({
     queryKey: ["managers"],
     queryFn: async () => {
       console.log("Fetching managers...");
@@ -81,15 +81,6 @@ export function MissionClientManager({ form }: Props) {
       }));
     },
   });
-
-  // Move this inside the FormField render to ensure it's never undefined
-  // when the Command component needs it
-  const consultantOptions = React.useMemo(() => 
-    consultants.map(c => ({
-      label: c.full_name,
-      value: c.id,
-    })), [consultants]
-  );
 
   return (
     <>
@@ -147,17 +138,20 @@ export function MissionClientManager({ form }: Props) {
         control={form.control}
         name="consultants"
         render={({ field }) => {
-          // Ensure field.value is always an array
-          const selectedValues = Array.isArray(field.value) ? field.value : [];
-          
+          const selectedValues = field.value || [];
+          const options = consultants.map(c => ({
+            label: c.full_name,
+            value: c.id,
+          }));
+
           return (
             <FormItem>
               <FormLabel>Consultants assignés</FormLabel>
               <FormControl>
                 <MultiSelect
-                  options={consultantOptions}
+                  options={options}
                   selected={selectedValues}
-                  onChange={field.onChange}
+                  onChange={(values) => field.onChange(values)}
                   placeholder="Sélectionner les consultants..."
                   isLoading={isLoadingConsultants}
                   emptyMessage="Aucun consultant trouvé."
