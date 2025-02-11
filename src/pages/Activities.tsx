@@ -191,50 +191,52 @@ export default function Activities() {
             )}
           </div>
 
-          <Calendar
-            mode="single"
-            month={date}
-            onMonthChange={handleMonthChange}
-            locale={fr}
-            weekStartsOn={1}
-            className="w-full [&_.rdp-table]:h-[700px] [&_.rdp-cell]:h-[120px] [&_.rdp-day]:h-full [&_.rdp-day_div]:h-full"
-            selected={selectedDate}
-            onSelect={handleDateSelect}
-            modifiers={modifiers}
-            modifiersStyles={modifiersStyles}
-            components={{
-              Day: ({ date: dayDate, ...props }) => {
-                const dayActivities = activities.filter(
-                  activity => activity.date === dayDate.toISOString().split('T')[0]
-                );
-                
-                return (
-                  <div 
-                    onClick={() => handleDayClick(dayDate)}
-                    className="h-full p-2 cursor-pointer hover:bg-accent/50 transition-colors"
-                  >
-                    <div className="text-base font-medium mb-2">{dayDate.getDate()}</div>
-                    <div className="flex flex-col gap-1">
-                      {dayActivities.map((activity, index) => (
-                        <div
-                          key={index}
-                          className={`text-xs bg-primary/10 p-2 rounded ${
-                            activity.duration === 0.5 ? 'min-h-[24px]' : 'min-h-[32px]'
-                          }`}
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <div className="flex items-center gap-1">
-                            <span className="font-medium whitespace-nowrap">{activity.duration}j</span>
-                            <span className="truncate">{getMissionLabel(activity.mission_id)}</span>
+          <div className="rounded-lg border">
+            <Calendar
+              mode="single"
+              month={date}
+              onMonthChange={handleMonthChange}
+              locale={fr}
+              weekStartsOn={1}
+              className="w-full"
+              selected={selectedDate}
+              onSelect={handleDateSelect}
+              modifiers={modifiers}
+              modifiersStyles={modifiersStyles}
+              components={{
+                Day: ({ date: dayDate, ...props }) => {
+                  const dayActivities = activities.filter(
+                    activity => activity.date === dayDate.toISOString().split('T')[0]
+                  );
+                  
+                  return (
+                    <div 
+                      onClick={() => handleDayClick(dayDate)}
+                      className="h-32 p-2 cursor-pointer hover:bg-accent/50 transition-colors border-t"
+                    >
+                      <div className="text-base font-medium mb-2">{dayDate.getDate()}</div>
+                      <div className="flex flex-col gap-1">
+                        {dayActivities.map((activity, index) => (
+                          <div
+                            key={index}
+                            className={`text-xs bg-primary/10 p-2 rounded ${
+                              activity.duration === 0.5 ? 'min-h-[24px]' : 'min-h-[32px]'
+                            }`}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="flex items-center gap-1">
+                              <span className="font-medium whitespace-nowrap">{activity.duration}j</span>
+                              <span className="truncate">{getMissionLabel(activity.mission_id)}</span>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                );
-              }
-            }}
-          />
+                  );
+                }
+              }}
+            />
+          </div>
         </TabsContent>
 
         <TabsContent value="absence">
