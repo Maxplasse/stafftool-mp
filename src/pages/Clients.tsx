@@ -10,10 +10,11 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { Plus } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Building2, Plus } from "lucide-react";
 import { CreateClientForm } from "@/components/clients/CreateClientForm";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
 
 export default function Clients() {
   const navigate = useNavigate();
@@ -39,6 +40,17 @@ export default function Clients() {
     checkAuth();
   }, [navigate]);
 
+  const getTypeColor = (type: string) => {
+    const colors: Record<string, string> = {
+      "Startup": "bg-blue-100 text-blue-800",
+      "SMB": "bg-green-100 text-green-800",
+      "Grand compte": "bg-purple-100 text-purple-800",
+      "Asso": "bg-orange-100 text-orange-800",
+      "Scaleup": "bg-pink-100 text-pink-800",
+    };
+    return colors[type] || "bg-gray-100 text-gray-800";
+  };
+
   return (
     <div className="animate-fade-in space-y-6">
       <div className="flex items-center justify-between">
@@ -59,29 +71,30 @@ export default function Clients() {
         </Sheet>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="rounded-lg border bg-card">
         {isLoading ? (
-          <p>Chargement des clients...</p>
+          <div className="p-4">Chargement des clients...</div>
         ) : clients.length === 0 ? (
-          <p className="text-muted-foreground">Aucun client pour le moment.</p>
+          <div className="p-4 text-muted-foreground">Aucun client pour le moment.</div>
         ) : (
-          clients.map((client) => (
-            <Card key={client.id}>
-              <CardHeader>
-                <CardTitle>{client.name}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-2">
-                  <p className="text-sm text-muted-foreground">
-                    Secteur : {client.sector}
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    Type : {client.type}
-                  </p>
+          <div className="divide-y">
+            {clients.map((client, index) => (
+              <div key={client.id} className="flex items-center justify-between p-4 hover:bg-accent/50 transition-colors">
+                <div className="flex items-center space-x-4">
+                  <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
+                    <Building2 className="h-5 w-5 text-primary" />
+                  </div>
+                  <div>
+                    <h3 className="font-medium">{client.name}</h3>
+                    <p className="text-sm text-muted-foreground">{client.sector}</p>
+                  </div>
                 </div>
-              </CardContent>
-            </Card>
-          ))
+                <Badge className={`${getTypeColor(client.type)}`}>
+                  {client.type}
+                </Badge>
+              </div>
+            ))}
+          </div>
         )}
       </div>
     </div>
