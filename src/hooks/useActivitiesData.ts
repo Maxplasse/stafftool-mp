@@ -10,6 +10,7 @@ export const useActivitiesData = (year: number, month: number) => {
         id,
         label,
         client_id,
+        type,
         clients (
           name
         )

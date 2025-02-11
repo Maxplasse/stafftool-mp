@@ -5,6 +5,8 @@ import { useActivitiesData } from "@/hooks/useActivitiesData";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { FileText, Calendar as CalendarIcon } from "lucide-react";
 
 const currentYear = new Date().getFullYear();
 const currentMonth = new Date().getMonth() + 1;
@@ -15,11 +17,15 @@ export default function Activities() {
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const { userMissions, activities } = useActivitiesData(selectedYear, selectedMonth);
 
+  // Séparer les missions client et internes
+  const clientMissions = userMissions.filter(mission => mission.type === 'client');
+  const internalMissions = userMissions.filter(mission => mission.type === 'internal');
+
   return (
     <div className="animate-fade-in space-y-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <h1 className="text-2xl font-bold">Activité</h1>
+          <h1 className="text-2xl font-bold">Mon activité</h1>
           <Select
             value={selectedMonth.toString()}
             onValueChange={(value) => setSelectedMonth(parseInt(value))}
@@ -52,32 +58,76 @@ export default function Activities() {
           </Select>
         </div>
       </div>
-      
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="bg-white rounded-lg shadow p-4">
-          <Calendar
-            mode="single"
-            month={new Date(selectedYear, selectedMonth - 1)}
-          />
-        </div>
-        
-        <div className="bg-white rounded-lg shadow p-4">
-          <h2 className="text-lg font-semibold mb-4">Mes missions</h2>
-          <div className="space-y-2">
-            {userMissions.map((mission) => (
-              <div
-                key={mission.id}
-                className="p-3 border rounded-md hover:bg-gray-50 transition-colors"
-              >
-                <p className="font-medium">{mission.label}</p>
-                <p className="text-sm text-gray-500">
-                  {mission.clients?.name}
-                </p>
+
+      <Tabs defaultValue="cra" className="w-full">
+        <TabsList>
+          <TabsTrigger value="cra" className="flex items-center gap-2">
+            <FileText className="h-4 w-4" />
+            CRA
+          </TabsTrigger>
+          <TabsTrigger value="absence" className="flex items-center gap-2">
+            <CalendarIcon className="h-4 w-4" />
+            Absence
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="cra" className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Missions Client */}
+            <div className="bg-white rounded-lg shadow p-4">
+              <h2 className="text-lg font-semibold mb-4">Missions Client</h2>
+              <div className="space-y-2">
+                {clientMissions.map((mission) => (
+                  <div
+                    key={mission.id}
+                    className="p-3 border rounded-md hover:bg-gray-50 transition-colors"
+                  >
+                    <p className="font-medium">{mission.label}</p>
+                    <p className="text-sm text-gray-500">
+                      {mission.clients?.name}
+                    </p>
+                  </div>
+                ))}
               </div>
-            ))}
+            </div>
+
+            {/* Missions Internes */}
+            <div className="bg-white rounded-lg shadow p-4">
+              <h2 className="text-lg font-semibold mb-4">Missions Internes</h2>
+              <div className="space-y-2">
+                {internalMissions.map((mission) => (
+                  <div
+                    key={mission.id}
+                    className="p-3 border rounded-md hover:bg-gray-50 transition-colors"
+                  >
+                    <p className="font-medium">{mission.label}</p>
+                    <p className="text-sm text-gray-500">
+                      {mission.clients?.name}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
+
+          {/* Calendrier */}
+          <div className="w-full bg-white rounded-lg shadow p-4">
+            <Calendar
+              mode="single"
+              month={new Date(selectedYear, selectedMonth - 1)}
+              locale={fr}
+              weekStartsOn={1}
+              className="w-full"
+            />
+          </div>
+        </TabsContent>
+
+        <TabsContent value="absence">
+          <div className="text-center text-gray-500 py-8">
+            Le formulaire d'absence sera implémenté prochainement.
+          </div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
