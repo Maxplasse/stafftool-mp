@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -109,11 +108,11 @@ export default function Missions() {
         <MissionsHeader
           selectedYear={selectedYear}
           onYearChange={setSelectedYear}
-          onCreateMission={() => setCreateFormOpen(true)}
         />
         <MissionsSearch
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
+          onCreateMission={() => setCreateFormOpen(true)}
         />
       </div>
 
