@@ -90,6 +90,11 @@ export default function Activities() {
     },
   };
 
+  const handleActivityClick = (activity: any) => {
+    setSelectedDate(new Date(activity.date));
+    setIsActivityDialogOpen(true);
+  };
+
   return (
     <div className="animate-fade-in space-y-8">
       <div className="flex items-center justify-between">
@@ -197,7 +202,7 @@ export default function Activities() {
               onMonthChange={handleMonthChange}
               locale={fr}
               weekStartsOn={1}
-              className="w-full h-[1000px] [&_.rdp-table]:h-full [&_.rdp-tbody]:h-full [&_.rdp-cell]:h-full [&_.rdp-head_cell]:h-16 [&_.rdp-tbody_tr]:h-[calc((1000px-4rem)/6)]"
+              className="w-full h-[800px] [&_.rdp-table]:h-full [&_.rdp-tbody]:h-full [&_.rdp-cell]:h-full [&_.rdp-head_cell]:h-16 [&_.rdp-tbody_tr]:h-[calc((800px-4rem)/6)]"
               selected={selectedDate}
               onSelect={handleDateSelect}
               modifiers={modifiers}
@@ -218,10 +223,13 @@ export default function Activities() {
                         {dayActivities.map((activity, index) => (
                           <div
                             key={index}
-                            className={`text-xs bg-primary/10 rounded p-1 ${
-                              activity.duration === 0.5 ? 'h-[50px]' : 'h-[100px]'
+                            className={`text-xs bg-primary/10 rounded p-1 w-[90%] mx-auto cursor-pointer hover:bg-primary/20 transition-colors ${
+                              activity.duration === 0.5 ? 'h-[35px]' : 'h-[70px]'
                             }`}
-                            onClick={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleActivityClick(activity);
+                            }}
                           >
                             <div className="flex items-center gap-1">
                               <span className="font-medium whitespace-nowrap">{activity.duration}j</span>
