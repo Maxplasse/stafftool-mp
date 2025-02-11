@@ -25,27 +25,34 @@ interface Props {
 }
 
 export function MissionClientManager({ form }: Props) {
-  const { data: users = [], isLoading: isUsersLoading } = useQuery({
-    queryKey: ["users-test"],
+  // First, fetch managers and consultants
+  const { data: roleUsers = [], isLoading: isRolesLoading } = useQuery({
+    queryKey: ["managers-consultants"],
     queryFn: async () => {
+      console.log("Fetching managers and consultants...");
       const { data, error } = await supabase
         .from("user_roles")
         .select(`
-          user_id,
           role,
+          user_id,
           profiles!user_roles_user_id_fkey (
             id,
-            full_name,
-            email
+            full_name
           )
         `)
-        .in("role", ["consultant", "manager"]);
+        .in("role", ["manager", "consultant"]);
 
-      if (error) throw error;
+      console.log("Fetched data:", data);
+      
+      if (error) {
+        console.error("Error fetching roles:", error);
+        throw error;
+      }
       return data || [];
     },
   });
 
+  // Then, fetch clients separately
   const { data: clients = [], isLoading: isClientsLoading } = useQuery({
     queryKey: ["clients"],
     queryFn: async () => {
@@ -55,29 +62,32 @@ export function MissionClientManager({ form }: Props) {
     },
   });
 
+  // Process managers and consultants once data is loaded
   const managers = React.useMemo(() => 
-    users.filter(user => user.role === "manager").map(user => ({
-      id: user.user_id,
-      full_name: user.profiles?.full_name || 'Utilisateur sans nom'
-    })),
-    [users]
+    roleUsers
+      .filter(user => user.role === "manager")
+      .map(user => ({
+        id: user.user_id,
+        full_name: user.profiles?.full_name || 'Utilisateur sans nom'
+      })),
+    [roleUsers]
   );
 
-  const consultants = React.useMemo(() => 
-    users.filter(user => user.role === "consultant").map(user => ({
-      id: user.user_id,
-      full_name: user.profiles?.full_name || 'Utilisateur sans nom'
-    })),
-    [users]
+  const consultantOptions = React.useMemo(() => 
+    roleUsers
+      .filter(user => user.role === "consultant")
+      .map(user => ({
+        label: user.profiles?.full_name || 'Utilisateur sans nom',
+        value: user.user_id
+      })),
+    [roleUsers]
   );
 
-  const consultantOptions = consultants.map(c => ({
-    label: c.full_name,
-    value: c.id,
-  }));
+  console.log("Managers:", managers);
+  console.log("Consultant options:", consultantOptions);
 
-  // If data is loading, show loading state
-  if (isUsersLoading || isClientsLoading) {
+  // Show loading state if either query is loading
+  if (isRolesLoading || isClientsLoading) {
     return <div>Chargement...</div>;
   }
 
@@ -145,7 +155,7 @@ export function MissionClientManager({ form }: Props) {
                 selected={field.value || []}
                 onChange={field.onChange}
                 placeholder="Sélectionner les consultants..."
-                isLoading={isUsersLoading}
+                isLoading={isRolesLoading}
                 emptyMessage="Aucun consultant trouvé."
               />
             </FormControl>
