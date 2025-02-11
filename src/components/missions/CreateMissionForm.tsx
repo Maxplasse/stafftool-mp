@@ -9,6 +9,7 @@ import { MissionBasicInfo } from "./MissionBasicInfo";
 import { MissionClientManager } from "./MissionClientManager";
 import { MissionTypeStatus } from "./MissionTypeStatus";
 import { MissionDates } from "./MissionDates";
+import { MissionConsultants } from "./MissionConsultants";
 import { useQueryClient } from "@tanstack/react-query";
 
 const formSchema = z.object({
@@ -23,42 +24,105 @@ const formSchema = z.object({
   }),
   start_date: z.string().min(1, "La date de début est requise"),
   end_date: z.string().min(1, "La date de fin est requise"),
+  consultants: z.array(z.string().uuid()).default([]),
 });
 
 export type MissionFormValues = z.infer<typeof formSchema>;
 
 interface Props {
   onSuccess: (() => void) | null;
+  onClose: () => void;
+  mission?: any;
 }
 
-export function CreateMissionForm({ onSuccess }: Props) {
+export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
   const queryClient = useQueryClient();
   
   const form = useForm<MissionFormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      label: "",
-      client_id: "",
-      manager_id: "",
-      type: "billable",
-      status: "pipeline",
-      start_date: "",
-      end_date: "",
+      label: mission?.label || "",
+      client_id: mission?.client_id || "",
+      manager_id: mission?.manager_id || "",
+      type: mission?.type || "billable",
+      status: mission?.status || "pipeline",
+      start_date: mission?.start_date || "",
+      end_date: mission?.end_date || "",
+      consultants: mission?.mission_consultants?.map((mc: any) => mc.consultant_id) || [],
     },
   });
 
   async function onSubmit(values: MissionFormValues) {
-    const { error } = await supabase.from("missions").insert({
-      label: values.label,
-      client_id: values.client_id,
-      manager_id: values.manager_id,
-      type: values.type,
-      status: values.status,
-      start_date: values.start_date,
-      end_date: values.end_date,
-    });
-    
-    if (error) throw error;
+    if (mission) {
+      // Update existing mission
+      const { error: missionError } = await supabase
+        .from("missions")
+        .update({
+          label: values.label,
+          client_id: values.client_id,
+          manager_id: values.manager_id,
+          type: values.type,
+          status: values.status,
+          start_date: values.start_date,
+          end_date: values.end_date,
+        })
+        .eq('id', mission.id);
+      
+      if (missionError) throw missionError;
+
+      // Delete existing consultants
+      const { error: deleteError } = await supabase
+        .from("mission_consultants")
+        .delete()
+        .eq('mission_id', mission.id);
+      
+      if (deleteError) throw deleteError;
+
+      // Insert new consultants
+      if (values.consultants.length > 0) {
+        const { error: consultantsError } = await supabase
+          .from("mission_consultants")
+          .insert(
+            values.consultants.map(consultant_id => ({
+              mission_id: mission.id,
+              consultant_id,
+            }))
+          );
+        
+        if (consultantsError) throw consultantsError;
+      }
+    } else {
+      // Create new mission
+      const { data: newMission, error: missionError } = await supabase
+        .from("missions")
+        .insert({
+          label: values.label,
+          client_id: values.client_id,
+          manager_id: values.manager_id,
+          type: values.type,
+          status: values.status,
+          start_date: values.start_date,
+          end_date: values.end_date,
+        })
+        .select()
+        .single();
+      
+      if (missionError) throw missionError;
+
+      // Insert consultants for new mission
+      if (values.consultants.length > 0) {
+        const { error: consultantsError } = await supabase
+          .from("mission_consultants")
+          .insert(
+            values.consultants.map(consultant_id => ({
+              mission_id: newMission.id,
+              consultant_id,
+            }))
+          );
+        
+        if (consultantsError) throw consultantsError;
+      }
+    }
     
     // Invalider le cache pour forcer le rechargement des données
     await queryClient.invalidateQueries({ queryKey: ["missions"] });
@@ -73,10 +137,16 @@ export function CreateMissionForm({ onSuccess }: Props) {
         <MissionClientManager form={form} />
         <MissionTypeStatus form={form} />
         <MissionDates form={form} />
+        <MissionConsultants form={form} />
 
-        <Button type="submit" className="w-full">
-          Créer la mission
-        </Button>
+        <div className="flex justify-end gap-4 pt-4">
+          <Button type="button" variant="outline" onClick={onClose}>
+            Annuler
+          </Button>
+          <Button type="submit">
+            {mission ? "Mettre à jour" : "Créer"} la mission
+          </Button>
+        </div>
       </form>
     </Form>
   );

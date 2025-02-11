@@ -22,12 +22,22 @@ const years = Array.from({ length: 5 }, (_, i) => currentYear + i);
 export default function Missions() {
   const [selectedYear, setSelectedYear] = useState(currentYear.toString());
   const [open, setOpen] = useState(false);
+  const [selectedMission, setSelectedMission] = useState<any>(null);
   const { toast } = useToast();
 
   const { data: missions = [], isLoading } = useQuery({
     queryKey: ["missions"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("missions").select("*, clients(name)");
+      const { data, error } = await supabase
+        .from("missions")
+        .select(`
+          *,
+          clients(name),
+          mission_consultants(
+            consultant_id,
+            profiles:consultant_id(full_name)
+          )
+        `);
       if (error) throw error;
       return data;
     },
@@ -52,10 +62,23 @@ export default function Missions() {
 
   const handleSuccess = () => {
     setOpen(false);
+    setSelectedMission(null);
     toast({
-      title: "Mission créée",
-      description: "La mission a été créée avec succès",
+      title: selectedMission ? "Mission mise à jour" : "Mission créée",
+      description: selectedMission 
+        ? "La mission a été mise à jour avec succès"
+        : "La mission a été créée avec succès",
     });
+  };
+
+  const handleMissionSelect = (mission: any) => {
+    setSelectedMission(mission);
+    setOpen(true);
+  };
+
+  const handleClose = () => {
+    setOpen(false);
+    setSelectedMission(null);
   };
 
   return (
@@ -79,16 +102,22 @@ export default function Missions() {
 
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>
-            <Button>
+            <Button onClick={() => setOpen(true)}>
               <Plus className="h-4 w-4 mr-2" />
               Nouvelle mission
             </Button>
           </SheetTrigger>
           <SheetContent className="w-[600px]">
             <SheetHeader>
-              <SheetTitle>Créer une nouvelle mission</SheetTitle>
+              <SheetTitle>
+                {selectedMission ? `Modifier ${selectedMission.label}` : "Créer une nouvelle mission"}
+              </SheetTitle>
             </SheetHeader>
-            <CreateMissionForm onSuccess={handleSuccess} />
+            <CreateMissionForm 
+              onSuccess={handleSuccess} 
+              mission={selectedMission}
+              onClose={handleClose}
+            />
           </SheetContent>
         </Sheet>
       </div>
@@ -110,13 +139,21 @@ export default function Missions() {
             {missions.map((mission) => (
               <div
                 key={mission.id}
-                className="grid grid-cols-4 py-2 px-4 items-center hover:bg-accent/50 transition-colors"
+                onClick={() => handleMissionSelect(mission)}
+                className="grid grid-cols-4 py-2 px-4 items-center hover:bg-accent/50 transition-colors cursor-pointer"
               >
                 <div className="flex items-center space-x-3">
                   <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
                     <Briefcase className="h-4 w-4 text-primary" />
                   </div>
-                  <div className="font-medium">{mission.label}</div>
+                  <div>
+                    <div className="font-medium">{mission.label}</div>
+                    {mission.mission_consultants?.length > 0 && (
+                      <div className="text-sm text-muted-foreground">
+                        {mission.mission_consultants.map((mc: any) => mc.profiles.full_name).join(', ')}
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <div className="text-muted-foreground">{mission.clients?.name}</div>
                 <div>
