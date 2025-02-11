@@ -33,7 +33,7 @@ interface MultiSelectProps {
 }
 
 export function MultiSelect({
-  options,
+  options = [], // Default to empty array
   selected = [],
   onChange,
   placeholder = "Sélectionner...",
@@ -42,8 +42,11 @@ export function MultiSelect({
 }: MultiSelectProps) {
   const [open, setOpen] = React.useState(false);
 
+  // Ensure options is always an array
+  const safeOptions = Array.isArray(options) ? options : [];
+
   const selectedLabels = selected
-    .map((value) => options.find((opt) => opt.value === value)?.label)
+    .map((value) => safeOptions.find((opt) => opt.value === value)?.label)
     .filter(Boolean);
 
   return (
@@ -83,7 +86,7 @@ export function MultiSelect({
             )}
           </CommandEmpty>
           <CommandGroup className="max-h-64 overflow-auto">
-            {options.map((option) => (
+            {safeOptions.map((option) => (
               <CommandItem
                 key={option.value}
                 onSelect={() => {

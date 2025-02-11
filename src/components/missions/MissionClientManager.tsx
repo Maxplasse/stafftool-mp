@@ -29,7 +29,7 @@ export function MissionClientManager({ form }: Props) {
     queryFn: async () => {
       const { data, error } = await supabase.from("clients").select("*");
       if (error) throw error;
-      return data;
+      return data || [];
     },
   });
 
@@ -50,10 +50,10 @@ export function MissionClientManager({ form }: Props) {
       
       console.log("Managers data:", data);
       if (error) throw error;
-      return data?.map(m => ({
+      return (data || []).map(m => ({
         id: m.user_id,
-        full_name: m.profiles?.full_name
-      })) || [];
+        full_name: m.profiles?.full_name || 'Utilisateur sans nom'
+      }));
     },
   });
 
@@ -74,12 +74,17 @@ export function MissionClientManager({ form }: Props) {
       
       console.log("Consultants data:", data);
       if (error) throw error;
-      return data?.map(c => ({
+      return (data || []).map(c => ({
         id: c.user_id,
-        full_name: c.profiles?.full_name
-      })) || [];
+        full_name: c.profiles?.full_name || 'Utilisateur sans nom'
+      }));
     },
   });
+
+  const consultantOptions = consultants.map(c => ({
+    label: c.full_name,
+    value: c.id,
+  }));
 
   return (
     <>
@@ -123,7 +128,7 @@ export function MissionClientManager({ form }: Props) {
               <SelectContent>
                 {managers.map((manager) => (
                   <SelectItem key={manager.id} value={manager.id}>
-                    {manager.full_name || 'Utilisateur sans nom'}
+                    {manager.full_name}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -141,11 +146,8 @@ export function MissionClientManager({ form }: Props) {
             <FormLabel>Consultants assignés</FormLabel>
             <FormControl>
               <MultiSelect
-                options={consultants.map(c => ({
-                  label: c.full_name || 'Utilisateur sans nom',
-                  value: c.id,
-                }))}
-                selected={field.value}
+                options={consultantOptions}
+                selected={field.value || []}
                 onChange={field.onChange}
                 placeholder="Sélectionner les consultants..."
                 isLoading={isLoadingConsultants}
