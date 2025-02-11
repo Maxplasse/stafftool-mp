@@ -35,7 +35,7 @@ export default function Missions() {
           clients(name),
           mission_consultants(
             consultant_id,
-            profiles:consultant_id(full_name)
+            profiles(full_name)
           )
         `);
       if (error) throw error;

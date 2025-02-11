@@ -102,6 +102,13 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "mission_consultants_consultant_id_fkey"
+            columns: ["consultant_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "mission_consultants_mission_id_fkey"
             columns: ["mission_id"]
             isOneToOne: false
