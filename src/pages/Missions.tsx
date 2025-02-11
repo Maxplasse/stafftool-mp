@@ -16,11 +16,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useAuthCheck } from "@/hooks/useAuthCheck";
 
 const currentYear = new Date().getFullYear();
 const years = Array.from({ length: 5 }, (_, i) => currentYear + i);
 
 export default function Missions() {
+  useAuthCheck(); // Add auth check to ensure user is authenticated
   const [selectedYear, setSelectedYear] = useState(currentYear.toString());
   const [open, setOpen] = useState(false);
   const [selectedMission, setSelectedMission] = useState<any>(null);
@@ -39,7 +41,11 @@ export default function Missions() {
             profiles(full_name)
           )
         `);
-      if (error) throw error;
+      
+      if (error) {
+        console.error("Error fetching missions:", error);
+        throw error;
+      }
       return data || [];
     },
   });
