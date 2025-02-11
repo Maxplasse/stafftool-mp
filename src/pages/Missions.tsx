@@ -11,12 +11,23 @@ import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import { CreateMissionForm } from "@/components/missions/CreateMissionForm";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
 
 const currentYear = new Date().getFullYear();
 const years = Array.from({ length: 5 }, (_, i) => currentYear + i);
 
 export default function Missions() {
   const [selectedYear, setSelectedYear] = useState(currentYear.toString());
+  const [open, setOpen] = useState(false);
+  const { toast } = useToast();
+
+  const handleSuccess = () => {
+    setOpen(false);
+    toast({
+      title: "Mission créée",
+      description: "La mission a été créée avec succès",
+    });
+  };
 
   return (
     <div className="animate-fade-in space-y-6">
@@ -37,7 +48,7 @@ export default function Missions() {
           </Select>
         </div>
 
-        <Sheet>
+        <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>
             <Button>
               <Plus className="h-4 w-4 mr-2" />
@@ -48,7 +59,7 @@ export default function Missions() {
             <SheetHeader>
               <SheetTitle>Créer une nouvelle mission</SheetTitle>
             </SheetHeader>
-            <CreateMissionForm onSuccess={null} />
+            <CreateMissionForm onSuccess={handleSuccess} />
           </SheetContent>
         </Sheet>
       </div>

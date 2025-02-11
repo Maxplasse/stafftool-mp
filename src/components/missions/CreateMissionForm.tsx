@@ -9,6 +9,7 @@ import { MissionBasicInfo } from "./MissionBasicInfo";
 import { MissionClientManager } from "./MissionClientManager";
 import { MissionTypeStatus } from "./MissionTypeStatus";
 import { MissionDates } from "./MissionDates";
+import { useQueryClient } from "@tanstack/react-query";
 
 const formSchema = z.object({
   label: z.string().min(1, "Le libellé est requis"),
@@ -31,6 +32,8 @@ interface Props {
 }
 
 export function CreateMissionForm({ onSuccess }: Props) {
+  const queryClient = useQueryClient();
+  
   const form = useForm<MissionFormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -54,7 +57,12 @@ export function CreateMissionForm({ onSuccess }: Props) {
       start_date: values.start_date,
       end_date: values.end_date,
     });
+    
     if (error) throw error;
+    
+    // Invalider le cache pour forcer le rechargement des données
+    await queryClient.invalidateQueries({ queryKey: ["missions"] });
+    
     if (onSuccess) onSuccess();
   }
 
