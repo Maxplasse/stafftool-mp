@@ -1,3 +1,4 @@
+
 import * as React from "react";
 import {
   FormControl,
@@ -60,53 +61,21 @@ export function MissionClientManager({ form }: Props) {
     },
   });
 
-  const { data: managers = [] } = useQuery({
-    queryKey: ["managers"],
-    queryFn: async () => {
-      console.log("Fetching managers...");
-      const { data, error } = await supabase
-        .from("user_roles")
-        .select(`
-          user_id,
-          profiles!user_roles_user_id_fkey (
-            id,
-            full_name
-          )
-        `)
-        .eq("role", "manager");
-      
-      console.log("Managers data:", data);
-      if (error) throw error;
-      return (data || []).map(m => ({
-        id: m.user_id,
-        full_name: m.profiles?.full_name || 'Utilisateur sans nom'
-      }));
-    },
-  });
+  const managers = React.useMemo(() => 
+    users.filter(user => user.role === "manager").map(user => ({
+      id: user.user_id,
+      full_name: user.profiles?.full_name || 'Utilisateur sans nom'
+    })),
+    [users]
+  );
 
-  const { data: consultants = [], isLoading: isLoadingConsultants } = useQuery({
-    queryKey: ["consultants"],
-    queryFn: async () => {
-      console.log("Fetching consultants...");
-      const { data, error } = await supabase
-        .from("user_roles")
-        .select(`
-          user_id,
-          profiles!user_roles_user_id_fkey (
-            id,
-            full_name
-          )
-        `)
-        .eq("role", "consultant");
-      
-      console.log("Consultants data:", data);
-      if (error) throw error;
-      return (data || []).map(c => ({
-        id: c.user_id,
-        full_name: c.profiles?.full_name || 'Utilisateur sans nom'
-      }));
-    },
-  });
+  const consultants = React.useMemo(() => 
+    users.filter(user => user.role === "consultant").map(user => ({
+      id: user.user_id,
+      full_name: user.profiles?.full_name || 'Utilisateur sans nom'
+    })),
+    [users]
+  );
 
   return (
     <>
@@ -179,7 +148,7 @@ export function MissionClientManager({ form }: Props) {
                   selected={selectedValues}
                   onChange={(values) => field.onChange(values)}
                   placeholder="Sélectionner les consultants..."
-                  isLoading={isLoadingConsultants}
+                  isLoading={isLoading}
                   emptyMessage="Aucun consultant trouvé."
                 />
               </FormControl>
@@ -188,9 +157,6 @@ export function MissionClientManager({ form }: Props) {
           );
         }}
       />
-      <div>
-        <pre>{JSON.stringify(users, null, 2)}</pre>
-      </div>
     </>
   );
 }
