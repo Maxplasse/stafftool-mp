@@ -197,7 +197,7 @@ export default function Activities() {
             onMonthChange={handleMonthChange}
             locale={fr}
             weekStartsOn={1}
-            className="w-full [&_.rdp-table]:h-[500px] [&_.rdp-cell]:h-auto [&_.rdp-day]:h-full [&_.rdp-day_div]:h-full"
+            className="w-full [&_.rdp-table]:h-[700px] [&_.rdp-cell]:h-auto [&_.rdp-day]:h-full [&_.rdp-day_div]:h-full"
             selected={selectedDate}
             onSelect={handleDateSelect}
             modifiers={modifiers}
@@ -211,21 +211,21 @@ export default function Activities() {
                 return (
                   <div 
                     onClick={() => handleDayClick(dayDate)}
-                    className="h-full p-1 cursor-pointer hover:bg-accent/50 transition-colors"
+                    className="h-full min-h-[120px] p-2 cursor-pointer hover:bg-accent/50 transition-colors"
                   >
-                    <div className="text-sm font-medium mb-1">{dayDate.getDate()}</div>
-                    <div className="flex flex-col gap-0.5">
+                    <div className="text-base font-medium mb-2">{dayDate.getDate()}</div>
+                    <div className="flex flex-col gap-1">
                       {dayActivities.map((activity, index) => (
                         <div
                           key={index}
-                          className={`text-[10px] bg-primary/10 p-1 rounded ${
-                            activity.duration === 0.5 ? 'h-5' : 'h-10'
+                          className={`text-xs bg-primary/10 p-2 rounded ${
+                            activity.duration === 0.5 ? 'min-h-[24px]' : 'min-h-[32px]'
                           }`}
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="flex items-center gap-1">
-                            <span className="font-medium">{activity.duration}j</span>
-                            <span className="truncate leading-3">{getMissionLabel(activity.mission_id)}</span>
+                            <span className="font-medium whitespace-nowrap">{activity.duration}j</span>
+                            <span className="truncate">{getMissionLabel(activity.mission_id)}</span>
                           </div>
                         </div>
                       ))}
