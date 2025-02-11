@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { Calendar } from "@/components/ui/calendar";
 import { useActivitiesData } from "@/hooks/useActivitiesData";
@@ -47,10 +46,9 @@ export default function Activities() {
   };
 
   const handleDateSelect = (newDate: Date | undefined) => {
+    if (!newDate) return;
     setSelectedDate(newDate);
-    if (newDate) {
-      setIsActivityDialogOpen(true);
-    }
+    setIsActivityDialogOpen(true);
   };
 
   const getTypeColor = (type: string) => {
@@ -72,7 +70,8 @@ export default function Activities() {
 
   const getMissionLabel = (missionId: string) => {
     const mission = userMissions.find(m => m.id === missionId);
-    return mission?.label || '';
+    const label = mission?.label || '';
+    return label.length > 10 ? `${label.substring(0, 10)}...` : label;
   };
 
   const modifiers = {
@@ -193,7 +192,7 @@ export default function Activities() {
             onMonthChange={handleMonthChange}
             locale={fr}
             weekStartsOn={1}
-            className="w-full [&_.rdp-table]:h-[400px] [&_.rdp-cell]:h-auto [&_.rdp-day]:h-full [&_.rdp-day_div]:h-full"
+            className="w-full [&_.rdp-table]:h-[350px] [&_.rdp-cell]:h-auto [&_.rdp-day]:h-full [&_.rdp-day_div]:h-full"
             selected={selectedDate}
             onSelect={handleDateSelect}
             modifiers={modifiers}
@@ -205,18 +204,21 @@ export default function Activities() {
                 );
                 
                 return (
-                  <div {...props} className="h-full p-1">
-                    <div className="text-sm mb-1">{dayDate.getDate()}</div>
-                    {dayActivities.map((activity, index) => (
-                      <div
-                        key={index}
-                        className="text-xs bg-primary/10 p-1 rounded mb-1"
-                        style={{ height: activity.duration === 0.5 ? '45%' : '90%' }}
-                      >
-                        <div className="truncate">{getMissionLabel(activity.mission_id)}</div>
-                        <div className="text-muted-foreground">{activity.duration}j</div>
-                      </div>
-                    ))}
+                  <div {...props} className="h-full p-1 cursor-pointer">
+                    <div className="text-xs">{dayDate.getDate()}</div>
+                    <div className="flex flex-col gap-0.5">
+                      {dayActivities.map((activity, index) => (
+                        <div
+                          key={index}
+                          className={`text-[10px] bg-primary/10 p-0.5 rounded ${
+                            activity.duration === 0.5 ? 'h-4' : 'h-8'
+                          }`}
+                        >
+                          <div className="truncate leading-3">{getMissionLabel(activity.mission_id)}</div>
+                          <div className="text-muted-foreground leading-3">{activity.duration}j</div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 );
               }
