@@ -3,7 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
 export const useActivitiesData = (year: number, month: number) => {
-  const { data: userMissions = [] } = useQuery({
+  const {
+    data: userMissions = [],
+    refetch: refetchMissions
+  } = useQuery({
     queryKey: ["user-missions", year, month],
     queryFn: async () => {
       console.log("Fetching user missions...");
@@ -35,7 +38,10 @@ export const useActivitiesData = (year: number, month: number) => {
     },
   });
 
-  const { data: activities = [] } = useQuery({
+  const {
+    data: activities = [],
+    refetch: refetchActivities
+  } = useQuery({
     queryKey: ["activities", year, month],
     queryFn: async () => {
       const { data: { session } } = await supabase.auth.getSession();
@@ -46,7 +52,7 @@ export const useActivitiesData = (year: number, month: number) => {
       const endDate = new Date(year, month, 0).toISOString().split('T')[0];
       
       const { data, error } = await supabase
-        .from("activities")
+        .from("cra")
         .select(`
           id,
           mission_id,
@@ -62,5 +68,10 @@ export const useActivitiesData = (year: number, month: number) => {
     },
   });
 
-  return { userMissions, activities };
+  const refetch = () => {
+    refetchMissions();
+    refetchActivities();
+  };
+
+  return { userMissions, activities, refetch };
 };

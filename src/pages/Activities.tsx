@@ -8,6 +8,7 @@ import { fr } from "date-fns/locale";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FileText, Calendar as CalendarIcon, Briefcase, Filter } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { ActivityDialog } from "@/components/activities/ActivityDialog";
 
 const currentYear = new Date().getFullYear();
 const currentMonth = new Date().getMonth() + 1;
@@ -17,8 +18,10 @@ export default function Activities() {
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const [selectedType, setSelectedType] = useState<string>("all");
-  const { userMissions, activities } = useActivitiesData(selectedYear, selectedMonth);
+  const { userMissions, activities, refetch } = useActivitiesData(selectedYear, selectedMonth);
   const [date, setDate] = useState<Date>(new Date());
+  const [selectedDates, setSelectedDates] = useState<Date[]>([]);
+  const [isActivityDialogOpen, setIsActivityDialogOpen] = useState(false);
 
   const handleMonthChange = (month: Date) => {
     setSelectedMonth(month.getMonth() + 1);
@@ -42,6 +45,21 @@ export default function Activities() {
     setSelectedYear(newYear);
   };
 
+  const handleDateSelect = (selectedDate: Date | undefined) => {
+    if (!selectedDate) return;
+
+    const dateStr = selectedDate.toISOString();
+    const existingIndex = selectedDates.findIndex(
+      (d) => d.toISOString() === dateStr
+    );
+
+    if (existingIndex >= 0) {
+      setSelectedDates(selectedDates.filter((_, i) => i !== existingIndex));
+    } else {
+      setSelectedDates([...selectedDates, selectedDate]);
+    }
+  };
+
   const getTypeColor = (type: string) => {
     const colors: Record<string, string> = {
       "internal": "bg-blue-100 text-blue-800",
@@ -53,6 +71,11 @@ export default function Activities() {
   const filteredMissions = selectedType === "all" 
     ? userMissions 
     : userMissions.filter(mission => mission.type === selectedType);
+
+  const handleActivityAdded = () => {
+    setSelectedDates([]);
+    refetch();
+  };
 
   return (
     <div className="animate-fade-in space-y-8">
@@ -154,15 +177,29 @@ export default function Activities() {
             )}
           </div>
 
+          <div className="flex items-center justify-between">
+            <div className="text-sm text-muted-foreground">
+              {selectedDates.length} jour(s) sélectionné(s)
+            </div>
+            {selectedDates.length > 0 && (
+              <button
+                onClick={() => setIsActivityDialogOpen(true)}
+                className="bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2 rounded-md transition-colors"
+              >
+                Déclarer l'activité
+              </button>
+            )}
+          </div>
+
           <Calendar
-            mode="single"
+            mode="multiple"
             month={date}
             onMonthChange={handleMonthChange}
             locale={fr}
             weekStartsOn={1}
             className="w-full"
-            selected={date}
-            onSelect={(newDate) => newDate && setDate(newDate)}
+            selected={selectedDates}
+            onSelect={handleDateSelect}
           />
         </TabsContent>
 
@@ -172,6 +209,14 @@ export default function Activities() {
           </div>
         </TabsContent>
       </Tabs>
+
+      <ActivityDialog
+        isOpen={isActivityDialogOpen}
+        onClose={() => setIsActivityDialogOpen(false)}
+        selectedDates={selectedDates}
+        missions={userMissions}
+        onActivityAdded={handleActivityAdded}
+      />
     </div>
   );
 }
