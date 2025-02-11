@@ -51,6 +51,11 @@ export default function Activities() {
     setIsActivityDialogOpen(true);
   };
 
+  const handleDayClick = (dayDate: Date) => {
+    setSelectedDate(dayDate);
+    setIsActivityDialogOpen(true);
+  };
+
   const getTypeColor = (type: string) => {
     const colors: Record<string, string> = {
       "internal": "bg-blue-100 text-blue-800",
@@ -204,7 +209,10 @@ export default function Activities() {
                 );
                 
                 return (
-                  <div {...props} className="h-full p-1 cursor-pointer hover:bg-accent/50 transition-colors">
+                  <div 
+                    onClick={() => handleDayClick(dayDate)}
+                    className="h-full p-1 cursor-pointer hover:bg-accent/50 transition-colors"
+                  >
                     <div className="text-sm font-medium mb-1">{dayDate.getDate()}</div>
                     <div className="flex flex-col gap-0.5">
                       {dayActivities.map((activity, index) => (
@@ -213,6 +221,7 @@ export default function Activities() {
                           className={`text-[10px] bg-primary/10 p-1 rounded ${
                             activity.duration === 0.5 ? 'h-5' : 'h-10'
                           }`}
+                          onClick={(e) => e.stopPropagation()}
                         >
                           <div className="flex items-center gap-1">
                             <span className="font-medium">{activity.duration}j</span>
@@ -237,7 +246,10 @@ export default function Activities() {
 
       <ActivityDialog
         isOpen={isActivityDialogOpen}
-        onClose={() => setIsActivityDialogOpen(false)}
+        onClose={() => {
+          setIsActivityDialogOpen(false);
+          setSelectedDate(undefined);
+        }}
         selectedDates={selectedDate ? [selectedDate] : []}
         missions={userMissions}
         onActivityAdded={handleActivityAdded}
