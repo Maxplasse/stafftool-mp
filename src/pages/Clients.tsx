@@ -19,6 +19,7 @@ import { Separator } from "@/components/ui/separator";
 export default function Clients() {
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
+  const [selectedClient, setSelectedClient] = useState<any>(null);
 
   const { data: clients = [], isLoading } = useQuery({
     queryKey: ["clients"],
@@ -79,7 +80,7 @@ export default function Clients() {
         ) : (
           <div className="divide-y">
             {/* Header */}
-            <div className="grid grid-cols-3 p-4 bg-accent/50 font-medium">
+            <div className="grid grid-cols-3 p-2 bg-accent/50 font-medium">
               <div>Client</div>
               <div>Secteur</div>
               <div>Typologie</div>
@@ -87,20 +88,32 @@ export default function Clients() {
             
             {/* Client rows */}
             {clients.map((client) => (
-              <div key={client.id} className="grid grid-cols-3 p-4 items-center hover:bg-accent/50 transition-colors">
-                <div className="flex items-center space-x-4">
-                  <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
-                    <Building2 className="h-5 w-5 text-primary" />
+              <Sheet key={client.id}>
+                <SheetTrigger asChild>
+                  <div className="grid grid-cols-3 py-2 px-4 items-center hover:bg-accent/50 transition-colors cursor-pointer">
+                    <div className="flex items-center space-x-3">
+                      <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
+                        <Building2 className="h-4 w-4 text-primary" />
+                      </div>
+                      <div className="font-medium">{client.name}</div>
+                    </div>
+                    <div className="text-muted-foreground">{client.sector}</div>
+                    <div>
+                      <Badge className={`${getTypeColor(client.type)}`}>
+                        {client.type}
+                      </Badge>
+                    </div>
                   </div>
-                  <div className="font-medium">{client.name}</div>
-                </div>
-                <div className="text-muted-foreground">{client.sector}</div>
-                <div>
-                  <Badge className={`${getTypeColor(client.type)}`}>
-                    {client.type}
-                  </Badge>
-                </div>
-              </div>
+                </SheetTrigger>
+                <SheetContent>
+                  <SheetHeader>
+                    <SheetTitle>Modifier {client.name}</SheetTitle>
+                  </SheetHeader>
+                  <div className="mt-6">
+                    <p className="text-muted-foreground">Fonctionnalité de modification à venir...</p>
+                  </div>
+                </SheetContent>
+              </Sheet>
             ))}
           </div>
         )}
