@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
 
 interface MissionDetailsDialogProps {
   mission: any;
@@ -16,6 +17,9 @@ interface MissionDetailsDialogProps {
 }
 
 export function MissionDetailsDialog({ mission, isOpen, onClose }: MissionDetailsDialogProps) {
+  const [generalData, setGeneralData] = useState({
+    label: mission?.label || "",
+  });
   const [financialData, setFinancialData] = useState({
     pipeline_budget: mission?.pipeline_budget || 0,
     signed_budget: mission?.signed_budget || 0,
@@ -34,6 +38,7 @@ export function MissionDetailsDialog({ mission, isOpen, onClose }: MissionDetail
           signed_budget: parseFloat(financialData.signed_budget.toString()),
           margin_revenue: parseFloat(financialData.margin_revenue.toString()),
           total_budget: parseFloat(financialData.total_budget.toString()),
+          label: generalData.label,
         })
         .eq('id', mission.id);
 
@@ -41,7 +46,7 @@ export function MissionDetailsDialog({ mission, isOpen, onClose }: MissionDetail
 
       toast({
         title: "Mise à jour réussie",
-        description: "Les informations financières ont été mises à jour",
+        description: "Les informations ont été mises à jour",
       });
 
       queryClient.invalidateQueries({ queryKey: ['missions'] });
@@ -58,6 +63,7 @@ export function MissionDetailsDialog({ mission, isOpen, onClose }: MissionDetail
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[600px] h-[80vh]">
+        <div className="text-xl font-semibold mb-4">{mission?.label}</div>
         <Tabs defaultValue="general" className="h-full">
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="general">Informations générales</TabsTrigger>
@@ -67,9 +73,15 @@ export function MissionDetailsDialog({ mission, isOpen, onClose }: MissionDetail
           <ScrollArea className="h-[calc(100%-3rem)] mt-4">
             <TabsContent value="general" className="space-y-4">
               <div className="grid gap-4">
-                <div>
+                <div className="space-y-2">
                   <Label>Mission</Label>
-                  <div className="text-lg font-medium">{mission?.label}</div>
+                  <Input
+                    value={generalData.label}
+                    onChange={(e) => setGeneralData(prev => ({
+                      ...prev,
+                      label: e.target.value
+                    }))}
+                  />
                 </div>
                 <div>
                   <Label>Client</Label>
@@ -96,6 +108,12 @@ export function MissionDetailsDialog({ mission, isOpen, onClose }: MissionDetail
                       .join(', ')}
                   </div>
                 </div>
+                <Button
+                  onClick={handleFinancialUpdate}
+                  className="mt-4"
+                >
+                  Mettre à jour
+                </Button>
               </div>
             </TabsContent>
 
@@ -146,12 +164,12 @@ export function MissionDetailsDialog({ mission, isOpen, onClose }: MissionDetail
                   />
                 </div>
 
-                <button
+                <Button
                   onClick={handleFinancialUpdate}
-                  className="bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2 rounded-md transition-colors"
+                  className="mt-4"
                 >
                   Mettre à jour
-                </button>
+                </Button>
               </div>
             </TabsContent>
           </ScrollArea>
