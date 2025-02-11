@@ -198,7 +198,7 @@ export default function Activities() {
               onMonthChange={handleMonthChange}
               locale={fr}
               weekStartsOn={1}
-              className="w-full"
+              className="w-full [&_.rdp-tbody]:divide-y [&_.rdp-row]:grid [&_.rdp-row]:grid-cols-7 [&_.rdp-cell]:h-[150px] [&_.rdp-head_div]:h-auto [&_.rdp-head]:mb-2"
               selected={selectedDate}
               onSelect={handleDateSelect}
               modifiers={modifiers}
@@ -212,7 +212,7 @@ export default function Activities() {
                   return (
                     <div 
                       onClick={() => handleDayClick(dayDate)}
-                      className="min-h-[150px] p-2 cursor-pointer hover:bg-accent/50 transition-colors border-t relative"
+                      className="h-full p-2 cursor-pointer hover:bg-accent/50 transition-colors"
                     >
                       <div className="text-base font-medium mb-2">{dayDate.getDate()}</div>
                       <div className="flex flex-col gap-1">
