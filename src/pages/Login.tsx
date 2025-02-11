@@ -37,7 +37,7 @@ const Login = () => {
       if (data.session) {
         toast({
           title: "Connexion réussie",
-          description: "Bienvenue sur ActivitySync",
+          description: "Bienvenue sur StaffTool",
         });
         navigate("/dashboard");
       }
