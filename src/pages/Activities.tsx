@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import { Calendar } from "@/components/ui/calendar";
 import { useActivitiesData } from "@/hooks/useActivitiesData";
@@ -49,7 +50,8 @@ export default function Activities() {
       setSelectedDates([]);
       return;
     }
-    setSelectedDates(dates);
+    setSelectedDates([dates[dates.length - 1]]); // Only keep the last selected date
+    setIsActivityDialogOpen(true); // Open dialog immediately when a date is selected
   };
 
   const getTypeColor = (type: string) => {
@@ -67,6 +69,26 @@ export default function Activities() {
   const handleActivityAdded = () => {
     setSelectedDates([]);
     refetch();
+  };
+
+  // Function to find mission label by ID
+  const getMissionLabel = (missionId: string) => {
+    const mission = userMissions.find(m => m.id === missionId);
+    return mission?.label || '';
+  };
+
+  // Function to get modifiers for the calendar
+  const modifiers = {
+    booked: activities.map(activity => new Date(activity.date)),
+  };
+
+  // Function to get modifiers styles
+  const modifiersStyles = {
+    booked: {
+      backgroundColor: 'var(--primary)',
+      color: 'white',
+      position: 'relative',
+    },
   };
 
   return (
@@ -169,29 +191,40 @@ export default function Activities() {
             )}
           </div>
 
-          <div className="flex items-center justify-between">
-            <div className="text-sm text-muted-foreground">
-              {selectedDates.length} jour(s) sélectionné(s)
-            </div>
-            {selectedDates.length > 0 && (
-              <button
-                onClick={() => setIsActivityDialogOpen(true)}
-                className="bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2 rounded-md transition-colors"
-              >
-                Déclarer l'activité
-              </button>
-            )}
-          </div>
-
           <Calendar
-            mode="multiple"
+            mode="single"
             month={date}
             onMonthChange={handleMonthChange}
             locale={fr}
             weekStartsOn={1}
-            className="w-full"
+            className="w-full [&_.rdp-table]:h-[400px] [&_.rdp-cell]:h-auto [&_.rdp-day]:h-full [&_.rdp-day_div]:h-full"
             selected={selectedDates}
             onSelect={handleDateSelect}
+            modifiers={modifiers}
+            modifiersStyles={modifiersStyles}
+            components={{
+              Day: ({ date: dayDate, ...props }) => {
+                const dayActivities = activities.filter(
+                  activity => activity.date === dayDate.toISOString().split('T')[0]
+                );
+                
+                return (
+                  <div {...props} className="h-full p-1">
+                    <div className="text-sm mb-1">{dayDate.getDate()}</div>
+                    {dayActivities.map((activity, index) => (
+                      <div
+                        key={index}
+                        className="text-xs bg-primary/10 p-1 rounded mb-1"
+                        style={{ height: activity.duration === 0.5 ? '45%' : '90%' }}
+                      >
+                        <div className="truncate">{getMissionLabel(activity.mission_id)}</div>
+                        <div className="text-muted-foreground">{activity.duration}j</div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              }
+            }}
           />
         </TabsContent>
 
