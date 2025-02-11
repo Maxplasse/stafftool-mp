@@ -28,7 +28,6 @@ export function MissionClientManager({ form }: Props) {
   const { data: users = [], isLoading: isUsersLoading } = useQuery({
     queryKey: ["users-test"],
     queryFn: async () => {
-      console.log("Testing user roles query...");
       const { data, error } = await supabase
         .from("user_roles")
         .select(`
@@ -42,14 +41,9 @@ export function MissionClientManager({ form }: Props) {
         `)
         .in("role", ["consultant", "manager"]);
 
-      if (error) {
-        console.error("Query error:", error);
-        throw error;
-      }
+      if (error) throw error;
       return data || [];
     },
-    staleTime: 30000, // Cache data for 30 seconds
-    refetchOnWindowFocus: false, // Prevent unnecessary refetches
   });
 
   const { data: clients = [], isLoading: isClientsLoading } = useQuery({
@@ -59,8 +53,6 @@ export function MissionClientManager({ form }: Props) {
       if (error) throw error;
       return data || [];
     },
-    staleTime: 30000,
-    refetchOnWindowFocus: false,
   });
 
   const managers = React.useMemo(() => 
@@ -79,13 +71,10 @@ export function MissionClientManager({ form }: Props) {
     [users]
   );
 
-  const consultantOptions = React.useMemo(() => 
-    consultants.map(c => ({
-      label: c.full_name,
-      value: c.id,
-    })),
-    [consultants]
-  );
+  const consultantOptions = consultants.map(c => ({
+    label: c.full_name,
+    value: c.id,
+  }));
 
   // If data is loading, show loading state
   if (isUsersLoading || isClientsLoading) {
