@@ -9,6 +9,7 @@ import Login from "./pages/Login";
 import NotFound from "./pages/NotFound";
 import Missions from "./pages/Missions";
 import Activities from "./pages/Activities";
+import Clients from "./pages/Clients";
 
 const queryClient = new QueryClient();
 
@@ -23,13 +24,6 @@ const Dashboard = () => (
   <div className="animate-fade-in">
     <h1 className="text-2xl font-bold">Tableau de bord</h1>
     <p>Contenu du tableau de bord à venir...</p>
-  </div>
-);
-
-const Clients = () => (
-  <div className="animate-fade-in">
-    <h1 className="text-2xl font-bold">Clients</h1>
-    <p>Page des clients à venir...</p>
   </div>
 );
 
