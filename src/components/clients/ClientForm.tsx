@@ -154,6 +154,7 @@ export function ClientForm({ onClose, client }: ClientFormProps) {
               <FormLabel>Secteur</FormLabel>
               <Select
                 onValueChange={field.onChange}
+                value={field.value}
                 defaultValue={field.value}
               >
                 <FormControl>
@@ -182,6 +183,7 @@ export function ClientForm({ onClose, client }: ClientFormProps) {
               <FormLabel>Typologie</FormLabel>
               <Select
                 onValueChange={field.onChange}
+                value={field.value}
                 defaultValue={field.value}
               >
                 <FormControl>
