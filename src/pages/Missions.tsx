@@ -68,20 +68,24 @@ export default function Missions() {
       
       // If consultant, only fetch assigned missions
       const { data, error } = await supabase
-        .from("missions")
+        .from("mission_consultants")
         .select(`
-          *,
-          clients(name),
-          mission_consultants(
-            consultant_id,
-            profiles(full_name)
+          mission:missions(
+            *,
+            clients(name),
+            mission_consultants(
+              consultant_id,
+              profiles(full_name)
+            )
           )
         `)
-        .or(`mission_consultants.consultant_id.eq.${session.user.id}`);
+        .eq('consultant_id', session.user.id);
       
       console.log("Consultant missions:", data);
       if (error) throw error;
-      return data || [];
+      
+      // Transform the data to match the expected format
+      return data?.map(item => item.mission) || [];
     },
   });
 
