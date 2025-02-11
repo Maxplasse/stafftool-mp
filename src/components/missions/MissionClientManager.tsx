@@ -81,10 +81,14 @@ export function MissionClientManager({ form }: Props) {
     },
   });
 
-  const consultantOptions = consultants.map(c => ({
-    label: c.full_name,
-    value: c.id,
-  }));
+  // Move this inside the FormField render to ensure it's never undefined
+  // when the Command component needs it
+  const consultantOptions = React.useMemo(() => 
+    consultants.map(c => ({
+      label: c.full_name,
+      value: c.id,
+    })), [consultants]
+  );
 
   return (
     <>
@@ -94,7 +98,7 @@ export function MissionClientManager({ form }: Props) {
         render={({ field }) => (
           <FormItem>
             <FormLabel>Client</FormLabel>
-            <Select onValueChange={field.onChange} value={field.value}>
+            <Select onValueChange={field.onChange} value={field.value || ""}>
               <FormControl>
                 <SelectTrigger>
                   <SelectValue placeholder="Sélectionner un client" />
@@ -119,7 +123,7 @@ export function MissionClientManager({ form }: Props) {
         render={({ field }) => (
           <FormItem>
             <FormLabel>Responsable</FormLabel>
-            <Select onValueChange={field.onChange} value={field.value}>
+            <Select onValueChange={field.onChange} value={field.value || ""}>
               <FormControl>
                 <SelectTrigger>
                   <SelectValue placeholder="Sélectionner un responsable" />
@@ -141,22 +145,27 @@ export function MissionClientManager({ form }: Props) {
       <FormField
         control={form.control}
         name="consultants"
-        render={({ field }) => (
-          <FormItem>
-            <FormLabel>Consultants assignés</FormLabel>
-            <FormControl>
-              <MultiSelect
-                options={consultantOptions}
-                selected={field.value || []}
-                onChange={field.onChange}
-                placeholder="Sélectionner les consultants..."
-                isLoading={isLoadingConsultants}
-                emptyMessage="Aucun consultant trouvé."
-              />
-            </FormControl>
-            <FormMessage />
-          </FormItem>
-        )}
+        render={({ field }) => {
+          // Ensure field.value is always an array
+          const selectedValues = Array.isArray(field.value) ? field.value : [];
+          
+          return (
+            <FormItem>
+              <FormLabel>Consultants assignés</FormLabel>
+              <FormControl>
+                <MultiSelect
+                  options={consultantOptions}
+                  selected={selectedValues}
+                  onChange={field.onChange}
+                  placeholder="Sélectionner les consultants..."
+                  isLoading={isLoadingConsultants}
+                  emptyMessage="Aucun consultant trouvé."
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          );
+        }}
       />
     </>
   );
