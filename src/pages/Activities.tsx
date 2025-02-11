@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { Calendar } from "@/components/ui/calendar";
 import { useActivitiesData } from "@/hooks/useActivitiesData";
@@ -9,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FileText, Calendar as CalendarIcon, Briefcase, Filter } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ActivityDialog } from "@/components/activities/ActivityDialog";
+import { CSSProperties } from "react";
 
 const currentYear = new Date().getFullYear();
 const currentMonth = new Date().getMonth() + 1;
@@ -45,13 +45,13 @@ export default function Activities() {
     setSelectedYear(newYear);
   };
 
-  const handleDateSelect = (dates: Date[] | undefined) => {
-    if (!dates) {
+  const handleDateSelect = (selectedDate: Date | undefined) => {
+    if (!selectedDate) {
       setSelectedDates([]);
       return;
     }
-    setSelectedDates([dates[dates.length - 1]]); // Only keep the last selected date
-    setIsActivityDialogOpen(true); // Open dialog immediately when a date is selected
+    setSelectedDates([selectedDate]); // Convert single date to array
+    setIsActivityDialogOpen(true);
   };
 
   const getTypeColor = (type: string) => {
@@ -71,23 +71,20 @@ export default function Activities() {
     refetch();
   };
 
-  // Function to find mission label by ID
   const getMissionLabel = (missionId: string) => {
     const mission = userMissions.find(m => m.id === missionId);
     return mission?.label || '';
   };
 
-  // Function to get modifiers for the calendar
   const modifiers = {
     booked: activities.map(activity => new Date(activity.date)),
   };
 
-  // Function to get modifiers styles
-  const modifiersStyles = {
+  const modifiersStyles: Record<string, CSSProperties> = {
     booked: {
       backgroundColor: 'var(--primary)',
       color: 'white',
-      position: 'relative',
+      position: 'static'
     },
   };
 
