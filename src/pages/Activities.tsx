@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import { Calendar } from "@/components/ui/calendar";
 import { useActivitiesData } from "@/hooks/useActivitiesData";
@@ -20,7 +21,7 @@ export default function Activities() {
   const [selectedType, setSelectedType] = useState<string>("all");
   const { userMissions, activities, refetch } = useActivitiesData(selectedYear, selectedMonth);
   const [date, setDate] = useState<Date>(new Date());
-  const [selectedDates, setSelectedDates] = useState<Date[]>([]);
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
   const [isActivityDialogOpen, setIsActivityDialogOpen] = useState(false);
 
   const handleMonthChange = (month: Date) => {
@@ -45,13 +46,11 @@ export default function Activities() {
     setSelectedYear(newYear);
   };
 
-  const handleDateSelect = (selectedDate: Date | undefined) => {
-    if (!selectedDate) {
-      setSelectedDates([]);
-      return;
+  const handleDateSelect = (newDate: Date | undefined) => {
+    setSelectedDate(newDate);
+    if (newDate) {
+      setIsActivityDialogOpen(true);
     }
-    setSelectedDates([selectedDate]); // Convert single date to array
-    setIsActivityDialogOpen(true);
   };
 
   const getTypeColor = (type: string) => {
@@ -67,7 +66,7 @@ export default function Activities() {
     : userMissions.filter(mission => mission.type === selectedType);
 
   const handleActivityAdded = () => {
-    setSelectedDates([]);
+    setSelectedDate(undefined);
     refetch();
   };
 
@@ -195,7 +194,7 @@ export default function Activities() {
             locale={fr}
             weekStartsOn={1}
             className="w-full [&_.rdp-table]:h-[400px] [&_.rdp-cell]:h-auto [&_.rdp-day]:h-full [&_.rdp-day_div]:h-full"
-            selected={selectedDates}
+            selected={selectedDate}
             onSelect={handleDateSelect}
             modifiers={modifiers}
             modifiersStyles={modifiersStyles}
@@ -235,7 +234,7 @@ export default function Activities() {
       <ActivityDialog
         isOpen={isActivityDialogOpen}
         onClose={() => setIsActivityDialogOpen(false)}
-        selectedDates={selectedDates}
+        selectedDates={selectedDate ? [selectedDate] : []}
         missions={userMissions}
         onActivityAdded={handleActivityAdded}
       />
