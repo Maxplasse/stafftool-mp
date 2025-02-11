@@ -1,5 +1,6 @@
 
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   Sheet,
   SheetContent,
@@ -8,10 +9,12 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { Plus } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Briefcase, Plus } from "lucide-react";
 import { CreateMissionForm } from "@/components/missions/CreateMissionForm";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
 
 const currentYear = new Date().getFullYear();
 const years = Array.from({ length: 5 }, (_, i) => currentYear + i);
@@ -20,6 +23,32 @@ export default function Missions() {
   const [selectedYear, setSelectedYear] = useState(currentYear.toString());
   const [open, setOpen] = useState(false);
   const { toast } = useToast();
+
+  const { data: missions = [], isLoading } = useQuery({
+    queryKey: ["missions"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("missions").select("*, clients(name)");
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  const getTypeColor = (type: string) => {
+    const colors: Record<string, string> = {
+      "internal": "bg-blue-100 text-blue-800",
+      "billable": "bg-green-100 text-green-800",
+    };
+    return colors[type] || "bg-gray-100 text-gray-800";
+  };
+
+  const getStatusColor = (status: string) => {
+    const colors: Record<string, string> = {
+      "pipeline": "bg-yellow-100 text-yellow-800",
+      "signed": "bg-green-100 text-green-800",
+      "completed": "bg-purple-100 text-purple-800",
+    };
+    return colors[status] || "bg-gray-100 text-gray-800";
+  };
 
   const handleSuccess = () => {
     setOpen(false);
@@ -62,6 +91,49 @@ export default function Missions() {
             <CreateMissionForm onSuccess={handleSuccess} />
           </SheetContent>
         </Sheet>
+      </div>
+
+      <div className="rounded-lg border bg-card">
+        {isLoading ? (
+          <div className="p-4">Chargement des missions...</div>
+        ) : missions.length === 0 ? (
+          <div className="p-4 text-muted-foreground">Aucune mission pour le moment.</div>
+        ) : (
+          <div className="divide-y">
+            <div className="grid grid-cols-4 p-2 bg-accent/50 font-medium">
+              <div>Mission</div>
+              <div>Client</div>
+              <div>Type</div>
+              <div>Statut</div>
+            </div>
+            
+            {missions.map((mission) => (
+              <div
+                key={mission.id}
+                className="grid grid-cols-4 py-2 px-4 items-center hover:bg-accent/50 transition-colors"
+              >
+                <div className="flex items-center space-x-3">
+                  <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
+                    <Briefcase className="h-4 w-4 text-primary" />
+                  </div>
+                  <div className="font-medium">{mission.label}</div>
+                </div>
+                <div className="text-muted-foreground">{mission.clients?.name}</div>
+                <div>
+                  <Badge className={getTypeColor(mission.type)}>
+                    {mission.type === 'internal' ? 'Interne' : 'Refacturable'}
+                  </Badge>
+                </div>
+                <div>
+                  <Badge className={getStatusColor(mission.status)}>
+                    {mission.status === 'pipeline' ? 'Pipe' : 
+                     mission.status === 'signed' ? 'Signée' : 'Terminée'}
+                  </Badge>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
