@@ -18,7 +18,7 @@ export default function Activities() {
   const { userMissions, activities } = useActivitiesData(selectedYear, selectedMonth);
 
   // Séparer les missions client et internes
-  const clientMissions = userMissions.filter(mission => mission.type === 'client');
+  const clientMissions = userMissions.filter(mission => mission.type === 'billable');
   const internalMissions = userMissions.filter(mission => mission.type === 'internal');
 
   return (
