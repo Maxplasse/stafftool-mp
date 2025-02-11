@@ -15,8 +15,18 @@ export const useMissionFormData = () => {
   const { data: managers = [] } = useQuery({
     queryKey: ["managers"],
     queryFn: async () => {
-      console.log("Fetching managers...");
+      console.log("🔍 Starting managers fetch...");
       
+      // First, check user_roles table
+      const { data: rolesData, error: rolesError } = await supabase
+        .from("user_roles")
+        .select("*")
+        .eq("role", "manager");
+      
+      console.log("📊 User roles data:", rolesData);
+      if (rolesError) console.error("❌ Error fetching roles:", rolesError);
+
+      // Then, get the full query
       const { data, error } = await supabase
         .from("user_roles")
         .select(`
@@ -30,10 +40,10 @@ export const useMissionFormData = () => {
         `)
         .eq("role", "manager");
 
-      console.log("Raw managers data:", data);
+      console.log("📊 Full query data:", data);
       
       if (error) {
-        console.error("Error fetching managers:", error);
+        console.error("❌ Error in main query:", error);
         throw error;
       }
       return data;
