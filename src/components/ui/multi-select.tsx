@@ -29,8 +29,8 @@ export function MultiSelect({
   const [inputValue, setInputValue] = React.useState("");
 
   // Ensure we always have arrays, even if undefined is passed
-  const safeOptions = options || [];
-  const safeSelected = selected || [];
+  const safeOptions = Array.isArray(options) ? options : [];
+  const safeSelected = Array.isArray(selected) ? selected : [];
 
   const handleUnselect = (value: string) => {
     onChange(safeSelected.filter((s) => s !== value));
