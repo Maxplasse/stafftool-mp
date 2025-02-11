@@ -27,6 +27,22 @@ export default function Activities() {
     setDate(month);
   };
 
+  const handleDropdownMonthChange = (value: string) => {
+    const newMonth = parseInt(value);
+    const newDate = new Date(date);
+    newDate.setMonth(newMonth - 1);
+    setDate(newDate);
+    setSelectedMonth(newMonth);
+  };
+
+  const handleDropdownYearChange = (value: string) => {
+    const newYear = parseInt(value);
+    const newDate = new Date(date);
+    newDate.setFullYear(newYear);
+    setDate(newDate);
+    setSelectedYear(newYear);
+  };
+
   return (
     <div className="animate-fade-in space-y-8">
       <div className="flex items-center justify-between">
@@ -34,7 +50,7 @@ export default function Activities() {
           <h1 className="text-2xl font-bold">Mon activité</h1>
           <Select
             value={selectedMonth.toString()}
-            onValueChange={(value) => setSelectedMonth(parseInt(value))}
+            onValueChange={handleDropdownMonthChange}
           >
             <SelectTrigger className="w-32 border-dashed">
               <SelectValue />
@@ -49,7 +65,7 @@ export default function Activities() {
           </Select>
           <Select
             value={selectedYear.toString()}
-            onValueChange={(value) => setSelectedYear(parseInt(value))}
+            onValueChange={handleDropdownYearChange}
           >
             <SelectTrigger className="w-32 border-dashed">
               <SelectValue />
