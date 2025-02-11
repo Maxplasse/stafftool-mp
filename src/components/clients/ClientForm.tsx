@@ -29,24 +29,25 @@ export function ClientForm({ onClose, client }: ClientFormProps) {
   const form = useForm<ClientFormValues>({
     resolver: zodResolver(clientSchema),
     defaultValues: {
-      name: client?.name || "",
-      sector: client?.sector || "",
-      type: client?.type || "",
+      name: client?.name ?? "",
+      sector: client?.sector ?? "",
+      type: client?.type ?? "",
     },
   });
 
   async function onSubmit(values: ClientFormValues) {
     setIsLoading(true);
     try {
-      if (client) {
+      if (client?.id) {
         const { error } = await supabase
           .from("clients")
           .update({
             name: values.name,
             sector: values.sector,
             type: values.type,
+            updated_at: new Date().toISOString(),
           })
-          .eq('id', client.id);
+          .eq("id", client.id);
 
         if (error) throw error;
 
@@ -55,11 +56,13 @@ export function ClientForm({ onClose, client }: ClientFormProps) {
           description: "Les modifications ont été enregistrées.",
         });
       } else {
-        const { error } = await supabase.from("clients").insert({
-          name: values.name,
-          sector: values.sector,
-          type: values.type,
-        });
+        const { error } = await supabase
+          .from("clients")
+          .insert({
+            name: values.name,
+            sector: values.sector,
+            type: values.type,
+          });
 
         if (error) throw error;
 
@@ -72,7 +75,7 @@ export function ClientForm({ onClose, client }: ClientFormProps) {
       await queryClient.invalidateQueries({ queryKey: ["clients"] });
       onClose();
     } catch (error) {
-      console.error(error);
+      console.error("Error:", error);
       toast({
         variant: "destructive",
         title: "Erreur",
