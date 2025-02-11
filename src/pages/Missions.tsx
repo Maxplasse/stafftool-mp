@@ -10,13 +10,14 @@ import {
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Briefcase, Plus } from "lucide-react";
+import { Briefcase, Plus, Search } from "lucide-react";
 import { CreateMissionForm } from "@/components/missions/CreateMissionForm";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useAuthCheck } from "@/hooks/useAuthCheck";
+import { Input } from "@/components/ui/input";
 
 const currentYear = new Date().getFullYear();
 const years = Array.from({ length: 5 }, (_, i) => currentYear + i);
@@ -26,6 +27,7 @@ export default function Missions() {
   const [selectedYear, setSelectedYear] = useState(currentYear.toString());
   const [open, setOpen] = useState(false);
   const [selectedMission, setSelectedMission] = useState<any>(null);
+  const [searchQuery, setSearchQuery] = useState("");
   const { toast } = useToast();
 
   const { data: missions = [], isLoading } = useQuery({
@@ -89,6 +91,14 @@ export default function Missions() {
     },
   });
 
+  const filteredMissions = missions.filter((mission) => {
+    const searchTerm = searchQuery.toLowerCase();
+    return (
+      mission.label.toLowerCase().includes(searchTerm) ||
+      mission.clients?.name.toLowerCase().includes(searchTerm)
+    );
+  });
+
   const getTypeColor = (type: string) => {
     const colors: Record<string, string> = {
       "internal": "bg-blue-100 text-blue-800",
@@ -129,7 +139,7 @@ export default function Missions() {
 
   return (
     <div className="animate-fade-in space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <h1 className="text-2xl font-bold">Nos missions</h1>
           <Select value={selectedYear} onValueChange={setSelectedYear}>
@@ -144,6 +154,18 @@ export default function Missions() {
               ))}
             </SelectContent>
           </Select>
+        </div>
+
+        <div className="flex items-center gap-4 flex-1 max-w-md">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Rechercher une mission, un client"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9"
+            />
+          </div>
         </div>
 
         <Sheet open={open} onOpenChange={setOpen}>
@@ -175,7 +197,7 @@ export default function Missions() {
       <div className="rounded-lg border bg-card">
         {isLoading ? (
           <div className="p-4">Chargement des missions...</div>
-        ) : missions.length === 0 ? (
+        ) : filteredMissions.length === 0 ? (
           <div className="p-4 text-muted-foreground">Aucune mission pour le moment.</div>
         ) : (
           <div className="divide-y">
@@ -186,7 +208,7 @@ export default function Missions() {
               <div>Statut</div>
             </div>
             
-            {missions.map((mission) => (
+            {filteredMissions.map((mission) => (
               <div
                 key={mission.id}
                 onClick={() => handleMissionSelect(mission)}
