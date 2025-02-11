@@ -6,7 +6,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FileText, Calendar as CalendarIcon } from "lucide-react";
+import { FileText, Calendar as CalendarIcon, Briefcase } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 
 const currentYear = new Date().getFullYear();
 const currentMonth = new Date().getMonth() + 1;
@@ -17,9 +18,6 @@ export default function Activities() {
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const { userMissions, activities } = useActivitiesData(selectedYear, selectedMonth);
   const [date, setDate] = useState<Date>(new Date());
-
-  const clientMissions = userMissions.filter(mission => mission.type === 'billable');
-  const internalMissions = userMissions.filter(mission => mission.type === 'internal');
 
   const handleMonthChange = (month: Date) => {
     setSelectedMonth(month.getMonth() + 1);
@@ -41,6 +39,14 @@ export default function Activities() {
     newDate.setFullYear(newYear);
     setDate(newDate);
     setSelectedYear(newYear);
+  };
+
+  const getTypeColor = (type: string) => {
+    const colors: Record<string, string> = {
+      "internal": "bg-blue-100 text-blue-800",
+      "billable": "bg-green-100 text-green-800",
+    };
+    return colors[type] || "bg-gray-100 text-gray-800";
   };
 
   return (
@@ -94,47 +100,40 @@ export default function Activities() {
         </TabsList>
 
         <TabsContent value="cra" className="space-y-8">
-          {/* Missions Client */}
-          <div className="space-y-4 mt-8">
-            <h2 className="text-lg font-semibold px-1">Missions Client</h2>
-            <div className="space-y-3">
-              {clientMissions.map((mission) => (
-                <div
-                  key={mission.id}
-                  className="bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow p-4 border border-gray-100"
-                >
-                  <div className="flex flex-col gap-2">
-                    <h3 className="font-medium text-gray-900">{mission.label}</h3>
-                    <p className="text-sm text-gray-500">
-                      {mission.clients?.name}
-                    </p>
-                  </div>
+          <div className="rounded-lg border bg-card">
+            {userMissions.length === 0 ? (
+              <div className="p-4 text-muted-foreground">Aucune mission pour le moment.</div>
+            ) : (
+              <div className="divide-y">
+                <div className="grid grid-cols-3 p-2 bg-accent/50 font-medium">
+                  <div>Mission</div>
+                  <div>Client</div>
+                  <div>Type</div>
                 </div>
-              ))}
-            </div>
+                
+                {userMissions.map((mission) => (
+                  <div
+                    key={mission.id}
+                    className="grid grid-cols-3 py-2 px-4 items-center hover:bg-accent/50 transition-colors"
+                  >
+                    <div className="flex items-center space-x-3">
+                      <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
+                        <Briefcase className="h-4 w-4 text-primary" />
+                      </div>
+                      <div className="font-medium">{mission.label}</div>
+                    </div>
+                    <div className="text-muted-foreground">{mission.clients?.name}</div>
+                    <div>
+                      <Badge className={getTypeColor(mission.type)}>
+                        {mission.type === 'internal' ? 'Interne' : 'Refacturable'}
+                      </Badge>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* Missions Internes */}
-          <div className="space-y-4">
-            <h2 className="text-lg font-semibold px-1">Missions Internes</h2>
-            <div className="space-y-3">
-              {internalMissions.map((mission) => (
-                <div
-                  key={mission.id}
-                  className="bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow p-4 border border-gray-100"
-                >
-                  <div className="flex flex-col gap-2">
-                    <h3 className="font-medium text-gray-900">{mission.label}</h3>
-                    <p className="text-sm text-gray-500">
-                      {mission.clients?.name}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Calendrier */}
           <Calendar
             mode="single"
             month={date}
