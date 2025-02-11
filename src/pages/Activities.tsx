@@ -17,12 +17,11 @@ export default function Activities() {
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const { userMissions, activities } = useActivitiesData(selectedYear, selectedMonth);
 
-  // Séparer les missions client et internes
   const clientMissions = userMissions.filter(mission => mission.type === 'billable');
   const internalMissions = userMissions.filter(mission => mission.type === 'internal');
 
   return (
-    <div className="animate-fade-in space-y-6">
+    <div className="animate-fade-in space-y-8">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <h1 className="text-2xl font-bold">Mon activité</h1>
@@ -71,54 +70,57 @@ export default function Activities() {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="cra" className="space-y-6">
+        <TabsContent value="cra" className="space-y-8">
+          {/* Calendrier en pleine largeur */}
+          <Calendar
+            mode="single"
+            month={new Date(selectedYear, selectedMonth - 1)}
+            locale={fr}
+            weekStartsOn={1}
+            className="w-full"
+          />
+
+          {/* Cards des missions */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Missions Client */}
-            <div className="bg-white rounded-lg shadow p-4">
-              <h2 className="text-lg font-semibold mb-4">Missions Client</h2>
-              <div className="space-y-2">
+            {/* Missions Client avec style inspiré de PayFit */}
+            <div className="space-y-4">
+              <h2 className="text-lg font-semibold px-1">Missions Client</h2>
+              <div className="space-y-3">
                 {clientMissions.map((mission) => (
                   <div
                     key={mission.id}
-                    className="p-3 border rounded-md hover:bg-gray-50 transition-colors"
+                    className="bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow p-4 border border-gray-100"
                   >
-                    <p className="font-medium">{mission.label}</p>
-                    <p className="text-sm text-gray-500">
-                      {mission.clients?.name}
-                    </p>
+                    <div className="flex flex-col gap-2">
+                      <h3 className="font-medium text-gray-900">{mission.label}</h3>
+                      <p className="text-sm text-gray-500">
+                        {mission.clients?.name}
+                      </p>
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* Missions Internes */}
-            <div className="bg-white rounded-lg shadow p-4">
-              <h2 className="text-lg font-semibold mb-4">Missions Internes</h2>
-              <div className="space-y-2">
+            {/* Missions Internes avec style inspiré de PayFit */}
+            <div className="space-y-4">
+              <h2 className="text-lg font-semibold px-1">Missions Internes</h2>
+              <div className="space-y-3">
                 {internalMissions.map((mission) => (
                   <div
                     key={mission.id}
-                    className="p-3 border rounded-md hover:bg-gray-50 transition-colors"
+                    className="bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow p-4 border border-gray-100"
                   >
-                    <p className="font-medium">{mission.label}</p>
-                    <p className="text-sm text-gray-500">
-                      {mission.clients?.name}
-                    </p>
+                    <div className="flex flex-col gap-2">
+                      <h3 className="font-medium text-gray-900">{mission.label}</h3>
+                      <p className="text-sm text-gray-500">
+                        {mission.clients?.name}
+                      </p>
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
-          </div>
-
-          {/* Calendrier */}
-          <div className="w-full bg-white rounded-lg shadow p-4">
-            <Calendar
-              mode="single"
-              month={new Date(selectedYear, selectedMonth - 1)}
-              locale={fr}
-              weekStartsOn={1}
-              className="w-full"
-            />
           </div>
         </TabsContent>
 
