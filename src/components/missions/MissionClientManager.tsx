@@ -13,16 +13,73 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { MultiSelect } from "@/components/ui/multi-select";
 import { UseFormReturn } from "react-hook-form";
 import { MissionFormValues } from "./CreateMissionForm";
-import { useMissionFormData } from "@/hooks/useMissionFormData";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 
 interface Props {
   form: UseFormReturn<MissionFormValues>;
 }
 
 export function MissionClientManager({ form }: Props) {
-  const { clients, managers } = useMissionFormData();
+  const { data: clients = [] } = useQuery({
+    queryKey: ["clients"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("clients").select("*");
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  const { data: managers = [], isLoading: isLoadingManagers } = useQuery({
+    queryKey: ["managers"],
+    queryFn: async () => {
+      console.log("Fetching managers...");
+      const { data, error } = await supabase
+        .from("user_roles")
+        .select(`
+          user_id,
+          profiles!user_roles_user_id_fkey (
+            id,
+            full_name
+          )
+        `)
+        .eq("role", "manager");
+      
+      console.log("Managers data:", data);
+      if (error) throw error;
+      return data?.map(m => ({
+        id: m.user_id,
+        full_name: m.profiles?.full_name
+      })) || [];
+    },
+  });
+
+  const { data: consultants = [], isLoading: isLoadingConsultants } = useQuery({
+    queryKey: ["consultants"],
+    queryFn: async () => {
+      console.log("Fetching consultants...");
+      const { data, error } = await supabase
+        .from("user_roles")
+        .select(`
+          user_id,
+          profiles!user_roles_user_id_fkey (
+            id,
+            full_name
+          )
+        `)
+        .eq("role", "consultant");
+      
+      console.log("Consultants data:", data);
+      if (error) throw error;
+      return data?.map(c => ({
+        id: c.user_id,
+        full_name: c.profiles?.full_name
+      })) || [];
+    },
+  });
 
   return (
     <>
@@ -65,12 +122,36 @@ export function MissionClientManager({ form }: Props) {
               </FormControl>
               <SelectContent>
                 {managers.map((manager) => (
-                  <SelectItem key={manager.user_id} value={manager.user_id}>
-                    {manager.profiles?.full_name || manager.profiles?.email || 'Utilisateur sans nom'}
+                  <SelectItem key={manager.id} value={manager.id}>
+                    {manager.full_name || 'Utilisateur sans nom'}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
+
+      <FormField
+        control={form.control}
+        name="consultants"
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel>Consultants assignés</FormLabel>
+            <FormControl>
+              <MultiSelect
+                options={consultants.map(c => ({
+                  label: c.full_name || 'Utilisateur sans nom',
+                  value: c.id,
+                }))}
+                selected={field.value}
+                onChange={field.onChange}
+                placeholder="Sélectionner les consultants..."
+                isLoading={isLoadingConsultants}
+                emptyMessage="Aucun consultant trouvé."
+              />
+            </FormControl>
             <FormMessage />
           </FormItem>
         )}
