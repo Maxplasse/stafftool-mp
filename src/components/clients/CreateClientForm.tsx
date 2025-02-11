@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 
 const clientSchema = z.object({
   name: z.string().min(1, "Le nom est requis"),
@@ -60,6 +61,7 @@ export function CreateClientForm({ onClose }: CreateClientFormProps) {
   const { toast } = useToast();
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(false);
+  const queryClient = useQueryClient();
 
   const form = useForm<ClientFormValues>({
     resolver: zodResolver(clientSchema),
@@ -81,12 +83,14 @@ export function CreateClientForm({ onClose }: CreateClientFormProps) {
 
       if (error) throw error;
 
+      // Invalider le cache pour forcer le rechargement de la liste des clients
+      await queryClient.invalidateQueries({ queryKey: ["clients"] });
+
       toast({
         title: "Client créé avec succès",
         description: "Le client a été ajouté à la base de données.",
       });
       onClose();
-      navigate("/clients");
     } catch (error) {
       console.error(error);
       toast({
