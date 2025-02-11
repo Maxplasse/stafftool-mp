@@ -25,8 +25,7 @@ interface Props {
 }
 
 export function MissionClientManager({ form }: Props) {
-  // Test query to fetch all users who are either consultants or managers
-  const { data: users = [], isLoading } = useQuery({
+  const { data: users = [], isLoading: isUsersLoading } = useQuery({
     queryKey: ["users-test"],
     queryFn: async () => {
       console.log("Testing user roles query...");
@@ -43,22 +42,25 @@ export function MissionClientManager({ form }: Props) {
         `)
         .in("role", ["consultant", "manager"]);
 
-      console.log("Test query result:", data);
       if (error) {
         console.error("Query error:", error);
         throw error;
       }
       return data || [];
     },
+    staleTime: 30000, // Cache data for 30 seconds
+    refetchOnWindowFocus: false, // Prevent unnecessary refetches
   });
 
-  const { data: clients = [] } = useQuery({
+  const { data: clients = [], isLoading: isClientsLoading } = useQuery({
     queryKey: ["clients"],
     queryFn: async () => {
       const { data, error } = await supabase.from("clients").select("*");
       if (error) throw error;
       return data || [];
     },
+    staleTime: 30000,
+    refetchOnWindowFocus: false,
   });
 
   const managers = React.useMemo(() => 
@@ -81,9 +83,14 @@ export function MissionClientManager({ form }: Props) {
     consultants.map(c => ({
       label: c.full_name,
       value: c.id,
-    })) || [],
+    })),
     [consultants]
   );
+
+  // If data is loading, show loading state
+  if (isUsersLoading || isClientsLoading) {
+    return <div>Chargement...</div>;
+  }
 
   return (
     <>
@@ -149,7 +156,7 @@ export function MissionClientManager({ form }: Props) {
                 selected={field.value || []}
                 onChange={field.onChange}
                 placeholder="Sélectionner les consultants..."
-                isLoading={isLoading}
+                isLoading={isUsersLoading}
                 emptyMessage="Aucun consultant trouvé."
               />
             </FormControl>
