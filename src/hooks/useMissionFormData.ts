@@ -19,14 +19,18 @@ export const useMissionFormData = () => {
         .from("user_roles")
         .select(`
           user_id,
-          role,
           profiles!inner (
             full_name,
             email
           )
         `)
         .eq("role", "manager");
-      if (error) throw error;
+
+      console.log("Managers data:", data); // Pour debug
+      if (error) {
+        console.error("Error fetching managers:", error);
+        throw error;
+      }
       return data;
     },
   });
