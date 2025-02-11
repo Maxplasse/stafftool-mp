@@ -42,6 +42,11 @@ export function MultiSelect({
   };
 
   const selectedOptions = (options || []).filter((option) => (selected || []).includes(option.value));
+  
+  // Filter options based on search input
+  const filteredOptions = (options || []).filter((option) => 
+    option.label.toLowerCase().includes(inputValue.toLowerCase())
+  );
 
   return (
     <Command className="overflow-visible bg-transparent">
@@ -81,7 +86,7 @@ export function MultiSelect({
         {open && (
           <div className="absolute top-0 z-10 w-full rounded-md border bg-popover text-popover-foreground shadow-md outline-none animate-in">
             <CommandGroup className="h-full overflow-auto">
-              {(options || []).map((option) => {
+              {filteredOptions.map((option) => {
                 const isSelected = (selected || []).includes(option.value);
                 return (
                   <CommandItem
@@ -93,7 +98,7 @@ export function MultiSelect({
                   </CommandItem>
                 );
               })}
-              {(!options || options.length === 0) && (
+              {filteredOptions.length === 0 && (
                 <CommandEmpty className="py-2 px-4 text-sm">{emptyMessage}</CommandEmpty>
               )}
             </CommandGroup>
