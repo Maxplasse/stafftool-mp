@@ -1,7 +1,7 @@
 
 import * as React from "react";
 import { Command as CommandPrimitive } from "cmdk";
-import { X } from "lucide-react";
+import { X, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
 
@@ -16,6 +16,7 @@ interface MultiSelectProps {
   onChange: (values: string[]) => void;
   placeholder?: string;
   emptyMessage?: string;
+  isLoading?: boolean;
 }
 
 export function MultiSelect({
@@ -24,6 +25,7 @@ export function MultiSelect({
   onChange,
   placeholder = "Sélectionner...",
   emptyMessage = "Aucun résultat trouvé.",
+  isLoading = false,
 }: MultiSelectProps) {
   const [open, setOpen] = React.useState(false);
   const [inputValue, setInputValue] = React.useState("");
@@ -90,20 +92,29 @@ export function MultiSelect({
         {open && (
           <div className="absolute top-0 z-10 w-full rounded-md border bg-popover text-popover-foreground shadow-md outline-none animate-in">
             <CommandGroup className="h-full overflow-auto">
-              {filteredOptions.map((option) => {
-                const isSelected = safeSelected.includes(option.value);
-                return (
-                  <CommandItem
-                    key={option.value}
-                    onSelect={() => handleSelect(option.value)}
-                    className={`flex items-center gap-2 ${isSelected ? "bg-accent" : ""}`}
-                  >
-                    <span>{option.label}</span>
-                  </CommandItem>
-                );
-              })}
-              {filteredOptions.length === 0 && (
-                <CommandEmpty className="py-2 px-4 text-sm">{emptyMessage}</CommandEmpty>
+              {isLoading ? (
+                <div className="flex items-center justify-center p-4 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  Chargement...
+                </div>
+              ) : (
+                <>
+                  {filteredOptions.map((option) => {
+                    const isSelected = safeSelected.includes(option.value);
+                    return (
+                      <CommandItem
+                        key={option.value}
+                        onSelect={() => handleSelect(option.value)}
+                        className={`flex items-center gap-2 ${isSelected ? "bg-accent" : ""}`}
+                      >
+                        <span>{option.label}</span>
+                      </CommandItem>
+                    );
+                  })}
+                  {filteredOptions.length === 0 && (
+                    <CommandEmpty className="py-2 px-4 text-sm">{emptyMessage}</CommandEmpty>
+                  )}
+                </>
               )}
             </CommandGroup>
           </div>

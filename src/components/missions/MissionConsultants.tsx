@@ -64,6 +64,7 @@ export function MissionConsultants({ form }: Props) {
                 onChange={field.onChange}
                 placeholder="Sélectionner les consultants..."
                 isLoading={isLoading}
+                emptyMessage="Aucun consultant trouvé."
               />
             </FormControl>
             <FormMessage />
