@@ -23,16 +23,29 @@ export function MissionConsultants({ form }: Props) {
       console.log("🔍 Fetching consultants...");
       
       const { data, error } = await supabase
-        .from("profiles")
-        .select("id, full_name")
-        .order("full_name");
+        .from("user_roles")
+        .select(`
+          user_id,
+          profiles!user_roles_user_id_fkey (
+            id,
+            full_name
+          )
+        `)
+        .eq("role", "consultant");
       
       console.log("📊 Consultants data:", data);
       if (error) {
         console.error("❌ Error fetching consultants:", error);
         throw error;
       }
-      return data || [];
+
+      // Transform the data to match the expected format
+      const formattedData = data?.map(item => ({
+        id: item.profiles.id,
+        full_name: item.profiles.full_name
+      })) || [];
+
+      return formattedData;
     },
   });
 
