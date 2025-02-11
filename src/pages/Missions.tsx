@@ -15,6 +15,7 @@ import { CreateMissionForm } from "@/components/missions/CreateMissionForm";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 const currentYear = new Date().getFullYear();
 const years = Array.from({ length: 5 }, (_, i) => currentYear + i);
@@ -107,17 +108,21 @@ export default function Missions() {
               Nouvelle mission
             </Button>
           </SheetTrigger>
-          <SheetContent className="w-[600px]">
+          <SheetContent className="w-[600px] overflow-hidden flex flex-col">
             <SheetHeader>
               <SheetTitle>
                 {selectedMission ? `Modifier ${selectedMission.label}` : "Créer une nouvelle mission"}
               </SheetTitle>
             </SheetHeader>
-            <CreateMissionForm 
-              onSuccess={handleSuccess} 
-              mission={selectedMission}
-              onClose={handleClose}
-            />
+            <ScrollArea className="flex-1">
+              <div className="pr-4">
+                <CreateMissionForm 
+                  onSuccess={handleSuccess} 
+                  mission={selectedMission}
+                  onClose={handleClose}
+                />
+              </div>
+            </ScrollArea>
           </SheetContent>
         </Sheet>
       </div>
@@ -175,3 +180,4 @@ export default function Missions() {
     </div>
   );
 }
+
