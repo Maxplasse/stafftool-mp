@@ -17,10 +17,13 @@ export const useMissionFormData = () => {
     queryFn: async () => {
       console.log("Fetching managers...");
       
-      // Simple query to get all users with manager role
+      // Join profiles and user_roles tables to get managers
       const { data, error } = await supabase
         .from("user_roles")
-        .select("*, profiles!inner(*)")
+        .select(`
+          user_id,
+          profiles:profiles(*)
+        `)
         .eq("role", "manager");
 
       console.log("Managers found:", data);
