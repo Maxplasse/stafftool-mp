@@ -40,7 +40,7 @@ export default function Missions() {
           )
         `);
       if (error) throw error;
-      return data;
+      return data || [];
     },
   });
 
@@ -153,9 +153,12 @@ export default function Missions() {
                   </div>
                   <div>
                     <div className="font-medium">{mission.label}</div>
-                    {mission.mission_consultants?.length > 0 && (
+                    {mission.mission_consultants && mission.mission_consultants.length > 0 && (
                       <div className="text-sm text-muted-foreground">
-                        {mission.mission_consultants.map((mc: any) => mc.profiles.full_name).join(', ')}
+                        {mission.mission_consultants
+                          .filter((mc: any) => mc.profiles && mc.profiles.full_name)
+                          .map((mc: any) => mc.profiles.full_name)
+                          .join(', ')}
                       </div>
                     )}
                   </div>
@@ -180,4 +183,3 @@ export default function Missions() {
     </div>
   );
 }
-
