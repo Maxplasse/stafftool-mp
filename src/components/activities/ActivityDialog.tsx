@@ -86,6 +86,8 @@ export function ActivityDialog({
           .insert({
             user_id: session.user.id,
             mission_id: selectedMission,
+            date: selectedDates[0].toISOString().split("T")[0],
+            duration: dayDuration,
             month: monthDate.toISOString().split("T")[0],
             year: monthDate.getFullYear(),
             days_count: selectedDates.length * dayDuration,
