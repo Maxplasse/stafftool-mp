@@ -10,15 +10,17 @@ import {
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Building2, Plus } from "lucide-react";
+import { Building2, Plus, Search } from "lucide-react";
 import { ClientForm } from "@/components/clients/ClientForm";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuthCheck } from "@/hooks/useAuthCheck";
+import { Input } from "@/components/ui/input";
 
 export default function Clients() {
   useAuthCheck();
   const [isOpen, setIsOpen] = useState(false);
   const [selectedClient, setSelectedClient] = useState<any>(null);
+  const [searchQuery, setSearchQuery] = useState("");
 
   const { data: clients = [], isLoading } = useQuery({
     queryKey: ["clients"],
@@ -27,6 +29,15 @@ export default function Clients() {
       if (error) throw error;
       return data;
     },
+  });
+
+  const filteredClients = clients.filter((client) => {
+    const searchTerm = searchQuery.toLowerCase();
+    return (
+      client.name.toLowerCase().includes(searchTerm) ||
+      client.sector.toLowerCase().includes(searchTerm) ||
+      client.type.toLowerCase().includes(searchTerm)
+    );
   });
 
   const getTypeColor = (type: string) => {
@@ -52,8 +63,21 @@ export default function Clients() {
 
   return (
     <div className="animate-fade-in space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <h1 className="text-2xl font-bold">Nos clients</h1>
+        
+        <div className="flex items-center gap-4 flex-1 max-w-md">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Recherche par client, secteur, typologie"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+        </div>
+
         <Sheet open={isOpen} onOpenChange={setIsOpen}>
           <SheetTrigger asChild>
             <Button onClick={() => setIsOpen(true)}>
@@ -73,7 +97,7 @@ export default function Clients() {
       <div className="rounded-lg border bg-card">
         {isLoading ? (
           <div className="p-4">Chargement des clients...</div>
-        ) : clients.length === 0 ? (
+        ) : filteredClients.length === 0 ? (
           <div className="p-4 text-muted-foreground">Aucun client pour le moment.</div>
         ) : (
           <div className="divide-y">
@@ -83,7 +107,7 @@ export default function Clients() {
               <div>Typologie</div>
             </div>
             
-            {clients.map((client) => (
+            {filteredClients.map((client) => (
               <div
                 key={client.id}
                 onClick={() => handleClientSelect(client)}
