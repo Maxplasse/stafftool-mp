@@ -197,7 +197,7 @@ export default function Activities() {
               onMonthChange={handleMonthChange}
               locale={fr}
               weekStartsOn={1}
-              className="w-full h-[1000px] [&_.rdp-table]:h-full [&_.rdp-tbody]:h-full"
+              className="w-full h-[1000px] [&_.rdp-table]:h-full [&_.rdp-tbody]:h-full [&_.rdp-cell]:h-full [&_.rdp-head_cell]:h-16 [&_.rdp-tbody_tr]:h-[calc((1000px-4rem)/6)]"
               selected={selectedDate}
               onSelect={handleDateSelect}
               modifiers={modifiers}
