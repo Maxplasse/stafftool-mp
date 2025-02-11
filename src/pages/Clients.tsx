@@ -12,7 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Building2, Plus } from "lucide-react";
-import { CreateClientForm } from "@/components/clients/CreateClientForm";
+import { ClientForm } from "@/components/clients/ClientForm";
 import { supabase } from "@/integrations/supabase/client";
 import { Separator } from "@/components/ui/separator";
 
@@ -67,7 +67,7 @@ export default function Clients() {
             <SheetHeader>
               <SheetTitle>Créer un nouveau client</SheetTitle>
             </SheetHeader>
-            <CreateClientForm onClose={() => setIsOpen(false)} />
+            <ClientForm onClose={() => setIsOpen(false)} />
           </SheetContent>
         </Sheet>
       </div>
@@ -110,7 +110,7 @@ export default function Clients() {
                     <SheetTitle>Modifier {client.name}</SheetTitle>
                   </SheetHeader>
                   <div className="mt-6">
-                    <p className="text-muted-foreground">Fonctionnalité de modification à venir...</p>
+                    <ClientForm onClose={() => setSelectedClient(null)} client={client} />
                   </div>
                 </SheetContent>
               </Sheet>

@@ -53,11 +53,17 @@ const sectors = [
 
 const types = ["Startup", "SMB", "Grand compte", "Asso", "Scaleup"] as const;
 
-interface CreateClientFormProps {
+interface ClientFormProps {
   onClose: () => void;
+  client?: {
+    id: string;
+    name: string;
+    sector: string;
+    type: string;
+  };
 }
 
-export function CreateClientForm({ onClose }: CreateClientFormProps) {
+export function ClientForm({ onClose, client }: ClientFormProps) {
   const { toast } = useToast();
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(false);
@@ -66,37 +72,57 @@ export function CreateClientForm({ onClose }: CreateClientFormProps) {
   const form = useForm<ClientFormValues>({
     resolver: zodResolver(clientSchema),
     defaultValues: {
-      name: "",
-      sector: "",
-      type: "",
+      name: client?.name || "",
+      sector: client?.sector || "",
+      type: client?.type || "",
     },
   });
 
   async function onSubmit(values: ClientFormValues) {
     setIsLoading(true);
     try {
-      const { error } = await supabase.from("clients").insert({
-        name: values.name,
-        sector: values.sector,
-        type: values.type,
-      });
+      if (client) {
+        // Mode modification
+        const { error } = await supabase
+          .from("clients")
+          .update({
+            name: values.name,
+            sector: values.sector,
+            type: values.type,
+          })
+          .eq('id', client.id);
 
-      if (error) throw error;
+        if (error) throw error;
+
+        toast({
+          title: "Client modifié avec succès",
+          description: "Les modifications ont été enregistrées.",
+        });
+      } else {
+        // Mode création
+        const { error } = await supabase.from("clients").insert({
+          name: values.name,
+          sector: values.sector,
+          type: values.type,
+        });
+
+        if (error) throw error;
+
+        toast({
+          title: "Client créé avec succès",
+          description: "Le client a été ajouté à la base de données.",
+        });
+      }
 
       // Invalider le cache pour forcer le rechargement de la liste des clients
       await queryClient.invalidateQueries({ queryKey: ["clients"] });
-
-      toast({
-        title: "Client créé avec succès",
-        description: "Le client a été ajouté à la base de données.",
-      });
       onClose();
     } catch (error) {
       console.error(error);
       toast({
         variant: "destructive",
         title: "Erreur",
-        description: "Une erreur est survenue lors de la création du client.",
+        description: "Une erreur est survenue lors de l'opération.",
       });
     } finally {
       setIsLoading(false);
@@ -177,7 +203,7 @@ export function CreateClientForm({ onClose }: CreateClientFormProps) {
         />
 
         <Button type="submit" disabled={isLoading}>
-          {isLoading ? "Création en cours..." : "Créer le client"}
+          {isLoading ? "Enregistrement..." : client ? "Modifier le client" : "Créer le client"}
         </Button>
       </form>
     </Form>
