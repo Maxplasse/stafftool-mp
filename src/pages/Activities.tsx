@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { Calendar } from "@/components/ui/calendar";
 import { useActivitiesData } from "@/hooks/useActivitiesData";
@@ -45,19 +44,12 @@ export default function Activities() {
     setSelectedYear(newYear);
   };
 
-  const handleDateSelect = (selectedDate: Date | undefined) => {
-    if (!selectedDate) return;
-
-    const dateStr = selectedDate.toISOString();
-    const existingIndex = selectedDates.findIndex(
-      (d) => d.toISOString() === dateStr
-    );
-
-    if (existingIndex >= 0) {
-      setSelectedDates(selectedDates.filter((_, i) => i !== existingIndex));
-    } else {
-      setSelectedDates([...selectedDates, selectedDate]);
+  const handleDateSelect = (dates: Date[] | undefined) => {
+    if (!dates) {
+      setSelectedDates([]);
+      return;
     }
+    setSelectedDates(dates);
   };
 
   const getTypeColor = (type: string) => {
