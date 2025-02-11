@@ -216,14 +216,14 @@ export default function Activities() {
                   return (
                     <div 
                       onClick={() => handleDayClick(dayDate)}
-                      className="h-full border-t p-2 cursor-pointer hover:bg-accent/50 transition-colors"
+                      className="h-full border-t p-2 cursor-pointer hover:bg-accent/50 transition-colors group"
                     >
                       <div className="text-sm font-medium mb-1">{dayDate.getDate()}</div>
                       <div className="space-y-1">
                         {dayActivities.map((activity, index) => (
                           <div
                             key={index}
-                            className={`text-xs bg-primary/10 rounded p-1 w-[90%] mx-auto cursor-pointer hover:bg-primary/20 transition-colors ${
+                            className={`text-xs bg-primary/10 rounded p-1 w-[90%] mx-auto group-hover:bg-primary/20 ${
                               activity.duration === 0.5 ? 'h-[35px]' : 'h-[70px]'
                             }`}
                             onClick={(e) => {
