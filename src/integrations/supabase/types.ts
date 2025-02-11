@@ -83,31 +83,52 @@ export type Database = {
       }
       cra: {
         Row: {
+          cost: number | null
           created_at: string
           date: string
+          days_count: number | null
+          days_list: string[] | null
           duration: number
           id: string
           mission_id: string
+          month: string | null
+          revenue: number | null
+          status: Database["public"]["Enums"]["cra_status"] | null
           updated_at: string
           user_id: string
+          year: number | null
         }
         Insert: {
+          cost?: number | null
           created_at?: string
           date: string
+          days_count?: number | null
+          days_list?: string[] | null
           duration: number
           id?: string
           mission_id: string
+          month?: string | null
+          revenue?: number | null
+          status?: Database["public"]["Enums"]["cra_status"] | null
           updated_at?: string
           user_id: string
+          year?: number | null
         }
         Update: {
+          cost?: number | null
           created_at?: string
           date?: string
+          days_count?: number | null
+          days_list?: string[] | null
           duration?: number
           id?: string
           mission_id?: string
+          month?: string | null
+          revenue?: number | null
+          status?: Database["public"]["Enums"]["cra_status"] | null
           updated_at?: string
           user_id?: string
+          year?: number | null
         }
         Relationships: [
           {
@@ -123,20 +144,29 @@ export type Database = {
         Row: {
           consultant_id: string
           created_at: string
+          daily_rate: number | null
           id: string
           mission_id: string
+          revenue: number | null
+          validated: boolean | null
         }
         Insert: {
           consultant_id: string
           created_at?: string
+          daily_rate?: number | null
           id?: string
           mission_id: string
+          revenue?: number | null
+          validated?: boolean | null
         }
         Update: {
           consultant_id?: string
           created_at?: string
+          daily_rate?: number | null
           id?: string
           mission_id?: string
+          revenue?: number | null
+          validated?: boolean | null
         }
         Relationships: [
           {
@@ -158,37 +188,64 @@ export type Database = {
       missions: {
         Row: {
           client_id: string
+          consultant_cost: number | null
+          consultant_profitability: number | null
           created_at: string
           end_date: string
+          global_profitability: number | null
           id: string
           label: string
           manager_id: string
+          margin_revenue: number | null
+          margin_revenue_profitability: number | null
+          margin_revenue_with_markup: number | null
+          pipeline_budget: number | null
+          signed_budget: number | null
           start_date: string
           status: Database["public"]["Enums"]["mission_status"]
+          total_budget: number | null
           type: Database["public"]["Enums"]["mission_type"]
           updated_at: string
         }
         Insert: {
           client_id: string
+          consultant_cost?: number | null
+          consultant_profitability?: number | null
           created_at?: string
           end_date: string
+          global_profitability?: number | null
           id?: string
           label: string
           manager_id: string
+          margin_revenue?: number | null
+          margin_revenue_profitability?: number | null
+          margin_revenue_with_markup?: number | null
+          pipeline_budget?: number | null
+          signed_budget?: number | null
           start_date: string
           status: Database["public"]["Enums"]["mission_status"]
+          total_budget?: number | null
           type: Database["public"]["Enums"]["mission_type"]
           updated_at?: string
         }
         Update: {
           client_id?: string
+          consultant_cost?: number | null
+          consultant_profitability?: number | null
           created_at?: string
           end_date?: string
+          global_profitability?: number | null
           id?: string
           label?: string
           manager_id?: string
+          margin_revenue?: number | null
+          margin_revenue_profitability?: number | null
+          margin_revenue_with_markup?: number | null
+          pipeline_budget?: number | null
+          signed_budget?: number | null
           start_date?: string
           status?: Database["public"]["Enums"]["mission_status"]
+          total_budget?: number | null
           type?: Database["public"]["Enums"]["mission_type"]
           updated_at?: string
         }
@@ -204,24 +261,51 @@ export type Database = {
       }
       profiles: {
         Row: {
+          arrival_date: string | null
           created_at: string
+          daily_rate: number | null
+          departure_date: string | null
           email: string
           full_name: string | null
+          holidays_count: number | null
+          holidays_previous_year: number | null
+          holidays_two_years_ago: number | null
           id: string
+          internal_daily_rate: number | null
+          seniority: Database["public"]["Enums"]["seniority_level"] | null
+          team: Database["public"]["Enums"]["team_type"] | null
           updated_at: string
         }
         Insert: {
+          arrival_date?: string | null
           created_at?: string
+          daily_rate?: number | null
+          departure_date?: string | null
           email: string
           full_name?: string | null
+          holidays_count?: number | null
+          holidays_previous_year?: number | null
+          holidays_two_years_ago?: number | null
           id: string
+          internal_daily_rate?: number | null
+          seniority?: Database["public"]["Enums"]["seniority_level"] | null
+          team?: Database["public"]["Enums"]["team_type"] | null
           updated_at?: string
         }
         Update: {
+          arrival_date?: string | null
           created_at?: string
+          daily_rate?: number | null
+          departure_date?: string | null
           email?: string
           full_name?: string | null
+          holidays_count?: number | null
+          holidays_previous_year?: number | null
+          holidays_two_years_ago?: number | null
           id?: string
+          internal_daily_rate?: number | null
+          seniority?: Database["public"]["Enums"]["seniority_level"] | null
+          team?: Database["public"]["Enums"]["team_type"] | null
           updated_at?: string
         }
         Relationships: []
@@ -264,8 +348,11 @@ export type Database = {
     }
     Enums: {
       app_role: "admin" | "manager" | "consultant"
+      cra_status: "en_cours" | "soumis" | "valide"
       mission_status: "pipeline" | "signed" | "completed"
       mission_type: "internal" | "billable"
+      seniority_level: "junior" | "senior" | "consultant"
+      team_type: "product" | "ux" | "marketing" | "af" | "transverse"
     }
     CompositeTypes: {
       [_ in never]: never
