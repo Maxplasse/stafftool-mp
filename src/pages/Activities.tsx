@@ -71,56 +71,56 @@ export default function Activities() {
         </TabsList>
 
         <TabsContent value="cra" className="space-y-8">
-          {/* Calendrier en pleine largeur */}
-          <Calendar
-            mode="single"
-            month={new Date(selectedYear, selectedMonth - 1)}
-            locale={fr}
-            weekStartsOn={1}
-            className="w-full"
-          />
-
-          {/* Cards des missions */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Missions Client avec style inspiré de PayFit */}
-            <div className="space-y-4">
-              <h2 className="text-lg font-semibold px-1">Missions Client</h2>
-              <div className="space-y-3">
-                {clientMissions.map((mission) => (
-                  <div
-                    key={mission.id}
-                    className="bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow p-4 border border-gray-100"
-                  >
-                    <div className="flex flex-col gap-2">
-                      <h3 className="font-medium text-gray-900">{mission.label}</h3>
-                      <p className="text-sm text-gray-500">
-                        {mission.clients?.name}
-                      </p>
-                    </div>
+          {/* Missions Client */}
+          <div className="space-y-4">
+            <h2 className="text-lg font-semibold px-1">Missions Client</h2>
+            <div className="space-y-3">
+              {clientMissions.map((mission) => (
+                <div
+                  key={mission.id}
+                  className="bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow p-4 border border-gray-100"
+                >
+                  <div className="flex flex-col gap-2">
+                    <h3 className="font-medium text-gray-900">{mission.label}</h3>
+                    <p className="text-sm text-gray-500">
+                      {mission.clients?.name}
+                    </p>
                   </div>
-                ))}
-              </div>
+                </div>
+              ))}
             </div>
+          </div>
 
-            {/* Missions Internes avec style inspiré de PayFit */}
-            <div className="space-y-4">
-              <h2 className="text-lg font-semibold px-1">Missions Internes</h2>
-              <div className="space-y-3">
-                {internalMissions.map((mission) => (
-                  <div
-                    key={mission.id}
-                    className="bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow p-4 border border-gray-100"
-                  >
-                    <div className="flex flex-col gap-2">
-                      <h3 className="font-medium text-gray-900">{mission.label}</h3>
-                      <p className="text-sm text-gray-500">
-                        {mission.clients?.name}
-                      </p>
-                    </div>
+          {/* Missions Internes */}
+          <div className="space-y-4">
+            <h2 className="text-lg font-semibold px-1">Missions Internes</h2>
+            <div className="space-y-3">
+              {internalMissions.map((mission) => (
+                <div
+                  key={mission.id}
+                  className="bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow p-4 border border-gray-100"
+                >
+                  <div className="flex flex-col gap-2">
+                    <h3 className="font-medium text-gray-900">{mission.label}</h3>
+                    <p className="text-sm text-gray-500">
+                      {mission.clients?.name}
+                    </p>
                   </div>
-                ))}
-              </div>
+                </div>
+              ))}
             </div>
+          </div>
+
+          {/* Calendrier pleine largeur */}
+          <div className="w-full">
+            <Calendar
+              mode="single"
+              month={new Date(selectedYear, selectedMonth - 1)}
+              locale={fr}
+              weekStartsOn={1}
+              className="w-full"
+              selected={new Date()}
+            />
           </div>
         </TabsContent>
 
