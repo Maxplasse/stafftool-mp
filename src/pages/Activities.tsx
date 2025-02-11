@@ -85,9 +85,8 @@ export default function Activities() {
 
   const modifiersStyles: Record<string, CSSProperties> = {
     booked: {
-      backgroundColor: 'var(--primary)',
-      color: 'white',
-      position: 'static'
+      color: 'inherit',
+      position: 'relative'
     },
   };
 
@@ -198,7 +197,7 @@ export default function Activities() {
               onMonthChange={handleMonthChange}
               locale={fr}
               weekStartsOn={1}
-              className="w-full [&_.rdp-tbody]:divide-y [&_.rdp-row]:grid [&_.rdp-row]:grid-cols-7 [&_.rdp-cell]:h-[150px] [&_.rdp-head_div]:h-auto [&_.rdp-head]:mb-2"
+              className="w-full"
               selected={selectedDate}
               onSelect={handleDateSelect}
               modifiers={modifiers}
@@ -212,16 +211,16 @@ export default function Activities() {
                   return (
                     <div 
                       onClick={() => handleDayClick(dayDate)}
-                      className="h-full p-2 cursor-pointer hover:bg-accent/50 transition-colors"
+                      className="h-[120px] border-t p-2 cursor-pointer hover:bg-accent/50 transition-colors"
                     >
-                      <div className="text-base font-medium mb-2">{dayDate.getDate()}</div>
-                      <div className="flex flex-col gap-1">
+                      <div className="text-sm font-medium mb-1">{dayDate.getDate()}</div>
+                      <div className="space-y-1">
                         {dayActivities.map((activity, index) => (
                           <div
                             key={index}
-                            className={`text-xs bg-primary/10 p-2 rounded ${
-                              activity.duration === 0.5 ? 'h-[50px]' : 'h-[100px]'
-                            } overflow-hidden`}
+                            className={`text-xs bg-primary/10 rounded p-1 ${
+                              activity.duration === 0.5 ? 'h-[25px]' : 'h-[50px]'
+                            }`}
                             onClick={(e) => e.stopPropagation()}
                           >
                             <div className="flex items-center gap-1">
