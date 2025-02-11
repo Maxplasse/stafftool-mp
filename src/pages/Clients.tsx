@@ -1,6 +1,5 @@
 
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Sheet,
@@ -14,10 +13,10 @@ import { Badge } from "@/components/ui/badge";
 import { Building2, Plus } from "lucide-react";
 import { ClientForm } from "@/components/clients/ClientForm";
 import { supabase } from "@/integrations/supabase/client";
-import { Separator } from "@/components/ui/separator";
+import { useAuthCheck } from "@/hooks/useAuthCheck";
 
 export default function Clients() {
-  const navigate = useNavigate();
+  useAuthCheck();
   const [isOpen, setIsOpen] = useState(false);
   const [selectedClient, setSelectedClient] = useState<any>(null);
 
@@ -29,17 +28,6 @@ export default function Clients() {
       return data;
     },
   });
-
-  useEffect(() => {
-    const checkAuth = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
-        navigate("/login");
-      }
-    };
-
-    checkAuth();
-  }, [navigate]);
 
   const getTypeColor = (type: string) => {
     const colors: Record<string, string> = {
