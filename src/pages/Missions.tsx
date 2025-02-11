@@ -22,7 +22,7 @@ const currentYear = new Date().getFullYear();
 const years = Array.from({ length: 5 }, (_, i) => currentYear + i);
 
 export default function Missions() {
-  useAuthCheck(); // Add auth check to ensure user is authenticated
+  useAuthCheck();
   const [selectedYear, setSelectedYear] = useState(currentYear.toString());
   const [open, setOpen] = useState(false);
   const [selectedMission, setSelectedMission] = useState<any>(null);
@@ -31,6 +31,42 @@ export default function Missions() {
   const { data: missions = [], isLoading } = useQuery({
     queryKey: ["missions"],
     queryFn: async () => {
+      console.log("Fetching missions...");
+      
+      // First, get the user's role
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error("No session");
+      
+      const { data: userRoles, error: rolesError } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", session.user.id);
+      
+      console.log("User roles:", userRoles);
+      if (rolesError) throw rolesError;
+
+      const isAdminOrManager = userRoles?.some(ur => ["admin", "manager"].includes(ur.role));
+      console.log("Is admin or manager:", isAdminOrManager);
+
+      // If admin/manager, fetch all missions
+      if (isAdminOrManager) {
+        const { data, error } = await supabase
+          .from("missions")
+          .select(`
+            *,
+            clients(name),
+            mission_consultants(
+              consultant_id,
+              profiles(full_name)
+            )
+          `);
+        
+        console.log("Admin/manager missions:", data);
+        if (error) throw error;
+        return data || [];
+      }
+      
+      // If consultant, only fetch assigned missions
       const { data, error } = await supabase
         .from("missions")
         .select(`
@@ -40,12 +76,11 @@ export default function Missions() {
             consultant_id,
             profiles(full_name)
           )
-        `);
+        `)
+        .or(`mission_consultants.consultant_id.eq.${session.user.id}`);
       
-      if (error) {
-        console.error("Error fetching missions:", error);
-        throw error;
-      }
+      console.log("Consultant missions:", data);
+      if (error) throw error;
       return data || [];
     },
   });
