@@ -16,9 +16,16 @@ export default function Activities() {
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const { userMissions, activities } = useActivitiesData(selectedYear, selectedMonth);
+  const [date, setDate] = useState<Date>(new Date());
 
   const clientMissions = userMissions.filter(mission => mission.type === 'billable');
   const internalMissions = userMissions.filter(mission => mission.type === 'internal');
+
+  const handleMonthChange = (month: Date) => {
+    setSelectedMonth(month.getMonth() + 1);
+    setSelectedYear(month.getFullYear());
+    setDate(month);
+  };
 
   return (
     <div className="animate-fade-in space-y-8">
@@ -114,11 +121,13 @@ export default function Activities() {
           {/* Calendrier */}
           <Calendar
             mode="single"
-            month={new Date(selectedYear, selectedMonth - 1)}
+            month={date}
+            onMonthChange={handleMonthChange}
             locale={fr}
             weekStartsOn={1}
             className="w-full"
-            selected={new Date()}
+            selected={date}
+            onSelect={(newDate) => newDate && setDate(newDate)}
           />
         </TabsContent>
 
