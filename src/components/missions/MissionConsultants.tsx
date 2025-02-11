@@ -17,15 +17,22 @@ interface Props {
 }
 
 export function MissionConsultants({ form }: Props) {
-  const { data: consultants = [] } = useQuery({
+  const { data: consultants = [], isError } = useQuery({
     queryKey: ["consultants"],
     queryFn: async () => {
+      console.log("🔍 Fetching consultants...");
+      
       const { data, error } = await supabase
         .from("profiles")
         .select("id, full_name")
         .order("full_name");
-      if (error) throw error;
-      return data;
+      
+      console.log("📊 Consultants data:", data);
+      if (error) {
+        console.error("❌ Error fetching consultants:", error);
+        throw error;
+      }
+      return data || [];
     },
   });
 
