@@ -192,7 +192,7 @@ export default function Activities() {
             onMonthChange={handleMonthChange}
             locale={fr}
             weekStartsOn={1}
-            className="w-full [&_.rdp-table]:h-[350px] [&_.rdp-cell]:h-auto [&_.rdp-day]:h-full [&_.rdp-day_div]:h-full"
+            className="w-full [&_.rdp-table]:h-[500px] [&_.rdp-cell]:h-auto [&_.rdp-day]:h-full [&_.rdp-day_div]:h-full"
             selected={selectedDate}
             onSelect={handleDateSelect}
             modifiers={modifiers}
@@ -204,18 +204,20 @@ export default function Activities() {
                 );
                 
                 return (
-                  <div {...props} className="h-full p-1 cursor-pointer">
-                    <div className="text-xs">{dayDate.getDate()}</div>
+                  <div {...props} className="h-full p-1 cursor-pointer hover:bg-accent/50 transition-colors">
+                    <div className="text-sm font-medium mb-1">{dayDate.getDate()}</div>
                     <div className="flex flex-col gap-0.5">
                       {dayActivities.map((activity, index) => (
                         <div
                           key={index}
-                          className={`text-[10px] bg-primary/10 p-0.5 rounded ${
-                            activity.duration === 0.5 ? 'h-4' : 'h-8'
+                          className={`text-[10px] bg-primary/10 p-1 rounded ${
+                            activity.duration === 0.5 ? 'h-5' : 'h-10'
                           }`}
                         >
-                          <div className="truncate leading-3">{getMissionLabel(activity.mission_id)}</div>
-                          <div className="text-muted-foreground leading-3">{activity.duration}j</div>
+                          <div className="flex items-center gap-1">
+                            <span className="font-medium">{activity.duration}j</span>
+                            <span className="truncate leading-3">{getMissionLabel(activity.mission_id)}</span>
+                          </div>
                         </div>
                       ))}
                     </div>
