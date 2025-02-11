@@ -12,6 +12,11 @@ import { MissionDates } from "./MissionDates";
 import { MissionConsultants } from "./MissionConsultants";
 import { useQueryClient } from "@tanstack/react-query";
 
+const monthlyDaysSchema = z.object({
+  month: z.string(),
+  days: z.number(),
+});
+
 const formSchema = z.object({
   label: z.string().min(1, "Le libellé est requis"),
   client_id: z.string().uuid("Le client est requis"),
@@ -25,7 +30,7 @@ const formSchema = z.object({
   start_date: z.string().min(1, "La date de début est requise"),
   end_date: z.string().min(1, "La date de fin est requise"),
   consultants: z.array(z.string().uuid()).default([]),
-  consultant_days: z.record(z.string(), z.number()).default({}),
+  consultant_days: z.record(z.string(), z.array(monthlyDaysSchema)).default({}),
 });
 
 export type MissionFormValues = z.infer<typeof formSchema>;
@@ -50,6 +55,10 @@ export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
       start_date: mission?.start_date || "",
       end_date: mission?.end_date || "",
       consultants: mission?.mission_consultants?.map((mc: any) => mc.consultant_id) || [],
+      consultant_days: mission?.mission_consultants?.reduce((acc: any, mc: any) => ({
+        ...acc,
+        [mc.consultant_id]: mc.monthly_days || []
+      }), {}) || {},
     },
   });
 
@@ -79,16 +88,17 @@ export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
       
       if (deleteError) throw deleteError;
 
-      // Insert new consultants
+      // Insert new consultants with their monthly days
       if (values.consultants.length > 0) {
+        const consultantInserts = values.consultants.map(consultant_id => ({
+          mission_id: mission.id,
+          consultant_id,
+          monthly_days: values.consultant_days[consultant_id] || []
+        }));
+
         const { error: consultantsError } = await supabase
           .from("mission_consultants")
-          .insert(
-            values.consultants.map(consultant_id => ({
-              mission_id: mission.id,
-              consultant_id,
-            }))
-          );
+          .insert(consultantInserts);
         
         if (consultantsError) throw consultantsError;
       }
@@ -112,14 +122,15 @@ export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
 
       // Insert consultants for new mission
       if (values.consultants.length > 0) {
+        const consultantInserts = values.consultants.map(consultant_id => ({
+          mission_id: newMission.id,
+          consultant_id,
+          monthly_days: values.consultant_days[consultant_id] || []
+        }));
+
         const { error: consultantsError } = await supabase
           .from("mission_consultants")
-          .insert(
-            values.consultants.map(consultant_id => ({
-              mission_id: newMission.id,
-              consultant_id,
-            }))
-          );
+          .insert(consultantInserts);
         
         if (consultantsError) throw consultantsError;
       }
