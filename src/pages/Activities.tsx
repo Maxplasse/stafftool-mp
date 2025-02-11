@@ -211,7 +211,7 @@ export default function Activities() {
                   return (
                     <div 
                       onClick={() => handleDayClick(dayDate)}
-                      className="h-[120px] border-t p-2 cursor-pointer hover:bg-accent/50 transition-colors"
+                      className="h-[240px] border-t p-2 cursor-pointer hover:bg-accent/50 transition-colors"
                     >
                       <div className="text-sm font-medium mb-1">{dayDate.getDate()}</div>
                       <div className="space-y-1">
@@ -219,7 +219,7 @@ export default function Activities() {
                           <div
                             key={index}
                             className={`text-xs bg-primary/10 rounded p-1 ${
-                              activity.duration === 0.5 ? 'h-[25px]' : 'h-[50px]'
+                              activity.duration === 0.5 ? 'h-[50px]' : 'h-[100px]'
                             }`}
                             onClick={(e) => e.stopPropagation()}
                           >
