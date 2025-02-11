@@ -1,5 +1,5 @@
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -17,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default function Clients() {
   const navigate = useNavigate();
+  const [isOpen, setIsOpen] = useState(false);
 
   const { data: clients = [], isLoading } = useQuery({
     queryKey: ["clients"],
@@ -42,7 +43,7 @@ export default function Clients() {
     <div className="animate-fade-in space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Nos clients</h1>
-        <Sheet>
+        <Sheet open={isOpen} onOpenChange={setIsOpen}>
           <SheetTrigger asChild>
             <Button>
               <Plus className="h-4 w-4 mr-2" />
@@ -53,7 +54,7 @@ export default function Clients() {
             <SheetHeader>
               <SheetTitle>Créer un nouveau client</SheetTitle>
             </SheetHeader>
-            <CreateClientForm />
+            <CreateClientForm onClose={() => setIsOpen(false)} />
           </SheetContent>
         </Sheet>
       </div>

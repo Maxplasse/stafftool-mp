@@ -52,7 +52,11 @@ const sectors = [
 
 const types = ["Startup", "SMB", "Grand compte", "Asso", "Scaleup"] as const;
 
-export function CreateClientForm() {
+interface CreateClientFormProps {
+  onClose: () => void;
+}
+
+export function CreateClientForm({ onClose }: CreateClientFormProps) {
   const { toast } = useToast();
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(false);
@@ -81,6 +85,7 @@ export function CreateClientForm() {
         title: "Client créé avec succès",
         description: "Le client a été ajouté à la base de données.",
       });
+      onClose();
       navigate("/clients");
     } catch (error) {
       console.error(error);
