@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FileText, Calendar as CalendarIcon, Briefcase } from "lucide-react";
+import { FileText, Calendar as CalendarIcon, Briefcase, Filter } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 const currentYear = new Date().getFullYear();
@@ -16,6 +16,7 @@ const years = Array.from({ length: 5 }, (_, i) => currentYear + i);
 export default function Activities() {
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
+  const [selectedType, setSelectedType] = useState<string>("all");
   const { userMissions, activities } = useActivitiesData(selectedYear, selectedMonth);
   const [date, setDate] = useState<Date>(new Date());
 
@@ -48,6 +49,10 @@ export default function Activities() {
     };
     return colors[type] || "bg-gray-100 text-gray-800";
   };
+
+  const filteredMissions = selectedType === "all" 
+    ? userMissions 
+    : userMissions.filter(mission => mission.type === selectedType);
 
   return (
     <div className="animate-fade-in space-y-8">
@@ -100,8 +105,23 @@ export default function Activities() {
         </TabsList>
 
         <TabsContent value="cra" className="space-y-8">
-          <div className="rounded-lg border bg-card">
-            {userMissions.length === 0 ? (
+          <div className="flex items-center gap-2">
+            <Filter className="h-4 w-4 text-muted-foreground" />
+            <span className="text-sm text-muted-foreground">Filtrer par type:</span>
+            <Select value={selectedType} onValueChange={setSelectedType}>
+              <SelectTrigger className="w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Tous les types</SelectItem>
+                <SelectItem value="internal">Interne</SelectItem>
+                <SelectItem value="billable">Refacturable</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="rounded-lg border bg-card mt-4">
+            {filteredMissions.length === 0 ? (
               <div className="p-4 text-muted-foreground">Aucune mission pour le moment.</div>
             ) : (
               <div className="divide-y">
@@ -111,7 +131,7 @@ export default function Activities() {
                   <div>Type</div>
                 </div>
                 
-                {userMissions.map((mission) => (
+                {filteredMissions.map((mission) => (
                   <div
                     key={mission.id}
                     className="grid grid-cols-3 py-2 px-4 items-center hover:bg-accent/50 transition-colors"
