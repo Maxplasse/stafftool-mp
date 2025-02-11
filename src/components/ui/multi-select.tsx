@@ -28,23 +28,27 @@ export function MultiSelect({
   const [open, setOpen] = React.useState(false);
   const [inputValue, setInputValue] = React.useState("");
 
+  // Ensure we always have arrays, even if undefined is passed
+  const safeOptions = options || [];
+  const safeSelected = selected || [];
+
   const handleUnselect = (value: string) => {
-    onChange(selected.filter((s) => s !== value));
+    onChange(safeSelected.filter((s) => s !== value));
   };
 
   const handleSelect = (value: string) => {
     setInputValue("");
-    if (selected.includes(value)) {
-      onChange(selected.filter((s) => s !== value));
+    if (safeSelected.includes(value)) {
+      onChange(safeSelected.filter((s) => s !== value));
     } else {
-      onChange([...selected, value]);
+      onChange([...safeSelected, value]);
     }
   };
 
-  const selectedOptions = (options || []).filter((option) => (selected || []).includes(option.value));
+  const selectedOptions = safeOptions.filter((option) => safeSelected.includes(option.value));
   
   // Filter options based on search input
-  const filteredOptions = (options || []).filter((option) => 
+  const filteredOptions = safeOptions.filter((option) => 
     option.label.toLowerCase().includes(inputValue.toLowerCase())
   );
 
@@ -87,7 +91,7 @@ export function MultiSelect({
           <div className="absolute top-0 z-10 w-full rounded-md border bg-popover text-popover-foreground shadow-md outline-none animate-in">
             <CommandGroup className="h-full overflow-auto">
               {filteredOptions.map((option) => {
-                const isSelected = (selected || []).includes(option.value);
+                const isSelected = safeSelected.includes(option.value);
                 return (
                   <CommandItem
                     key={option.value}
