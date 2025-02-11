@@ -1,7 +1,9 @@
+
 import { useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
   BarChart3,
@@ -14,6 +16,7 @@ import {
   Users,
 } from "lucide-react";
 import { useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
 
 type NavItem = {
   title: string;
@@ -65,10 +68,32 @@ interface SidebarProps {
   userRole?: string;
 }
 
-export function Sidebar({ userRole = "consultant" }: SidebarProps) {
+export function Sidebar({ userRole: initialUserRole = "consultant" }: SidebarProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
+
+  // Récupérer le rôle de l'utilisateur depuis la base de données
+  const { data: userRole = initialUserRole } = useQuery({
+    queryKey: ["userRole"],
+    queryFn: async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return "consultant";
+
+      const { data: roles, error } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", session.user.id)
+        .single();
+
+      if (error) {
+        console.error("Error fetching user role:", error);
+        return "consultant";
+      }
+
+      return roles?.role || "consultant";
+    },
+  });
 
   const filteredNavItems = navItems.filter((item) =>
     item.roles.includes(userRole)
