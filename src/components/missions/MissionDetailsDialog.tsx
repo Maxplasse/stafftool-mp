@@ -3,7 +3,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
@@ -17,15 +17,21 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 interface MissionDetailsDialogProps {
   mission: {
     id: string;
     label: string;
-    name: string;
-    client: string;
-    type: string;
-    status: string;
+    client_id: string;
+    type: "billable" | "internal";
+    status: "pipeline" | "signed" | "completed";
     pipeline_budget: number;
     signed_budget: number;
     margin_revenue: number;
@@ -69,25 +75,55 @@ const mockConsultants: Consultant[] = [
   },
 ];
 
+type MissionStatus = "pipeline" | "signed" | "completed";
+
+const MISSION_TYPES = [
+  { value: "billable", label: "Refacturable" },
+  { value: "internal", label: "Interne" }
+];
+
 export function MissionDetailsDialog({ 
   open, 
   onOpenChange,
   mission 
 }: MissionDetailsDialogProps) {
   const [formData, setFormData] = useState({
-    label: mission?.label || "",
-    name: mission?.name || "",
-    client: mission?.client || "",
-    type: mission?.type || "",
-    status: mission?.status || "",
-    pipeline_budget: mission?.pipeline_budget || 0,
-    signed_budget: mission?.signed_budget || 0,
-    margin_revenue: mission?.margin_revenue || 0,
-    total_budget: mission?.total_budget || 0,
+    label: mission.label,
+    client: mission.client_id,
+    type: mission.type,
+    status: mission.status,
+    pipeline_budget: mission.pipeline_budget,
+    signed_budget: mission.signed_budget,
+    margin_revenue: mission.margin_revenue,
+    total_budget: mission.total_budget,
   });
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [expandedRows, setExpandedRows] = useState<string[]>([]);
+  const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
+
+  useEffect(() => {
+    const fetchClients = async () => {
+      const { data } = await supabase
+        .from('clients')
+        .select('id, name');
+      if (data) setClients(data);
+    };
+    fetchClients();
+  }, []);
+
+  useEffect(() => {
+    setFormData({
+      label: mission.label,
+      client: mission.client_id,
+      type: mission.type,
+      status: mission.status,
+      pipeline_budget: mission.pipeline_budget,
+      signed_budget: mission.signed_budget,
+      margin_revenue: mission.margin_revenue,
+      total_budget: mission.total_budget,
+    });
+  }, [mission]);
 
   const handleUpdate = async () => {
     try {
@@ -158,19 +194,9 @@ export function MissionDetailsDialog({
 
             <TabsContent value="general" className="space-y-6">
               <div className="border rounded-lg p-4 space-y-4">
-                <div className="space-y-2">
-                  <Label>Nom de la mission</Label>
-                  <Input
-                    value={formData.name}
-                    onChange={(e) => setFormData(prev => ({
-                      ...prev,
-                      name: e.target.value
-                    }))}
-                  />
-                </div>
 
                 <div className="space-y-2">
-                  <Label>Label</Label>
+                  <Label>Nom de la mission</Label>
                   <Input
                     value={formData.label}
                     onChange={(e) => setFormData(prev => ({
@@ -182,35 +208,66 @@ export function MissionDetailsDialog({
 
                 <div className="space-y-2">
                   <Label>Client</Label>
-                  <Input
+                  <Select
                     value={formData.client}
-                    onChange={(e) => setFormData(prev => ({
+                    onValueChange={(value) => setFormData(prev => ({
                       ...prev,
-                      client: e.target.value
+                      client: value
                     }))}
-                  />
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Sélectionner un client" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {clients.map((client) => (
+                        <SelectItem key={client.id} value={client.id}>
+                          {client.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div className="space-y-2">
                   <Label>Type</Label>
-                  <Input
+                  <Select
                     value={formData.type}
-                    onChange={(e) => setFormData(prev => ({
+                    onValueChange={(value) => setFormData(prev => ({
                       ...prev,
-                      type: e.target.value
+                      type: value
                     }))}
-                  />
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Sélectionner un type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {MISSION_TYPES.map((type) => (
+                        <SelectItem key={type.value} value={type.value}>
+                          {type.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div className="space-y-2">
                   <Label>Statut</Label>
-                  <Input
+                  <Select
                     value={formData.status}
-                    onChange={(e) => setFormData(prev => ({
+                    onValueChange={(value: MissionStatus) => setFormData(prev => ({
                       ...prev,
-                      status: e.target.value
+                      status: value
                     }))}
-                  />
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Sélectionner un statut" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="pipeline">Pipeline</SelectItem>
+                      <SelectItem value="signed">Signé</SelectItem>
+                      <SelectItem value="completed">Terminé</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 

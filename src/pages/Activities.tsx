@@ -85,7 +85,7 @@ export default function Activities() {
       if (!user) return;
 
       const { data: userData, error: fetchError } = await supabase
-        .from('users')
+        .from('profiles')
         .select(`${type}_reminder`)
         .eq('id', user.id)
         .single();
@@ -93,7 +93,7 @@ export default function Activities() {
       if (fetchError) throw fetchError;
 
       const { error: updateError } = await supabase
-        .from('users')
+        .from('profiles')
         .update({ [`${type}_reminder`]: !userData?.[`${type}_reminder`] })
         .eq('id', user.id);
 

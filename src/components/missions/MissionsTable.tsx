@@ -19,7 +19,7 @@ export function MissionsTable({ missions }: { missions: Mission[] }) {
           <TableHeader>
             <TableRow>
               <TableHead>Mission</TableHead>
-              <TableHead>Client</TableHead>
+              <TableHead className="ml-8">Client</TableHead>
               <TableHead>Type</TableHead>
               <TableHead>Statut</TableHead>
               <TableHead>Consultants</TableHead>
@@ -33,7 +33,7 @@ export function MissionsTable({ missions }: { missions: Mission[] }) {
                 onClick={() => setSelectedMission(mission)}
               >
                 <TableCell className="font-medium">{mission.name}</TableCell>
-                <TableCell>{mission.client}</TableCell>
+                <TableCell className="ml-8">{mission.client}</TableCell>
                 <TableCell>{mission.type}</TableCell>
                 <TableCell>{mission.status}</TableCell>
                 <TableCell>{mission.consultants?.join(", ")}</TableCell>
