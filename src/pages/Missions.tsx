@@ -149,10 +149,10 @@ export default function Missions() {
       {selectedMission && (
         <MissionDetailsDialog
           mission={selectedMission}
-          isOpen={detailsOpen}
-          onClose={() => {
-            setDetailsOpen(false);
-            setSelectedMission(null);
+          open={detailsOpen}
+          onOpenChange={(open) => {
+            setDetailsOpen(open);
+            if (!open) setSelectedMission(null);
           }}
         />
       )}

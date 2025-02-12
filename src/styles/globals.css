@@ -1,0 +1,68 @@
+/* Selection mode styles */
+body.selecting-mode {
+  position: relative;
+}
+
+/* Overlay */
+body.selecting-mode::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 50;
+}
+
+/* Make the KPI table visible above overlay */
+body.selecting-mode .kpi-table {
+  position: relative;
+  z-index: 51;
+  border: 2px dashed #666 !important;
+  background: white;
+  border-radius: 8px;
+}
+
+/* Row styles during selection */
+body.selecting-mode .kpi-table tbody tr {
+  cursor: pointer !important;
+  position: relative;
+}
+
+body.selecting-mode .kpi-table tbody tr::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  border: 2px solid #666;
+  border-radius: 4px;
+  background: white;
+}
+
+body.selecting-mode .kpi-table tbody tr.selected::before {
+  background: #666;
+  content: '✓';
+  color: white;
+  font-size: 12px;
+  text-align: center;
+  line-height: 14px;
+}
+
+/* Add padding for checkbox */
+body.selecting-mode .kpi-table tbody td:first-child {
+  padding-left: 32px !important;
+}
+
+/* Hover effect */
+body.selecting-mode .kpi-table tbody tr:hover {
+  background-color: rgba(0, 0, 0, 0.05) !important;
+}
+
+/* Selected row style */
+body.selecting-mode .kpi-table tbody tr.selected {
+  background-color: rgba(0, 0, 0, 0.1) !important;
+} 

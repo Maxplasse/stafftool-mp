@@ -1,6 +1,6 @@
-
 import { Briefcase } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 
 interface Mission {
   id: string;
@@ -65,8 +65,21 @@ export function MissionsList({ missions, isLoading, onMissionSelect }: MissionsL
           className="grid grid-cols-4 py-2 px-4 items-center hover:bg-accent/50 transition-colors cursor-pointer"
         >
           <div className="flex items-center space-x-3">
-            <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
-              <Briefcase className="h-4 w-4 text-primary" />
+            <div className={cn(
+              "flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center",
+              mission.type === 'internal' 
+                ? "bg-[#EEF1FF]" // Light purple/blue for internal missions
+                : "bg-secondary" // Different background for billable missions
+            )}>
+              {mission.type === 'internal' ? (
+                <img 
+                  src="/logo_digi.svg"
+                  alt="Digi" 
+                  className="w-4 h-4" // Smaller logo size
+                />
+              ) : (
+                <Briefcase className="w-5 h-5 text-foreground" />
+              )}
             </div>
             <div>
               <div className="font-medium">{mission.label}</div>

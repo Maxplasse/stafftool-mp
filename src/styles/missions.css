@@ -1,0 +1,10 @@
+.search-container {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin: 1rem 0;
+}
+
+.search-bar {
+  width: 50%; /* You can adjust this percentage to control the width of the centered search bar */
+} 

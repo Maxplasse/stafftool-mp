@@ -1,4 +1,3 @@
-
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -10,6 +9,8 @@ import NotFound from "./pages/NotFound";
 import Missions from "./pages/Missions";
 import Activities from "./pages/Activities";
 import Clients from "./pages/Clients";
+import Dashboard from "./pages/Dashboard";
+import Approbation from "./pages/Approbation";
 
 const queryClient = new QueryClient();
 
@@ -17,13 +18,6 @@ const DashboardLayout = ({ children }: { children: React.ReactNode }) => (
   <div className="flex h-screen bg-background">
     <Sidebar />
     <main className="flex-1 overflow-y-auto p-6">{children}</main>
-  </div>
-);
-
-const Dashboard = () => (
-  <div className="animate-fade-in">
-    <h1 className="text-2xl font-bold">Tableau de bord</h1>
-    <p>Contenu du tableau de bord à venir...</p>
   </div>
 );
 
@@ -64,6 +58,14 @@ const App = () => (
             element={
               <DashboardLayout>
                 <Clients />
+              </DashboardLayout>
+            }
+          />
+          <Route
+            path="/approbation"
+            element={
+              <DashboardLayout>
+                <Approbation />
               </DashboardLayout>
             }
           />

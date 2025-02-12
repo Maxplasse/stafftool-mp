@@ -1,4 +1,3 @@
-
 import * as React from "react";
 import {
   FormControl,
@@ -14,7 +13,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { MultiSelect } from "@/components/ui/multi-select";
 import { UseFormReturn } from "react-hook-form";
 import { MissionFormValues } from "./CreateMissionForm";
 import { useQuery } from "@tanstack/react-query";
@@ -25,6 +23,14 @@ interface Props {
 }
 
 export function MissionClientManager({ form }: Props) {
+  const missionType = form.watch('type');
+  
+  React.useEffect(() => {
+    if (missionType === 'internal') {
+      form.setValue('client_id', null);
+    }
+  }, [missionType, form]);
+
   // First, fetch managers and consultants
   const { data: roleUsers = [], isLoading: isRolesLoading } = useQuery({
     queryKey: ["managers-consultants"],
@@ -62,7 +68,7 @@ export function MissionClientManager({ form }: Props) {
     },
   });
 
-  // Process managers and consultants once data is loaded
+  // Process managers once data is loaded
   const managers = React.useMemo(() => 
     roleUsers
       .filter(user => user.role === "manager")
@@ -73,19 +79,6 @@ export function MissionClientManager({ form }: Props) {
     [roleUsers]
   );
 
-  const consultantOptions = React.useMemo(() => 
-    roleUsers
-      .filter(user => user.role === "consultant")
-      .map(user => ({
-        label: user.profiles?.full_name || 'Utilisateur sans nom',
-        value: user.user_id
-      })),
-    [roleUsers]
-  );
-
-  console.log("Managers:", managers);
-  console.log("Consultant options:", consultantOptions);
-
   // Show loading state if either query is loading
   if (isRolesLoading || isClientsLoading) {
     return <div>Chargement...</div>;
@@ -93,30 +86,32 @@ export function MissionClientManager({ form }: Props) {
 
   return (
     <>
-      <FormField
-        control={form.control}
-        name="client_id"
-        render={({ field }) => (
-          <FormItem>
-            <FormLabel>Client</FormLabel>
-            <Select onValueChange={field.onChange} value={field.value || ""}>
-              <FormControl>
-                <SelectTrigger>
-                  <SelectValue placeholder="Sélectionner un client" />
-                </SelectTrigger>
-              </FormControl>
-              <SelectContent>
-                {clients.map((client) => (
-                  <SelectItem key={client.id} value={client.id}>
-                    {client.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <FormMessage />
-          </FormItem>
-        )}
-      />
+      {missionType === 'billable' && (
+        <FormField
+          control={form.control}
+          name="client_id"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Client</FormLabel>
+              <Select onValueChange={field.onChange} value={field.value || ""}>
+                <FormControl>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Sélectionner un client" />
+                  </SelectTrigger>
+                </FormControl>
+                <SelectContent>
+                  {clients.map((client) => (
+                    <SelectItem key={client.id} value={client.id}>
+                      {client.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      )}
 
       <FormField
         control={form.control}
@@ -138,27 +133,6 @@ export function MissionClientManager({ form }: Props) {
                 ))}
               </SelectContent>
             </Select>
-            <FormMessage />
-          </FormItem>
-        )}
-      />
-
-      <FormField
-        control={form.control}
-        name="consultants"
-        render={({ field }) => (
-          <FormItem>
-            <FormLabel>Consultants assignés</FormLabel>
-            <FormControl>
-              <MultiSelect
-                options={consultantOptions}
-                selected={field.value || []}
-                onChange={field.onChange}
-                placeholder="Sélectionner les consultants..."
-                isLoading={isRolesLoading}
-                emptyMessage="Aucun consultant trouvé."
-              />
-            </FormControl>
             <FormMessage />
           </FormItem>
         )}

@@ -1,4 +1,3 @@
-
 import { useQuery } from "@tanstack/react-query";
 import {
   FormControl,
@@ -7,15 +6,9 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
-import { MultiSelect } from "@/components/ui/multi-select";
-import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { UseFormReturn } from "react-hook-form";
 import { MissionFormValues } from "./CreateMissionForm";
-import { Button } from "@/components/ui/button";
-import { Plus, X } from "lucide-react";
-import { format } from "date-fns";
-import { fr } from "date-fns/locale";
 import {
   Select,
   SelectContent,
@@ -23,6 +16,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Plus, Trash2 } from "lucide-react";
+import { format } from "date-fns";
+import { fr } from "date-fns/locale";
 
 interface Props {
   form: UseFormReturn<MissionFormValues>;
@@ -37,9 +35,7 @@ export function MissionConsultants({ form }: Props) {
   const { data: consultants = [], isLoading } = useQuery({
     queryKey: ["consultants"],
     queryFn: async () => {
-      console.log("🔍 Fetching consultants...");
-      
-      const { data, error } = await supabase
+      const { data: profilesWithRoles, error } = await supabase
         .from("profiles")
         .select(`
           id,
@@ -48,20 +44,34 @@ export function MissionConsultants({ form }: Props) {
             role
           )
         `)
-        .eq('user_roles.role', 'consultant');
+        .in('user_roles.role', ['consultant', 'manager']);
       
-      console.log("📊 Consultants data:", data);
-      if (error) {
-        console.error("❌ Error fetching consultants:", error);
-        throw error;
-      }
+      if (error) throw error;
 
-      return data || [];
+      return (profilesWithRoles || [])
+        .filter(profile => profile && profile.id && profile.full_name)
+        .map(profile => ({
+          id: profile.id,
+          full_name: profile.full_name,
+        }));
     },
   });
 
-  const selectedConsultants = form.watch('consultants');
+  const selectedConsultants = form.watch('consultants') || [];
   const consultantDays = form.watch('consultant_days') || {};
+
+  const addConsultant = (consultantId: string) => {
+    if (!selectedConsultants.includes(consultantId)) {
+      form.setValue('consultants', [...selectedConsultants, consultantId]);
+    }
+  };
+
+  const removeConsultant = (consultantId: string) => {
+    form.setValue('consultants', selectedConsultants.filter(id => id !== consultantId));
+    const newConsultantDays = { ...consultantDays };
+    delete newConsultantDays[consultantId];
+    form.setValue('consultant_days', newConsultantDays);
+  };
 
   const addMonthlyDays = (consultantId: string) => {
     const currentDays = consultantDays[consultantId] || [];
@@ -79,40 +89,53 @@ export function MissionConsultants({ form }: Props) {
     );
   };
 
-  return (
-    <div className="space-y-4">
-      <FormField
-        control={form.control}
-        name="consultants"
-        render={({ field }) => (
-          <FormItem>
-            <FormLabel>Consultants assignés</FormLabel>
-            <FormControl>
-              <MultiSelect
-                options={consultants.map(c => ({
-                  label: c.full_name || c.id,
-                  value: c.id,
-                }))}
-                selected={field.value}
-                onChange={field.onChange}
-                placeholder="Sélectionner les consultants..."
-                isLoading={isLoading}
-                emptyMessage="Aucun consultant trouvé."
-              />
-            </FormControl>
-            <FormMessage />
-          </FormItem>
-        )}
-      />
+  // Filter out already selected consultants from the options
+  const availableConsultants = consultants.filter(
+    c => !selectedConsultants.includes(c.id)
+  );
 
-      {selectedConsultants?.map((consultantId) => {
+  return (
+    <div className="space-y-4 p-[1px]">
+      <div className="space-y-2">
+        <FormLabel>Consultants</FormLabel>
+        <Select
+          value=""
+          onValueChange={addConsultant}
+          disabled={isLoading || availableConsultants.length === 0}
+        >
+          <SelectTrigger className="border-2">
+            <SelectValue placeholder="Ajouter un consultant..." />
+          </SelectTrigger>
+          <SelectContent>
+            {availableConsultants.map((consultant) => (
+              <SelectItem key={consultant.id} value={consultant.id}>
+                {consultant.full_name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {selectedConsultants.map((consultantId) => {
         const consultant = consultants.find(c => c.id === consultantId);
+        if (!consultant) return null;
+
         const consultantMonthlyDays = consultantDays[consultantId] || [];
 
         return (
           <div key={consultantId} className="border rounded-lg p-4 space-y-4">
-            <div className="font-medium">
-              {consultant?.full_name}
+            <div className="flex justify-between items-center">
+              <div className="font-medium">
+                {consultant.full_name}
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => removeConsultant(consultantId)}
+                className="text-destructive"
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
             </div>
 
             <div className="space-y-2">
@@ -124,54 +147,43 @@ export function MissionConsultants({ form }: Props) {
 
               {consultantMonthlyDays.map((monthData: any, index: number) => (
                 <div key={index} className="grid grid-cols-[1fr,1fr,auto] gap-4 items-center">
-                  <FormField
-                    control={form.control}
-                    name={`consultant_days.${consultantId}.${index}.month`}
-                    render={({ field }) => (
-                      <FormItem>
-                        <Select
-                          value={field.value}
-                          onValueChange={field.onChange}
-                        >
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {months.map((month) => (
-                              <SelectItem key={month.value} value={month.value}>
-                                {month.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </FormItem>
-                    )}
-                  />
+                  <Select
+                    value={monthData.month}
+                    onValueChange={(value) => {
+                      const newDays = [...consultantMonthlyDays];
+                      newDays[index].month = value;
+                      form.setValue(`consultant_days.${consultantId}`, newDays);
+                    }}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {months.map((month) => (
+                        <SelectItem key={month.value} value={month.value}>
+                          {month.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
 
-                  <FormField
-                    control={form.control}
-                    name={`consultant_days.${consultantId}.${index}.days`}
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormControl>
-                          <Input
-                            type="number"
-                            placeholder="Nombre de jours"
-                            {...field}
-                            onChange={(e) => field.onChange(parseFloat(e.target.value) || 0)}
-                          />
-                        </FormControl>
-                      </FormItem>
-                    )}
+                  <Input
+                    type="number"
+                    value={monthData.days}
+                    onChange={(e) => {
+                      const newDays = [...consultantMonthlyDays];
+                      newDays[index].days = parseFloat(e.target.value) || 0;
+                      form.setValue(`consultant_days.${consultantId}`, newDays);
+                    }}
+                    placeholder="Nombre de jours"
                   />
 
                   <Button
                     variant="ghost"
                     size="icon"
-                    type="button"
                     onClick={() => removeMonthlyDays(consultantId, index)}
                   >
-                    <X className="h-4 w-4" />
+                    <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
               ))}

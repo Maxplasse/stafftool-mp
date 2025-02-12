@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -10,35 +9,78 @@ import {
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Building2, Plus, Search } from "lucide-react";
+import { Building2, Plus, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { ClientForm } from "@/components/clients/ClientForm";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuthCheck } from "@/hooks/useAuthCheck";
 import { Input } from "@/components/ui/input";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 export default function Clients() {
   useAuthCheck();
   const [isOpen, setIsOpen] = useState(false);
   const [selectedClient, setSelectedClient] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 10;
 
-  const { data: clients = [], isLoading } = useQuery({
-    queryKey: ["clients"],
+  const { data, isLoading } = useQuery({
+    queryKey: ["clients", currentPage],
     queryFn: async () => {
-      const { data, error } = await supabase.from("clients").select("*");
+      const { data, error, count } = await supabase
+        .from("clients")
+        .select("*", { count: "exact" });
       if (error) throw error;
-      return data;
+      return { clients: data || [], total: count || 0 };
     },
   });
 
-  const filteredClients = clients.filter((client) => {
+  // Fixed search functionality
+  const filteredClients = (data?.clients || []).filter((client) => {
     const searchTerm = searchQuery.toLowerCase();
     return (
-      client.name.toLowerCase().includes(searchTerm) ||
-      client.sector.toLowerCase().includes(searchTerm) ||
-      client.type.toLowerCase().includes(searchTerm)
+      client.name?.toLowerCase().includes(searchTerm) ||
+      client.sector?.toLowerCase().includes(searchTerm) ||
+      client.type?.toLowerCase().includes(searchTerm)
     );
   });
+
+  const paginatedClients = filteredClients.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  );
+
+  const totalPages = Math.ceil(filteredClients.length / itemsPerPage);
+
+  // Helper function to get page numbers to display
+  const getPageNumbers = () => {
+    const pages = [];
+    if (totalPages <= 3) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+
+    pages.push(1);
+    if (currentPage > 2) pages.push('...');
+    if (currentPage !== 1 && currentPage !== totalPages) pages.push(currentPage);
+    if (currentPage < totalPages - 1) pages.push('...');
+    if (totalPages > 1) pages.push(totalPages);
+    
+    return pages;
+  };
 
   const getTypeColor = (type: string) => {
     const colors: Record<string, string> = {
@@ -62,73 +104,143 @@ export default function Clients() {
   };
 
   return (
-    <div className="animate-fade-in space-y-6">
-      <div className="flex items-center justify-between gap-4">
+    <div className="p-6">
+      <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold">Nos clients</h1>
         
-        <div className="flex items-center gap-4 flex-1 max-w-md">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Recherche par client, secteur, typologie"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9"
-            />
-          </div>
+        <div className="relative w-[400px]">
+          <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Rechercher un client, un secteur, une typologie"
+            className="pl-8"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
         </div>
 
         <Sheet open={isOpen} onOpenChange={setIsOpen}>
           <SheetTrigger asChild>
-            <Button onClick={() => setIsOpen(true)}>
-              <Plus className="h-4 w-4 mr-2" />
-              Ajouter client
+            <Button onClick={() => setSelectedClient(null)}>
+              <Plus className="mr-2 h-4 w-4" />
+              Ajouter un client
             </Button>
           </SheetTrigger>
-          <SheetContent className="w-[600px]">
+          <SheetContent>
             <SheetHeader>
-              <SheetTitle>{selectedClient ? `Modifier ${selectedClient.name}` : "Créer un nouveau client"}</SheetTitle>
+              <SheetTitle>
+                {selectedClient ? "Modifier le client" : "Ajouter un client"}
+              </SheetTitle>
             </SheetHeader>
-            <ClientForm onClose={handleClose} client={selectedClient} />
+            <ClientForm onSuccess={handleClose} client={selectedClient} />
           </SheetContent>
         </Sheet>
       </div>
 
-      <div className="rounded-lg border bg-card">
-        {isLoading ? (
-          <div className="p-4">Chargement des clients...</div>
-        ) : filteredClients.length === 0 ? (
-          <div className="p-4 text-muted-foreground">Aucun client pour le moment.</div>
-        ) : (
-          <div className="divide-y">
-            <div className="grid grid-cols-3 p-2 bg-accent/50 font-medium">
-              <div>Client</div>
-              <div>Secteur</div>
-              <div>Typologie</div>
-            </div>
-            
-            {filteredClients.map((client) => (
-              <div
+      <div className="rounded-[8px] overflow-hidden">
+        <Table className="w-full caption-bottom text-sm">
+          <TableHeader className="bg-slate-50">
+            <TableRow className="h-12 hover:bg-transparent border-b">
+              <TableHead className="font-medium text-base first:rounded-tl-[8px] bg-slate-50">
+                Client
+              </TableHead>
+              <TableHead className="font-medium text-base bg-slate-50">
+                Secteur
+              </TableHead>
+              <TableHead className="font-medium text-base bg-slate-50">
+                Type
+              </TableHead>
+              <TableHead className="font-medium text-base last:rounded-tr-[8px] bg-slate-50">
+                Statut
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {paginatedClients.map((client) => (
+              <TableRow
                 key={client.id}
-                onClick={() => handleClientSelect(client)}
-                className="grid grid-cols-3 py-2 px-4 items-center hover:bg-accent/50 transition-colors cursor-pointer"
+                className="cursor-pointer hover:bg-muted/50 border-b last:border-b-0"
+                onClick={() => {
+                  setSelectedClient(client);
+                  setIsOpen(true);
+                }}
               >
-                <div className="flex items-center space-x-3">
-                  <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
-                    <Building2 className="h-4 w-4 text-primary" />
+                <TableCell className="py-4">
+                  <div className="flex items-center gap-4">
+                    <div className="h-10 w-10 bg-slate-100 rounded-full flex items-center justify-center">
+                      <Building2 className="h-5 w-5 text-slate-600" />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="font-medium text-base">{client.name}</div>
+                      <div className="text-sm text-slate-500">
+                        {client.contact_name}
+                      </div>
+                    </div>
                   </div>
-                  <div className="font-medium">{client.name}</div>
-                </div>
-                <div className="text-muted-foreground">{client.sector}</div>
-                <div>
-                  <Badge className={`${getTypeColor(client.type)}`}>
+                </TableCell>
+                <TableCell className="py-4 text-slate-500">
+                  {client.sector}
+                </TableCell>
+                <TableCell className="py-4">
+                  <Badge 
+                    variant="secondary" 
+                    className={
+                      client.type === "Startup" 
+                        ? "bg-green-100 text-green-800 hover:bg-green-100" 
+                        : "bg-blue-100 text-blue-800 hover:bg-blue-100"
+                    }
+                  >
                     {client.type}
                   </Badge>
-                </div>
-              </div>
+                </TableCell>
+                <TableCell className="py-4">
+                  <Badge 
+                    variant="secondary"
+                    className="bg-green-100 text-green-800 hover:bg-green-100"
+                  >
+                    Actif
+                  </Badge>
+                </TableCell>
+              </TableRow>
             ))}
-          </div>
-        )}
+          </TableBody>
+        </Table>
+      </div>
+
+      {/* Updated Pagination controls */}
+      <div className="flex items-center justify-center mt-6 gap-2">
+        <Button
+          variant="outline"
+          size="icon"
+          className="h-10 w-10 rounded-lg"
+          onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+          disabled={currentPage === 1}
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </Button>
+        
+        {getPageNumbers().map((pageNum, index) => (
+          <Button
+            key={index}
+            variant={pageNum === currentPage ? "default" : "outline"}
+            className={`h-10 w-10 rounded-lg ${
+              pageNum === currentPage ? "bg-orange-400 hover:bg-orange-400" : ""
+            }`}
+            onClick={() => typeof pageNum === 'number' ? setCurrentPage(pageNum) : null}
+            disabled={typeof pageNum !== 'number'}
+          >
+            {pageNum}
+          </Button>
+        ))}
+
+        <Button
+          variant="outline"
+          size="icon"
+          className="h-10 w-10 rounded-lg"
+          onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+          disabled={currentPage === totalPages}
+        >
+          <ChevronRight className="h-4 w-4" />
+        </Button>
       </div>
     </div>
   );

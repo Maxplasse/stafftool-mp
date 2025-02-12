@@ -1,4 +1,3 @@
-
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -9,18 +8,78 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { Info, DollarSign, Users, ChevronDown, ChevronRight } from "lucide-react";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 interface MissionDetailsDialogProps {
-  mission: any;
-  isOpen: boolean;
-  onClose: () => void;
+  mission: {
+    id: string;
+    label: string;
+    name: string;
+    client: string;
+    type: string;
+    status: string;
+    pipeline_budget: number;
+    signed_budget: number;
+    margin_revenue: number;
+    total_budget: number;
+  };
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
-export function MissionDetailsDialog({ mission, isOpen, onClose }: MissionDetailsDialogProps) {
-  const [generalData, setGeneralData] = useState({
+interface Consultant {
+  id: string;
+  name: string;
+  tjm: number;
+  allocatedDays: number;
+  monthlyDetails: {
+    month: string;
+    days: number;
+  }[];
+}
+
+const mockConsultants: Consultant[] = [
+  {
+    id: "1",
+    name: "Alice Martin",
+    tjm: 750,
+    allocatedDays: 20,
+    monthlyDetails: [
+      { month: "Janvier 2024", days: 8 },
+      { month: "Février 2024", days: 12 },
+    ],
+  },
+  {
+    id: "2",
+    name: "Thomas Dubois",
+    tjm: 800,
+    allocatedDays: 15,
+    monthlyDetails: [
+      { month: "Janvier 2024", days: 7 },
+      { month: "Février 2024", days: 8 },
+    ],
+  },
+];
+
+export function MissionDetailsDialog({ 
+  open, 
+  onOpenChange,
+  mission 
+}: MissionDetailsDialogProps) {
+  const [formData, setFormData] = useState({
     label: mission?.label || "",
-  });
-  const [financialData, setFinancialData] = useState({
+    name: mission?.name || "",
+    client: mission?.client || "",
+    type: mission?.type || "",
+    status: mission?.status || "",
     pipeline_budget: mission?.pipeline_budget || 0,
     signed_budget: mission?.signed_budget || 0,
     margin_revenue: mission?.margin_revenue || 0,
@@ -28,17 +87,18 @@ export function MissionDetailsDialog({ mission, isOpen, onClose }: MissionDetail
   });
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [expandedRows, setExpandedRows] = useState<string[]>([]);
 
-  const handleFinancialUpdate = async () => {
+  const handleUpdate = async () => {
     try {
       const { error } = await supabase
         .from('missions')
         .update({
-          pipeline_budget: parseFloat(financialData.pipeline_budget.toString()),
-          signed_budget: parseFloat(financialData.signed_budget.toString()),
-          margin_revenue: parseFloat(financialData.margin_revenue.toString()),
-          total_budget: parseFloat(financialData.total_budget.toString()),
-          label: generalData.label,
+          ...formData,
+          pipeline_budget: parseFloat(formData.pipeline_budget.toString()),
+          signed_budget: parseFloat(formData.signed_budget.toString()),
+          margin_revenue: parseFloat(formData.margin_revenue.toString()),
+          total_budget: parseFloat(formData.total_budget.toString()),
         })
         .eq('id', mission.id);
 
@@ -60,71 +120,113 @@ export function MissionDetailsDialog({ mission, isOpen, onClose }: MissionDetail
     }
   };
 
-  return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[600px] h-[80vh]">
-        <div className="text-xl font-semibold mb-4">{mission?.label}</div>
-        <Tabs defaultValue="general" className="h-full">
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="general">Informations générales</TabsTrigger>
-            <TabsTrigger value="financial">Informations financières</TabsTrigger>
-          </TabsList>
+  const toggleRow = (consultantId: string) => {
+    setExpandedRows(prev =>
+      prev.includes(consultantId)
+        ? prev.filter(id => id !== consultantId)
+        : [...prev, consultantId]
+    );
+  };
 
-          <ScrollArea className="h-[calc(100%-3rem)] mt-4">
-            <TabsContent value="general" className="space-y-4">
-              <div className="grid gap-4">
+  const calculateCA = (tjm: number, days: number) => {
+    return tjm * days;
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-3xl">
+        <div className="space-y-6">
+          <h2 className="text-2xl font-bold">
+            {mission.label}
+          </h2>
+
+          <Tabs defaultValue="general">
+            <TabsList className="w-full grid grid-cols-3 bg-muted/50">
+              <TabsTrigger value="general" className="flex items-center gap-2">
+                <Info className="h-4 w-4" />
+                Infos Générales
+              </TabsTrigger>
+              <TabsTrigger value="financial" className="flex items-center gap-2">
+                <DollarSign className="h-4 w-4" />
+                Infos Financières
+              </TabsTrigger>
+              <TabsTrigger value="consultants" className="flex items-center gap-2">
+                <Users className="h-4 w-4" />
+                Consultants
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="general" className="space-y-6">
+              <div className="border rounded-lg p-4 space-y-4">
                 <div className="space-y-2">
-                  <Label>Mission</Label>
+                  <Label>Nom de la mission</Label>
                   <Input
-                    value={generalData.label}
-                    onChange={(e) => setGeneralData(prev => ({
+                    value={formData.name}
+                    onChange={(e) => setFormData(prev => ({
+                      ...prev,
+                      name: e.target.value
+                    }))}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Label</Label>
+                  <Input
+                    value={formData.label}
+                    onChange={(e) => setFormData(prev => ({
                       ...prev,
                       label: e.target.value
                     }))}
                   />
                 </div>
-                <div>
+
+                <div className="space-y-2">
                   <Label>Client</Label>
-                  <div className="text-lg">{mission?.clients?.name}</div>
+                  <Input
+                    value={formData.client}
+                    onChange={(e) => setFormData(prev => ({
+                      ...prev,
+                      client: e.target.value
+                    }))}
+                  />
                 </div>
-                <div>
+
+                <div className="space-y-2">
                   <Label>Type</Label>
-                  <div className="text-lg">
-                    {mission?.type === 'internal' ? 'Interne' : 'Refacturable'}
-                  </div>
+                  <Input
+                    value={formData.type}
+                    onChange={(e) => setFormData(prev => ({
+                      ...prev,
+                      type: e.target.value
+                    }))}
+                  />
                 </div>
-                <div>
+
+                <div className="space-y-2">
                   <Label>Statut</Label>
-                  <div className="text-lg">
-                    {mission?.status === 'pipeline' ? 'Pipe' : 
-                     mission?.status === 'signed' ? 'Signée' : 'Terminée'}
-                  </div>
+                  <Input
+                    value={formData.status}
+                    onChange={(e) => setFormData(prev => ({
+                      ...prev,
+                      status: e.target.value
+                    }))}
+                  />
                 </div>
-                <div>
-                  <Label>Consultants assignés</Label>
-                  <div className="text-lg">
-                    {mission?.mission_consultants
-                      ?.map((mc: any) => mc.profiles?.full_name)
-                      .join(', ')}
-                  </div>
-                </div>
-                <Button
-                  onClick={handleFinancialUpdate}
-                  className="mt-4"
-                >
-                  Mettre à jour
-                </Button>
               </div>
+
+              <Button onClick={handleUpdate} className="w-full" variant="default">
+                Mettre à jour
+              </Button>
             </TabsContent>
 
-            <TabsContent value="financial" className="space-y-6">
+            <TabsContent value="financial">
               <div className="grid gap-4">
                 <div className="space-y-2">
                   <Label>Budget consultant pipe (€)</Label>
                   <Input
                     type="number"
-                    value={financialData.pipeline_budget}
-                    onChange={(e) => setFinancialData(prev => ({
+                    value={formData.pipeline_budget}
+                    onChange={(e) => setFormData(prev => ({
                       ...prev,
                       pipeline_budget: e.target.valueAsNumber || 0
                     }))}
@@ -134,8 +236,8 @@ export function MissionDetailsDialog({ mission, isOpen, onClose }: MissionDetail
                   <Label>Budget consultant signé (€)</Label>
                   <Input
                     type="number"
-                    value={financialData.signed_budget}
-                    onChange={(e) => setFinancialData(prev => ({
+                    value={formData.signed_budget}
+                    onChange={(e) => setFormData(prev => ({
                       ...prev,
                       signed_budget: e.target.valueAsNumber || 0
                     }))}
@@ -145,8 +247,8 @@ export function MissionDetailsDialog({ mission, isOpen, onClose }: MissionDetail
                   <Label>Budget coûts refacturables (€)</Label>
                   <Input
                     type="number"
-                    value={financialData.margin_revenue}
-                    onChange={(e) => setFinancialData(prev => ({
+                    value={formData.margin_revenue}
+                    onChange={(e) => setFormData(prev => ({
                       ...prev,
                       margin_revenue: e.target.valueAsNumber || 0
                     }))}
@@ -156,8 +258,8 @@ export function MissionDetailsDialog({ mission, isOpen, onClose }: MissionDetail
                   <Label>Budget Total (€)</Label>
                   <Input
                     type="number"
-                    value={financialData.total_budget}
-                    onChange={(e) => setFinancialData(prev => ({
+                    value={formData.total_budget}
+                    onChange={(e) => setFormData(prev => ({
                       ...prev,
                       total_budget: e.target.valueAsNumber || 0
                     }))}
@@ -165,15 +267,71 @@ export function MissionDetailsDialog({ mission, isOpen, onClose }: MissionDetail
                 </div>
 
                 <Button
-                  onClick={handleFinancialUpdate}
+                  onClick={handleUpdate}
                   className="mt-4"
                 >
                   Mettre à jour
                 </Button>
               </div>
             </TabsContent>
-          </ScrollArea>
-        </Tabs>
+
+            <TabsContent value="consultants">
+              <div className="border rounded-lg">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-[200px]">Consultant</TableHead>
+                      <TableHead className="text-right">TJM</TableHead>
+                      <TableHead className="text-right">Nb jours</TableHead>
+                      <TableHead className="text-right">CA</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {mockConsultants.map((consultant) => (
+                      <>
+                        <TableRow 
+                          key={consultant.id}
+                          className="cursor-pointer"
+                          onClick={() => toggleRow(consultant.id)}
+                        >
+                          <TableCell className="font-medium">
+                            <div className="flex items-center gap-2">
+                              {expandedRows.includes(consultant.id) ? (
+                                <ChevronDown className="h-4 w-4" />
+                              ) : (
+                                <ChevronRight className="h-4 w-4" />
+                              )}
+                              {consultant.name}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right">{consultant.tjm}€</TableCell>
+                          <TableCell className="text-right">{consultant.allocatedDays}</TableCell>
+                          <TableCell className="text-right font-medium">
+                            {calculateCA(consultant.tjm, consultant.allocatedDays)}€
+                          </TableCell>
+                        </TableRow>
+                        {expandedRows.includes(consultant.id) && (
+                          <>
+                            {consultant.monthlyDetails.map((detail, index) => (
+                              <TableRow key={`${consultant.id}-${index}`} className="bg-muted/50">
+                                <TableCell className="pl-8">{detail.month}</TableCell>
+                                <TableCell className="text-right">{consultant.tjm}€</TableCell>
+                                <TableCell className="text-right">{detail.days}</TableCell>
+                                <TableCell className="text-right">
+                                  {calculateCA(consultant.tjm, detail.days)}€
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </>
+                        )}
+                      </>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </TabsContent>
+          </Tabs>
+        </div>
       </DialogContent>
     </Dialog>
   );

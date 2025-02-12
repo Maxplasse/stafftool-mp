@@ -1,13 +1,21 @@
-
 import { useState } from "react";
 import { useActivitiesData } from "@/hooks/useActivitiesData";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FileText, Calendar as CalendarIcon } from "lucide-react";
+import { FileText, Calendar as CalendarIcon, Clock } from "lucide-react";
 import { ActivityDialog } from "@/components/activities/ActivityDialog";
 import { ActivityFilters } from "@/components/activities/ActivityFilters";
 import { MissionsList } from "@/components/activities/MissionsList";
 import { MonthYearPicker } from "@/components/activities/MonthYearPicker";
 import { ActivityCalendar } from "@/components/activities/ActivityCalendar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/use-toast";
+import { supabase } from "@/integrations/supabase/client";
 
 const currentYear = new Date().getFullYear();
 const currentMonth = new Date().getMonth() + 1;
@@ -20,6 +28,8 @@ export default function Activities() {
   const [date, setDate] = useState<Date>(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
   const [isActivityDialogOpen, setIsActivityDialogOpen] = useState(false);
+  const { toast } = useToast();
+  const [isUpdatingReminders, setIsUpdatingReminders] = useState(false);
 
   const handleMonthChange = (month: Date) => {
     setSelectedMonth(month.getMonth() + 1);
@@ -67,6 +77,43 @@ export default function Activities() {
     setIsActivityDialogOpen(true);
   };
 
+  const toggleReminder = async (type: 'weekly' | 'monthly') => {
+    try {
+      setIsUpdatingReminders(true);
+      const { data: { user } } = await supabase.auth.getUser();
+      
+      if (!user) return;
+
+      const { data: userData, error: fetchError } = await supabase
+        .from('users')
+        .select(`${type}_reminder`)
+        .eq('id', user.id)
+        .single();
+
+      if (fetchError) throw fetchError;
+
+      const { error: updateError } = await supabase
+        .from('users')
+        .update({ [`${type}_reminder`]: !userData?.[`${type}_reminder`] })
+        .eq('id', user.id);
+
+      if (updateError) throw updateError;
+
+      toast({
+        title: "Préférences mises à jour",
+        description: `Les rappels ${type === 'weekly' ? 'hebdomadaires' : 'mensuels'} ont été ${!userData?.[`${type}_reminder`] ? 'activés' : 'désactivés'}.`,
+      });
+    } catch (error) {
+      toast({
+        title: "Erreur",
+        description: "Impossible de mettre à jour les préférences de rappel.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsUpdatingReminders(false);
+    }
+  };
+
   return (
     <div className="animate-fade-in space-y-8">
       <div className="flex items-center justify-between">
@@ -79,6 +126,22 @@ export default function Activities() {
             onYearChange={handleDropdownYearChange}
           />
         </div>
+        
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="icon" disabled={isUpdatingReminders}>
+              <Clock className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => toggleReminder('weekly')}>
+              Recevoir un rappel hebdomadaire
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => toggleReminder('monthly')}>
+              Recevoir un rappel mensuel
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       <Tabs defaultValue="cra" className="w-full">

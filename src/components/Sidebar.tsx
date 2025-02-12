@@ -53,7 +53,7 @@ const navItems: NavItem[] = [
   {
     title: "Approbation",
     icon: CheckSquare,
-    href: "/approval",
+    href: "/approbation",
     roles: ["admin", "manager"],
   },
   {
