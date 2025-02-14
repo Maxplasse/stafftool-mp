@@ -6,7 +6,6 @@ import { ActivityDialog } from "@/components/activities/ActivityDialog";
 import { ActivityFilters } from "@/components/activities/ActivityFilters";
 import { MissionsList } from "@/components/activities/MissionsList";
 import { MonthYearPicker } from "@/components/activities/MonthYearPicker";
-import { ActivityCalendar } from "@/components/activities/ActivityCalendar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,6 +15,15 @@ import {
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { CRADialog } from "@/components/activities/CRADialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+interface Mission {
+  id: string;
+  label: string;
+  type: string;
+  clients: { name: string }[];
+}
 
 const currentYear = new Date().getFullYear();
 const currentMonth = new Date().getMonth() + 1;
@@ -30,6 +38,7 @@ export default function Activities() {
   const [isActivityDialogOpen, setIsActivityDialogOpen] = useState(false);
   const { toast } = useToast();
   const [isUpdatingReminders, setIsUpdatingReminders] = useState(false);
+  const [selectedMission, setSelectedMission] = useState<{ id: string; label: string } | null>(null);
 
   const handleMonthChange = (month: Date) => {
     setSelectedMonth(month.getMonth() + 1);
@@ -59,7 +68,7 @@ export default function Activities() {
 
   const filteredMissions = selectedType === "all" 
     ? userMissions 
-    : userMissions.filter(mission => mission.type === selectedType);
+    : userMissions.filter((mission: Mission) => mission.type === selectedType);
 
   const handleActivityAdded = () => {
     setSelectedDate(undefined);
@@ -114,6 +123,8 @@ export default function Activities() {
     }
   };
 
+  const selectedMonthFromFilter = new Date(selectedYear, selectedMonth - 1);
+
   return (
     <div className="animate-fade-in space-y-8">
       <div className="flex items-center justify-between">
@@ -162,16 +173,9 @@ export default function Activities() {
             onTypeChange={setSelectedType}
           />
 
-          <MissionsList missions={filteredMissions} />
-
-          <ActivityCalendar
-            date={date}
-            activities={activities}
-            onMonthChange={handleMonthChange}
-            onDateSelect={handleDateSelect}
-            selectedDate={selectedDate}
-            getMissionLabel={getMissionLabel}
-            onActivityClick={handleActivityClick}
+          <MissionsList 
+            missions={filteredMissions} 
+            onMissionClick={(mission) => setSelectedMission(mission)} 
           />
         </TabsContent>
 
@@ -192,6 +196,15 @@ export default function Activities() {
         missions={userMissions}
         onActivityAdded={handleActivityAdded}
       />
+
+      {selectedMission && (
+        <CRADialog
+          mission={selectedMission}
+          open={!!selectedMission}
+          onOpenChange={(open) => !open && setSelectedMission(null)}
+          selectedMonth={selectedMonthFromFilter}
+        />
+      )}
     </div>
   );
 }

@@ -1,9 +1,9 @@
-
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useQuery } from "@tanstack/react-query";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Activity,
   BarChart3,
@@ -14,9 +14,21 @@ import {
   LogOut,
   Menu,
   Users,
+  LayoutGrid,
+  FileText,
+  Building2,
+  ClipboardCheck,
+  Code2,
+  User,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 type NavItem = {
   title: string;
@@ -62,19 +74,57 @@ const navItems: NavItem[] = [
     href: "/dashboard",
     roles: ["admin", "manager"],
   },
+  {
+    title: "Expertises",
+    icon: Code2,
+    href: "/expertises",
+    roles: ["admin", "manager", "consultant"],
+  },
 ];
 
-interface SidebarProps {
-  userRole?: string;
+interface Profile {
+  full_name: string;
+  avatar_url?: string;
 }
 
-export function Sidebar({ userRole: initialUserRole = "consultant" }: SidebarProps) {
+export function Sidebar() {
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [profile, setProfile] = useState<Profile | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
 
+  useEffect(() => {
+    const fetchProfile = async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          const { data, error } = await supabase
+            .from('profiles')
+            .select('full_name, avatar_url')
+            .eq('id', user.id)
+            .single();
+
+          if (error) {
+            console.error("Profile fetch error:", error);
+            return;
+          }
+          
+          setProfile(data);
+        }
+      } catch (err) {
+        console.error("Profile fetch failed:", err);
+      }
+    };
+    fetchProfile();
+  }, []);
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    navigate('/login');
+  };
+
   // Récupérer le rôle de l'utilisateur depuis la base de données
-  const { data: userRole = initialUserRole } = useQuery({
+  const { data: userRole = "consultant" } = useQuery({
     queryKey: ["userRole"],
     queryFn: async () => {
       const { data: { session } } = await supabase.auth.getSession();
@@ -141,17 +191,39 @@ export function Sidebar({ userRole: initialUserRole = "consultant" }: SidebarPro
         </nav>
       </ScrollArea>
       <div className="h-14 border-t flex items-center px-2">
-        <Button
-          variant="ghost"
-          className={cn(
-            "w-full justify-start gap-2",
-            isCollapsed && "justify-center"
-          )}
-          onClick={() => navigate("/login")}
-        >
-          <LogOut className="h-4 w-4" />
-          {!isCollapsed && <span>Déconnexion</span>}
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              className={cn(
+                "w-full justify-start gap-2",
+                isCollapsed && "justify-center"
+              )}
+            >
+              <Avatar className="h-6 w-6">
+                <AvatarImage src={profile?.avatar_url} />
+                <AvatarFallback>
+                  {profile?.full_name?.split(' ').map(n => n[0]).join('') || 'U'}
+                </AvatarFallback>
+              </Avatar>
+              {!isCollapsed && (
+                <span className="truncate">
+                  {profile?.full_name || 'User'}
+                </span>
+              )}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuItem onClick={() => navigate('/profile')}>
+              <User className="mr-2 h-4 w-4" />
+              Mon profil
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={handleLogout}>
+              <LogOut className="mr-2 h-4 w-4" />
+              Se déconnecter
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   );

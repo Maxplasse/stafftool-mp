@@ -1,22 +1,36 @@
-
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
-export const useActivitiesData = (year: number, month: number) => {
+interface Mission {
+  id: string;
+  label: string;
+  type: string;
+  clients: { name: string }[];
+  monthly_days?: number;
+  reported_days?: number;
+}
+
+interface UseActivitiesDataReturn {
+  userMissions: Mission[];
+  activities: any[];
+  refetch: () => void;
+}
+
+export function useActivitiesData(year: number, month: number): UseActivitiesDataReturn {
   const {
     data: userMissions = [],
-    refetch: refetchMissions
+    refetch: refetchMissions,
   } = useQuery({
     queryKey: ["user-missions", year, month],
     queryFn: async () => {
-      console.log("Fetching user missions...");
-      
-      // First, get the user's session
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error("No session");
 
-      // Fetch missions through mission_consultants
-      const { data, error } = await supabase
+      const monthStr = `${year}-${String(month).padStart(2, '0')}`;
+      const monthDate = `${monthStr}-01`;
+
+      // Get missions
+      const { data: missionsData, error: missionsError } = await supabase
         .from("mission_consultants")
         .select(`
           mission:missions(
@@ -26,20 +40,58 @@ export const useActivitiesData = (year: number, month: number) => {
             clients (
               name
             )
-          )
+          ),
+          monthly_days
         `)
         .eq('consultant_id', session.user.id);
 
-      console.log("User missions:", data);
-      if (error) throw error;
-      
-      // Transform the data to match the expected format
-      return data?.map(item => item.mission) || [];
-    },
+      if (missionsError) throw missionsError;
+
+      // Get CRAs for this month
+      const { data: crasData, error: crasError } = await supabase
+        .from("cra")
+        .select(`
+          mission_id,
+          days_count
+        `)
+        .eq('user_id', session.user.id)
+        .eq('month', monthDate)
+        .eq('status', 'en_cours');
+
+      console.log('CRA data:', crasData);
+
+      if (crasError) throw crasError;
+
+      // Transform the data
+      return missionsData
+        ?.map(item => {
+          const monthlyDaysEntry = item.monthly_days?.find(
+            (m: { month: string; days: number }) => m.month === monthStr
+          );
+          
+          if (!monthlyDaysEntry) return null;
+          const craForMission = crasData?.find(cra => cra.mission_id === (item.mission as any).id);
+
+          console.log('Mission mapping:', {
+            missionId: (item.mission as any).id,
+            missionLabel: (item.mission as any).label,
+            monthlyDays: monthlyDaysEntry.days,
+            craFound: craForMission
+          });
+
+          return {
+            ...item.mission,
+            monthly_days: monthlyDaysEntry.days,
+            reported_days: craForMission?.days_count || 0
+          };
+        })
+        .filter((mission): mission is NonNullable<typeof mission> => mission !== null);
+    }
   });
 
+  // Update activities query too
   const {
-    data: activities = [],
+    data: activityData = [],
     refetch: refetchActivities
   } = useQuery({
     queryKey: ["activities", year, month],
@@ -47,17 +99,12 @@ export const useActivitiesData = (year: number, month: number) => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error("No session");
       
-      // Create date range for the month
-      const startDate = new Date(year, month - 1, 1);
-      const monthDate = startDate.toISOString().split('T')[0];
-      
       const { data, error } = await supabase
         .from("cra")
         .select(`
           id,
           mission_id,
           date,
-          duration,
           revenue,
           cost,
           days_count,
@@ -65,7 +112,7 @@ export const useActivitiesData = (year: number, month: number) => {
           status
         `)
         .eq('user_id', session.user.id)
-        .eq('month', monthDate);
+        .eq('month', `${year}-${String(month).padStart(2, '0')}-01`);
       
       if (error) throw error;
       return data;
@@ -76,6 +123,9 @@ export const useActivitiesData = (year: number, month: number) => {
     refetchMissions();
     refetchActivities();
   };
-
-  return { userMissions, activities, refetch };
-};
+  return { 
+    userMissions: userMissions as unknown as Mission[], 
+    activities: activityData, 
+    refetch 
+  };
+}

@@ -11,6 +11,9 @@ import Activities from "./pages/Activities";
 import Clients from "./pages/Clients";
 import Dashboard from "./pages/Dashboard";
 import Approbation from "./pages/Approbation";
+import Expertises from "./pages/Expertises";
+import Forecast from "./pages/Forecast";
+import Profile from "./pages/Profile";
 
 const queryClient = new QueryClient();
 
@@ -34,6 +37,14 @@ const App = () => (
             element={
               <DashboardLayout>
                 <Dashboard />
+              </DashboardLayout>
+            }
+          />
+          <Route
+            path="/forecast"
+            element={
+              <DashboardLayout>
+                <Forecast />
               </DashboardLayout>
             }
           />
@@ -66,6 +77,22 @@ const App = () => (
             element={
               <DashboardLayout>
                 <Approbation />
+              </DashboardLayout>
+            }
+          />
+          <Route
+            path="/expertises"
+            element={
+              <DashboardLayout>
+                <Expertises />
+              </DashboardLayout>
+            }
+          />
+          <Route
+            path="/profile"
+            element={
+              <DashboardLayout>
+                <Profile />
               </DashboardLayout>
             }
           />
