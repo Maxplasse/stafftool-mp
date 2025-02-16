@@ -8,7 +8,10 @@ interface MissionsListProps {
     client?: string;
     type: string;
     monthly_days?: number;
-    reported_days?: number;
+    cra?: Array<{
+      days_count: number;
+      date: string;
+    }>;
   }>;
   onMissionClick: (mission: { id: string; label: string }) => void;
 }
@@ -20,6 +23,21 @@ export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
       "billable": "bg-green-100 text-green-800",
     };
     return colors[type] || "bg-gray-100 text-gray-800";
+  };
+
+  const getReportedDays = (cra?: Array<{ days_count: number; date: string }>) => {
+    if (!cra) return 0;
+    
+    const currentMonth = new Date().getMonth();
+    const currentYear = new Date().getFullYear();
+    
+    return cra
+      .filter(entry => {
+        const entryDate = new Date(entry.date);
+        return entryDate.getMonth() === currentMonth && 
+               entryDate.getFullYear() === currentYear;
+      })
+      .reduce((sum, entry) => sum + entry.days_count, 0);
   };
 
   return (
@@ -54,7 +72,7 @@ export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
                 </Badge>
               </div>
               <div>
-                {mission.reported_days || 0} / {mission.monthly_days || 0}
+                {getReportedDays(mission.cra)} / {mission.monthly_days || 0}
               </div>
             </div>
           ))}

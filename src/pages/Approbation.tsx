@@ -9,6 +9,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import AbsenceApprobation from "@/components/approbation/AbsenceApprobation";
 
 // This would come from your API/database
 const consultants = [
@@ -151,9 +152,9 @@ export default function Approbation() {
           </div>
         </TabsContent>
 
-        <TabsContent value="absence">
-          <div className="text-center text-muted-foreground py-8">
-            Le formulaire d'absence sera implémenté prochainement.
+        <TabsContent value="absence" className="space-y-6 mt-6">
+          <div className="border rounded-lg">
+            <AbsenceApprobation />
           </div>
         </TabsContent>
       </Tabs>

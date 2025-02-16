@@ -17,6 +17,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { CRADialog } from "@/components/activities/CRADialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import Absences from "@/components/activities/Absences";
 
 interface Mission {
   id: string;
@@ -180,9 +181,7 @@ export default function Activities() {
         </TabsContent>
 
         <TabsContent value="absence">
-          <div className="text-center text-gray-500 py-8">
-            Le formulaire d'absence sera implémenté prochainement.
-          </div>
+          <Absences />
         </TabsContent>
       </Tabs>
 

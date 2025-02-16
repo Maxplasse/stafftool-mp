@@ -20,6 +20,7 @@ import {
   ClipboardCheck,
   Code2,
   User,
+  Settings,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -218,6 +219,12 @@ export function Sidebar() {
               <User className="mr-2 h-4 w-4" />
               Mon profil
             </DropdownMenuItem>
+            {userRole === 'admin' && (
+              <DropdownMenuItem onClick={() => navigate('/admin')}>
+                <Settings className="mr-2 h-4 w-4" />
+                Admin
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onClick={handleLogout}>
               <LogOut className="mr-2 h-4 w-4" />
               Se déconnecter

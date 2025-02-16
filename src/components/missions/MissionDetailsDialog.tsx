@@ -26,6 +26,19 @@ import {
 } from "@/components/ui/select";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import React from "react";
+
+interface MissionConsultant {
+  consultant: {
+    id: string;
+    full_name: string;
+    tjm: number;
+  };
+  allocations: {
+    month: string;
+    days: number;
+  }[];
+}
 
 interface MissionDetailsDialogProps {
   mission: {
@@ -44,76 +57,33 @@ interface MissionDetailsDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-interface Consultant {
-  id: string;
-  name: string;
-  tjm: number;
-  allocatedDays: number;
-  monthlyDetails: {
-    month: string;
-    days: number;
-  }[];
-  email: string;
-}
-
-interface MonthAllocation {
-  month: string; // Format: "YYYY-MM"
-  days: number;
-}
-
-interface MissionConsultant {
-  consultant: {
-    id: string;
-    full_name: string;
-    avatar_url?: string;
-    tjm: number;
-  };
-  allocations: MonthAllocation[];
-}
-
-interface ConsultantOption {
-  id: string;
-  full_name: string;
-  tjm: number;
-}
-
-interface ProfileResponse {
-  id: string;
-  full_name: string;
-  user_roles: { role: string }[];
-}
-
-const mockConsultants: Consultant[] = [
-  {
-    id: "1",
-    name: "Alice Martin",
-    tjm: 750,
-    allocatedDays: 20,
-    monthlyDetails: [
-      { month: "Janvier 2024", days: 8 },
-      { month: "Février 2024", days: 12 },
-    ],
-    email: "alice@example.com",
-  },
-  {
-    id: "2",
-    name: "Thomas Dubois",
-    tjm: 800,
-    allocatedDays: 15,
-    monthlyDetails: [
-      { month: "Janvier 2024", days: 7 },
-      { month: "Février 2024", days: 8 },
-    ],
-    email: "thomas@example.com",
-  },
-];
-
 type MissionStatus = "pipeline" | "signed" | "completed";
 
 const MISSION_TYPES = [
   { value: "billable", label: "Refacturable" },
   { value: "internal", label: "Interne" }
 ];
+
+// Add interface for the mission consultant data
+interface MissionConsultantData {
+  id: string;
+  mission_id: string;
+  consultant_id: string;
+  monthly_days: { month: string; days: number }[];
+  daily_rate: number;
+  consultant: {
+    id: string;
+    full_name: string;
+    email: string;
+  };
+}
+
+interface MonthlyAllocationsProps {
+  consultantId: string;
+  monthlyDays: { month: string; days: number }[];
+  daily_rate: number;
+  onUpdate: () => void;
+}
 
 export function MissionDetailsDialog({ 
   open, 
@@ -134,30 +104,11 @@ export function MissionDetailsDialog({
   const queryClient = useQueryClient();
   const [expandedRows, setExpandedRows] = useState<string[]>([]);
   const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
-  const [consultants, setConsultants] = useState<MissionConsultant[]>(mission.consultants || []);
   const [availableConsultants, setAvailableConsultants] = useState<Array<{
     id: string;
     full_name: string;
     tjm: number;
   }>>([]);
-  const [popoverOpen, setPopoverOpen] = useState(false);
-
-  const { data: consultantAllocations, refetch: refetchAllocations } = useQuery({
-    queryKey: ['mission-consultants', mission.id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('mission_consultants')
-        .select(`
-          id,
-          consultant:profiles(id, email),
-          monthly_days
-        `)
-        .eq('mission_id', mission.id);
-
-      if (error) throw error;
-      return data;
-    }
-  });
 
   useEffect(() => {
     const fetchClients = async () => {
@@ -200,7 +151,7 @@ export function MissionDetailsDialog({
       console.log('Error if any:', error);
       
       if (data) {
-        const selectedIds = new Set(consultants.map(c => c.consultant.id));
+        const selectedIds = new Set(mission.consultants?.map(c => c.consultant.id));
         console.log('Currently selected consultant IDs:', selectedIds);
         
         const available = data.filter(c => !selectedIds.has(c.id))
@@ -216,7 +167,7 @@ export function MissionDetailsDialog({
     };
 
     fetchAllConsultants();
-  }, [consultants]);
+  }, [mission.consultants]);
 
   useEffect(() => {
     const fetchMissionConsultants = async () => {
@@ -245,7 +196,7 @@ export function MissionDetailsDialog({
           allocations: row.monthly_days || []
         }));
 
-        setConsultants(groupedConsultants);
+        console.log('Consultants:', groupedConsultants);
       }
     };
 
@@ -291,93 +242,50 @@ export function MissionDetailsDialog({
     );
   };
 
-  const calculateCA = (tjm: number, days: number) => {
-    return tjm * days;
-  };
-
-  const handleAddMonth = (consultantId: string) => {
-    setConsultants(current => current.map(c => {
-      if (c.consultant.id === consultantId) {
-        const lastMonth = c.allocations[c.allocations.length - 1]?.month || new Date().toISOString().slice(0, 7);
-        const nextMonth = new Date(lastMonth + "-01");
-        nextMonth.setMonth(nextMonth.getMonth() + 1);
-        
-        return {
-          ...c,
-          allocations: [...c.allocations, { month: nextMonth.toISOString().slice(0, 7), days: 0 }]
-        };
-      }
-      return c;
-    }));
-  };
-
-  const handleUpdateDays = (consultantId: string, month: string, days: number) => {
-    setConsultants(current => current.map(c => {
-      if (c.consultant.id === consultantId) {
-        return {
-          ...c,
-          allocations: c.allocations.map(a => a.month === month ? { ...a, days } : a)
-        };
-      }
-      return c;
-    }));
-  };
-
-  const handleAddConsultant = (consultant: { id: string; full_name: string; tjm: number }) => {
-    setConsultants(prev => [...prev, {
-      consultant: {
-        id: consultant.id,
-        full_name: consultant.full_name,
-        tjm: consultant.tjm
-      },
-      allocations: [{
-        month: new Date().toISOString().slice(0, 7),
-        days: 0
-      }]
-    }]);
-  };
-
-  const handleRemoveConsultant = (consultantId: string) => {
-    setConsultants(prev => prev.filter(c => c.consultant.id !== consultantId));
-  };
-
-  const handleRemoveMonth = (consultantId: string, month: string) => {
-    setConsultants(current => current.map(c => {
-      if (c.consultant.id === consultantId) {
-        return {
-          ...c,
-          allocations: c.allocations.filter(a => a.month !== month)
-        };
-      }
-      return c;
-    }));
-  };
 
   const handleSaveConsultants = async () => {
     try {
+      console.log('Starting save consultants process...');
+      
       // Get existing consultants for this mission
-      const { data: existingConsultants } = await supabase
+      const { data: existingConsultants, error: fetchError } = await supabase
         .from('mission_consultants')
         .select('consultant_id')
         .eq('mission_id', mission.id);
 
-      const existingIds = new Set(existingConsultants?.map(c => c.consultant_id));
-      const currentIds = new Set(consultants.map(c => c.consultant.id));
+      if (fetchError) {
+        console.error('Error fetching existing consultants:', fetchError);
+        throw fetchError;
+      }
+
+      console.log('Existing consultants:', existingConsultants);
+      console.log('Current mission consultants:', mission.consultants);
+
+      const currentIds = new Set(mission.consultants?.map(c => c.consultant.id) || []);
+      console.log('Current IDs:', Array.from(currentIds));
 
       // Delete consultants that were removed
       const consultantsToDelete = existingConsultants
         ?.filter(c => !currentIds.has(c.consultant_id));
       
+      console.log('Consultants to delete:', consultantsToDelete);
+
       if (consultantsToDelete?.length) {
-        await supabase
+        const { error: deleteError } = await supabase
           .from('mission_consultants')
           .delete()
           .eq('mission_id', mission.id)
           .in('consultant_id', consultantsToDelete.map(c => c.consultant_id));
+
+        if (deleteError) {
+          console.error('Error deleting consultants:', deleteError);
+          throw deleteError;
+        }
+        console.log('Successfully deleted consultants');
       }
 
       // Upsert all current consultants
-      const consultantData = consultants.map(({ consultant, allocations }) => ({
+      const consultantData = (mission.consultants || []).map(({ consultant, allocations }) => ({
         mission_id: mission.id,
         consultant_id: consultant.id,
         monthly_days: allocations,
@@ -386,14 +294,20 @@ export function MissionDetailsDialog({
         validated: false
       }));
 
+      console.log('Consultant data to upsert:', consultantData);
+
       if (consultantData.length > 0) {
-        const { error } = await supabase
+        const { error: upsertError } = await supabase
           .from('mission_consultants')
           .upsert(consultantData, {
             onConflict: 'mission_id,consultant_id'
           });
 
-        if (error) throw error;
+        if (upsertError) {
+          console.error('Error upserting consultants:', upsertError);
+          throw upsertError;
+        }
+        console.log('Successfully upserted consultants');
       }
 
       toast({
@@ -402,7 +316,6 @@ export function MissionDetailsDialog({
       });
 
       queryClient.invalidateQueries({ queryKey: ['missions'] });
-      await refetchAllocations();
     } catch (error) {
       console.error('Error updating consultants:', error);
       toast({
@@ -413,10 +326,167 @@ export function MissionDetailsDialog({
     }
   };
 
+  const MonthlyAllocations = ({ consultantId, monthlyDays, daily_rate, onUpdate }: MonthlyAllocationsProps) => {
+    const handleUpdateMonth = async (oldMonth: string, newMonth: string) => {
+      const updatedDays = monthlyDays.map(md => 
+        md.month === oldMonth ? { ...md, month: newMonth } : md
+      );
+
+      // Calculate new revenue
+      const totalDays = updatedDays.reduce((sum, m) => sum + (m.days || 0), 0);
+      const revenue = totalDays * daily_rate;
+
+      const { error } = await supabase
+        .from('mission_consultants')
+        .update({ 
+          monthly_days: updatedDays,
+          revenue: revenue,
+          validated: false
+        })
+        .eq('id', consultantId);
+
+      if (!error) onUpdate();
+    };
+
+    const handleUpdateDays = async (month: string, days: number) => {
+      const updatedDays = monthlyDays.map(md => 
+        md.month === month ? { ...md, days } : md
+      );
+
+      // Calculate new revenue
+      const totalDays = updatedDays.reduce((sum, m) => sum + (m.days || 0), 0);
+      const revenue = totalDays * daily_rate;
+
+      const { error } = await supabase
+        .from('mission_consultants')
+        .update({ 
+          monthly_days: updatedDays,
+          revenue: revenue,
+          validated: false
+        })
+        .eq('id', consultantId);
+
+      if (!error) onUpdate();
+    };
+
+    // Get available future months excluding already selected ones
+    const getAvailableMonths = () => {
+      const selectedMonths = new Set(monthlyDays.map(md => md.month));
+      const months = [];
+      const today = new Date();
+      
+      // Get next 12 months
+      for (let i = 0; i < 12; i++) {
+        const date = new Date(today.getFullYear(), today.getMonth() + i, 1);
+        const monthStr = date.toISOString().slice(0, 7);
+        if (!selectedMonths.has(monthStr)) {
+          months.push(monthStr);
+        }
+      }
+      return months;
+    };
+
+    const handleAddMonth = async () => {
+      const availableMonths = getAvailableMonths();
+      if (availableMonths.length === 0) return;
+
+      const newMonth = {
+        month: availableMonths[0],
+        days: 0
+      };
+      
+      const { error } = await supabase
+        .from('mission_consultants')
+        .update({
+          monthly_days: [...monthlyDays, newMonth]
+        })
+        .eq('id', consultantId);
+
+      if (!error) onUpdate();
+    };
+
+    const handleRemoveMonth = async (month: string) => {
+      const updatedDays = monthlyDays.filter(md => md.month !== month);
+      
+      // Calculate new revenue
+      const totalDays = updatedDays.reduce((sum, m) => sum + (m.days || 0), 0);
+      const revenue = totalDays * daily_rate;
+
+      const { error } = await supabase
+        .from('mission_consultants')
+        .update({ 
+          monthly_days: updatedDays,
+          revenue: revenue,
+          validated: false
+        })
+        .eq('id', consultantId);
+
+      if (!error) onUpdate();
+    };
+
+    // Sort months chronologically
+    const sortedMonthlyDays = [...monthlyDays].sort((a, b) => 
+      new Date(a.month).getTime() - new Date(b.month).getTime()
+    );
+
+    return (
+      <div className="pl-8 space-y-2 max-h-[200px] overflow-y-auto">
+        {sortedMonthlyDays.map(({ month, days }) => (
+          <div key={month} className="flex items-center gap-4">
+            <Select
+              value={month}
+              onValueChange={(newMonth) => handleUpdateMonth(month, newMonth)}
+            >
+              <SelectTrigger className="w-40">
+                <SelectValue>
+                  {new Date(month + "-01").toLocaleDateString("fr", {
+                    month: "long",
+                    year: "numeric"
+                  })}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {[month, ...getAvailableMonths()].map((m) => (
+                  <SelectItem key={m} value={m}>
+                    {new Date(m + "-01").toLocaleDateString("fr", {
+                      month: "long",
+                      year: "numeric"
+                    })}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input
+              type="number"
+              value={days}
+              onChange={(e) => handleUpdateDays(month, parseInt(e.target.value) || 0)}
+              className="w-20"
+            />
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-destructive"
+              onClick={() => handleRemoveMonth(month)}
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+        ))}
+        <Button 
+          variant="ghost" 
+          size="sm" 
+          onClick={handleAddMonth}
+          disabled={getAvailableMonths().length === 0}
+        >
+          <Plus className="h-4 w-4 mr-2" />
+          Ajouter un mois
+        </Button>
+      </div>
+    );
+  };
+
   const ConsultantsTab = ({ mission }) => {
-    console.log('Mission in ConsultantsTab:', mission);
-    
-    const { data: missionConsultants, error } = useQuery({
+    const { data: missionConsultants, error, refetch } = useQuery<MissionConsultantData[]>({
       queryKey: ['mission-consultants', mission.id],
       queryFn: async () => {
         const { data, error } = await supabase
@@ -427,7 +497,9 @@ export function MissionDetailsDialog({
             consultant_id,
             monthly_days,
             daily_rate,
-            consultant:profiles (
+            revenue,
+            validated,
+            consultant:profiles!consultant_id (
               id,
               full_name,
               email
@@ -435,38 +507,175 @@ export function MissionDetailsDialog({
           `)
           .eq('mission_id', mission.id);
 
-        console.log('Mission consultants query result:', data);
-        console.log('Query error if any:', error);
-        return data;
+        if (error) throw error;
+        if (!data) return [];
+        
+        return data.map(item => ({
+          ...item,
+          consultant: item.consultant || { id: '', full_name: '', email: '' }
+        })) as MissionConsultantData[];
       }
     });
 
+    const handleAddConsultant = async (consultantId: string) => {
+      // First check if the consultant exists
+      const { data: existingConsultants, error: checkError } = await supabase
+        .from('mission_consultants')
+        .select('consultant_id')
+        .eq('mission_id', mission.id)
+        .eq('consultant_id', consultantId);
+
+      if (checkError) {
+        console.error('Check error:', checkError);
+        toast({
+          title: "Erreur",
+          description: "Erreur lors de la vérification du consultant",
+          variant: "destructive"
+        });
+        return;
+      }
+
+      if (existingConsultants && existingConsultants.length > 0) {
+        toast({
+          title: "Info",
+          description: "Ce consultant est déjà assigné à cette mission",
+        });
+        return;
+      }
+
+      // Create new mission_consultant
+      const { error: insertError } = await supabase
+        .from('mission_consultants')
+        .insert({
+          mission_id: mission.id,
+          consultant_id: consultantId,
+          daily_rate: 800,
+          monthly_days: [],
+          revenue: 0,
+          validated: false
+        });
+
+      if (insertError) {
+        console.error('Insert error:', insertError);
+        toast({
+          title: "Erreur",
+          description: "Impossible d'ajouter le consultant",
+          variant: "destructive"
+        });
+        return;
+      }
+
+      refetch();
+    };
+
     if (error) {
-      console.error('Error fetching consultants:', error);
+      console.error('Error loading consultants:', error);
       return <div>Error loading consultants</div>;
     }
 
+    if (!missionConsultants) {
+      return <div>Loading...</div>;
+    }
+
+    const handleRemoveConsultant = async (consultantId: string) => {
+      const { error } = await supabase
+        .from('mission_consultants')
+        .delete()
+        .eq('id', consultantId);
+
+      if (error) {
+        toast({
+          title: "Erreur",
+          description: "Impossible de supprimer le consultant",
+          variant: "destructive"
+        });
+        return;
+      }
+
+      refetch();
+    };
+
+    const calculateRevenue = (mc: MissionConsultantData) => {
+      const totalDays = mc.monthly_days?.reduce((sum, m) => sum + (m.days || 0), 0) || 0;
+      return mc.daily_rate * totalDays;
+    };
+
     return (
-      <div className="space-y-4">
-        <div className="rounded-lg border">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b">
-                <th className="text-left p-4">Nom</th>
-                <th className="text-left p-4">Email</th>
-                <th className="text-right p-4">TJM</th>
-              </tr>
-            </thead>
-            <tbody>
-              {missionConsultants?.map((mc) => (
-                <tr key={mc.id} className="border-b">
-                  <td className="p-4">{mc.consultant?.full_name}</td>
-                  <td className="p-4">{mc.consultant?.email}</td>
-                  <td className="p-4 text-right">{mc.daily_rate}€</td>
-                </tr>
+      <div className="h-full flex flex-col space-y-4">
+        <div className="p-4 border-b flex-shrink-0">
+          <Select onValueChange={handleAddConsultant}>
+            <SelectTrigger>
+              <SelectValue placeholder="Ajouter un consultant..." />
+            </SelectTrigger>
+            <SelectContent>
+              {availableConsultants.map((consultant) => (
+                <SelectItem key={consultant.id} value={consultant.id}>
+                  {consultant.full_name}
+                </SelectItem>
               ))}
-            </tbody>
-          </table>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex-1 overflow-auto border rounded-lg">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Nom</TableHead>
+                <TableHead className="text-right">TJM</TableHead>
+                <TableHead className="text-right">Nb jours</TableHead>
+                <TableHead className="text-right">CA</TableHead>
+                <TableHead></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {missionConsultants?.map((mc) => (
+                <React.Fragment key={mc.id}>
+                  <TableRow className="cursor-pointer group">
+                    <TableCell>
+                      <div className="flex items-center gap-2" onClick={() => toggleRow(mc.id)}>
+                        {expandedRows.includes(mc.id) ? (
+                          <ChevronDown className="h-4 w-4" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4" />
+                        )}
+                        {mc.consultant.full_name}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right">{mc.daily_rate}€</TableCell>
+                    <TableCell className="text-right">
+                      {mc.monthly_days?.reduce((sum, m) => sum + (m.days || 0), 0)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {calculateRevenue(mc).toLocaleString()}€
+                    </TableCell>
+                    <TableCell>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="opacity-0 group-hover:opacity-100 text-destructive"
+                        onClick={() => handleRemoveConsultant(mc.id)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                  {expandedRows.includes(mc.id) && (
+                    <TableRow>
+                      <TableCell colSpan={5}>
+                        <MonthlyAllocations 
+                          consultantId={mc.id}
+                          monthlyDays={mc.monthly_days || []}
+                          daily_rate={mc.daily_rate}
+                          onUpdate={refetch}
+                        />
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </React.Fragment>
+              ))}
+            </TableBody>
+          </Table>
         </div>
       </div>
     );
@@ -474,7 +683,7 @@ export function MissionDetailsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="max-w-3xl max-h-[650px] flex flex-col">
         <DialogTitle className="text-2xl font-bold">
           {mission.label}
         </DialogTitle>
@@ -482,8 +691,8 @@ export function MissionDetailsDialog({
           Gérer les détails de la mission
         </DialogDescription>
 
-        <div className="space-y-6">
-          <Tabs defaultValue="general" className="space-y-4">
+        <div className="flex-1 overflow-hidden">
+          <Tabs defaultValue="general" className="h-full flex flex-col">
             <TabsList className="w-full grid grid-cols-3 bg-muted/50">
               <TabsTrigger value="general" className="flex items-center gap-2">
                 <Info className="h-4 w-4" />
@@ -639,199 +848,8 @@ export function MissionDetailsDialog({
               </div>
             </TabsContent>
 
-            <TabsContent value="consultants">
-              <div className="border rounded-lg">
-                <div className="p-4 border-b">
-                  <Select
-                    onValueChange={(value) => {
-                      const consultant = availableConsultants.find(c => c.id === value);
-                      if (!consultant) return;
-                      
-                      setConsultants(prev => [...prev, {
-                        consultant: {
-                          id: consultant.id,
-                          full_name: consultant.full_name,
-                          tjm: consultant.tjm
-                        },
-                        allocations: [{
-                          month: new Date().toISOString().slice(0, 7),
-                          days: 0
-                        }]
-                      }]);
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Ajouter un consultant..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {availableConsultants.map((consultant) => (
-                        <SelectItem key={consultant.id} value={consultant.id}>
-                          {consultant.full_name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {consultants.length === 0 ? (
-                  <div className="p-4 text-center text-muted-foreground">
-                    Aucun consultant assigné à cette mission
-                  </div>
-                ) : (
-                  <div className="max-h-[400px] overflow-auto">
-                    <Table>
-                      <TableHeader className="sticky top-0 bg-white z-10">
-                        <TableRow>
-                          <TableHead style={{ width: '40%' }}>Consultant</TableHead>
-                          <TableHead style={{ width: '15%' }} className="text-right">TJM</TableHead>
-                          <TableHead style={{ width: '15%' }} className="text-right">Nb jours</TableHead>
-                          <TableHead style={{ width: '20%' }} className="text-right">CA</TableHead>
-                          <TableHead style={{ width: '10%' }}></TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {consultants.map(({ consultant, allocations }) => (
-                          <>
-                            <TableRow key={consultant.id} className="cursor-pointer group">
-                              <TableCell className="font-medium">
-                                <div className="flex items-center gap-2" onClick={() => toggleRow(consultant.id)}>
-                                  {expandedRows.includes(consultant.id) ? (
-                                    <ChevronDown className="h-4 w-4" />
-                                  ) : (
-                                    <ChevronRight className="h-4 w-4" />
-                                  )}
-                                  {consultant.full_name}
-                                </div>
-                              </TableCell>
-                              <TableCell className="text-right">{consultant.tjm}€</TableCell>
-                              <TableCell className="text-right">{allocations.reduce((sum, a) => sum + a.days, 0)}</TableCell>
-                              <TableCell className="text-right font-medium">
-                                {calculateCA(consultant.tjm, allocations.reduce((total, a) => total + a.days, 0))}€
-                              </TableCell>
-                              <TableCell>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="opacity-0 group-hover:opacity-100 text-destructive hover:text-destructive"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleRemoveConsultant(consultant.id);
-                                  }}
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </Button>
-                              </TableCell>
-                            </TableRow>
-                            {expandedRows.includes(consultant.id) && (
-                              <>
-                                {allocations
-                                  .sort((a, b) => new Date(b.month).getTime() - new Date(a.month).getTime())
-                                  .map(({ month, days }) => (
-                                    <TableRow key={month} className="bg-muted/50">
-                                      <TableCell className="pl-8" style={{ width: '40%' }}>
-                                        <Select
-                                          value={month}
-                                          onValueChange={(newMonth) => {
-                                            const updatedAllocations = allocations.map(a => 
-                                              a.month === month ? { ...a, month: newMonth } : a
-                                            );
-                                            setConsultants(prev => prev.map(c => 
-                                              c.consultant.id === consultant.id 
-                                                ? { ...c, allocations: updatedAllocations }
-                                                : c
-                                            ));
-                                          }}
-                                        >
-                                          <SelectTrigger className="w-[200px]">
-                                            <SelectValue>
-                                              {new Date(month + "-01").toLocaleDateString("fr", {
-                                                month: "long",
-                                                year: "numeric"
-                                              })}
-                                            </SelectValue>
-                                          </SelectTrigger>
-                                          <SelectContent>
-                                            {Array.from({ length: 12 }, (_, i) => {
-                                              const date = new Date();
-                                              date.setMonth(date.getMonth() + i);
-                                              return date.toISOString().slice(0, 7);
-                                            }).map((m) => (
-                                              <SelectItem key={m} value={m}>
-                                                {new Date(m + "-01").toLocaleDateString("fr", {
-                                                  month: "long",
-                                                  year: "numeric"
-                                                })}
-                                              </SelectItem>
-                                            ))}
-                                          </SelectContent>
-                                        </Select>
-                                      </TableCell>
-                                      <TableCell style={{ width: '15%' }} className="text-right">
-                                        {consultant.tjm}€
-                                      </TableCell>
-                                      <TableCell style={{ width: '15%' }}>
-                                        <div className="flex justify-end">
-                                          <Input
-                                            type="number"
-                                            value={days}
-                                            onChange={(e) => handleUpdateDays(
-                                              consultant.id,
-                                              month,
-                                              parseInt(e.target.value) || 0
-                                            )}
-                                            className="w-20 text-right"
-                                          />
-                                        </div>
-                                      </TableCell>
-                                      <TableCell style={{ width: '20%' }} className="text-right">
-                                        {calculateCA(consultant.tjm, days)}€
-                                      </TableCell>
-                                      <TableCell style={{ width: '10%' }}>
-                                        <Button
-                                          variant="ghost"
-                                          size="icon"
-                                          className="opacity-0 group-hover:opacity-100 text-destructive hover:text-destructive"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            handleRemoveMonth(consultant.id, month);
-                                          }}
-                                        >
-                                          <Trash2 className="h-4 w-4" />
-                                        </Button>
-                                      </TableCell>
-                                    </TableRow>
-                                  ))}
-                                <TableRow className="bg-muted/50">
-                                  <TableCell colSpan={5} className="text-center">
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        handleAddMonth(consultant.id);
-                                      }}
-                                      className="w-full"
-                                    >
-                                      <Plus className="h-4 w-4 mr-2" />
-                                      Ajouter un mois
-                                    </Button>
-                                  </TableCell>
-                                </TableRow>
-                              </>
-                            )}
-                          </>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                )}
-              </div>
-              <Button
-                onClick={handleSaveConsultants}
-                className="w-full mt-4"
-              >
-                Enregistrer les modifications
-              </Button>
+            <TabsContent value="consultants" className="flex-1 overflow-hidden">
+              <ConsultantsTab mission={mission} />
             </TabsContent>
           </Tabs>
         </div>

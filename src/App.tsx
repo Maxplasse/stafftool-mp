@@ -13,7 +13,9 @@ import Dashboard from "./pages/Dashboard";
 import Approbation from "./pages/Approbation";
 import Expertises from "./pages/Expertises";
 import Forecast from "./pages/Forecast";
+import Admin from "@/pages/Admin";
 import Profile from "./pages/Profile";
+import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 
 const queryClient = new QueryClient();
 
@@ -96,6 +98,14 @@ const App = () => (
               </DashboardLayout>
             }
           />
+          <Route
+            path= "/admin"
+            element={
+              <ProtectedRoute>
+                <Admin />
+              </ProtectedRoute>
+            }
+            />
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="*" element={<NotFound />} />
         </Routes>

@@ -1,0 +1,146 @@
+import { useAbsencesForApproval } from "@/hooks/useAbsencesForApproval";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { Check, X } from "lucide-react";
+import { format } from "date-fns";
+import { fr } from "date-fns/locale";
+import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
+
+const AbsenceApprobation = () => {
+  console.log("AbsenceApprobation component mounted");
+  const { data: absences, isLoading, error, refetch } = useAbsencesForApproval();
+  const { toast } = useToast();
+
+  const getStatusBadgeColor = (status: string) => {
+    switch (status) {
+      case 'pending': return 'bg-yellow-100 text-yellow-800';
+      case 'approved': return 'bg-green-100 text-green-800';
+      case 'rejected': return 'bg-red-100 text-red-800';
+      default: return 'bg-gray-100 text-gray-800';
+    }
+  };
+
+  const getStatusText = (status: string) => {
+    switch (status) {
+      case 'pending': return 'En attente';
+      case 'approved': return 'Validé';
+      case 'rejected': return 'Refusé';
+      default: return status;
+    }
+  };
+
+  const handleStatusUpdate = async (absenceId: string, newStatus: 'approved' | 'rejected') => {
+    try {
+      const { error } = await supabase
+        .from('absences')
+        .update({ status: newStatus })
+        .eq('id', absenceId);
+
+      if (error) throw error;
+      
+      await refetch();
+
+      toast({
+        title: "Succès",
+        description: `Absence ${newStatus === 'approved' ? 'approuvée' : 'refusée'}`,
+      });
+    } catch (error) {
+      console.error('Error updating absence status:', error);
+      toast({
+        title: "Erreur",
+        description: "Impossible de mettre à jour le statut",
+        variant: "destructive",
+      });
+    }
+  };
+
+  if (error) {
+    console.error('AbsenceApprobation error:', error);
+    return (
+      <div className="text-red-500 p-4">
+        Une erreur est survenue lors du chargement des absences
+      </div>
+    );
+  }
+
+  if (isLoading) {
+    return <div className="p-4">Chargement des absences...</div>;
+  }
+
+  if (!absences?.length) {
+    return (
+      <div className="text-muted-foreground p-4">
+        Aucune absence en attente de validation
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Collaborateur</TableHead>
+            <TableHead>Date de début</TableHead>
+            <TableHead>Date de fin</TableHead>
+            <TableHead>Nb jours</TableHead>
+            <TableHead>Statut</TableHead>
+            <TableHead>Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {absences.map((absence) => (
+            <TableRow key={absence.id}>
+              <TableCell>{absence.profiles.full_name}</TableCell>
+              <TableCell>
+                {format(new Date(absence.start_date), 'dd/MM/yyyy', { locale: fr })}
+              </TableCell>
+              <TableCell>
+                {format(new Date(absence.end_date), 'dd/MM/yyyy', { locale: fr })}
+              </TableCell>
+              <TableCell>{absence.days_count}</TableCell>
+              <TableCell>
+                <span className={`px-2 py-1 rounded-full text-xs ${getStatusBadgeColor(absence.status)}`}>
+                  {getStatusText(absence.status)}
+                </span>
+              </TableCell>
+              <TableCell className="space-x-2">
+                {absence.status === 'pending' && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="text-green-600 hover:text-green-700"
+                      onClick={() => handleStatusUpdate(absence.id, 'approved')}
+                    >
+                      <Check className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="text-red-600 hover:text-red-700"
+                      onClick={() => handleStatusUpdate(absence.id, 'rejected')}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </>
+                )}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+};
+
+export { AbsenceApprobation };
+export default AbsenceApprobation; 
