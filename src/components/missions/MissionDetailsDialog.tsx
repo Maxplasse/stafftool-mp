@@ -85,6 +85,42 @@ interface MonthlyAllocationsProps {
   onUpdate: () => void;
 }
 
+// Add this new component for TJM input
+const ConsultantTJMDialog = ({ 
+  consultant, 
+  onConfirm, 
+  onCancel 
+}: { 
+  consultant: { id: string; full_name: string; tjm: number }; 
+  onConfirm: (tjm: number) => void;
+  onCancel: () => void;
+}) => {
+  const [tjm, setTjm] = useState(consultant.tjm);
+
+  return (
+    <div className="space-y-4 p-4">
+      <div className="space-y-2">
+        <Label>TJM pour {consultant.full_name}</Label>
+        <div className="space-y-1">
+          <div className="text-sm text-muted-foreground">
+            TJM du profil: {consultant.tjm}€
+          </div>
+          <Input
+            type="number"
+            value={tjm}
+            onChange={(e) => setTjm(parseInt(e.target.value) || consultant.tjm)}
+            placeholder="TJM pour cette mission"
+          />
+        </div>
+      </div>
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" onClick={onCancel}>Annuler</Button>
+        <Button onClick={() => onConfirm(tjm)}>Confirmer</Button>
+      </div>
+    </div>
+  );
+};
+
 export function MissionDetailsDialog({ 
   open, 
   onOpenChange,
@@ -141,6 +177,7 @@ export function MissionDetailsDialog({
         .select(`
           id,
           full_name,
+          tjm,
           user_roles (
             role
           )
@@ -158,7 +195,7 @@ export function MissionDetailsDialog({
           .map(c => ({
             id: c.id,
             full_name: c.full_name,
-            tjm: 800 // Default TJM - you might want to store this somewhere else
+            tjm: c.tjm || 800
           }));
         console.log('Available consultants after filtering:', available);
         
@@ -349,6 +386,10 @@ export function MissionDetailsDialog({
     };
 
     const handleUpdateDays = async (month: string, days: number) => {
+      // Validate days input
+      if (days < 0.5) days = 0.5;
+      if (days % 0.5 !== 0) days = Math.round(days * 2) / 2; // Round to nearest 0.5
+
       const updatedDays = monthlyDays.map(md => 
         md.month === month ? { ...md, days } : md
       );
@@ -458,8 +499,10 @@ export function MissionDetailsDialog({
             </Select>
             <Input
               type="number"
+              min="0.5"
+              step="0.5"
               value={days}
-              onChange={(e) => handleUpdateDays(month, parseInt(e.target.value) || 0)}
+              onChange={(e) => handleUpdateDays(month, parseFloat(e.target.value) || 0)}
               className="w-20"
             />
             <Button
@@ -517,13 +560,27 @@ export function MissionDetailsDialog({
       }
     });
 
+    const [selectedConsultant, setSelectedConsultant] = useState<{
+      id: string;
+      full_name: string;
+      tjm: number;
+    } | null>(null);
+
     const handleAddConsultant = async (consultantId: string) => {
+      const consultant = availableConsultants.find(c => c.id === consultantId);
+      if (!consultant) return;
+      setSelectedConsultant(consultant);
+    };
+
+    const handleConfirmTJM = async (tjm: number) => {
+      if (!selectedConsultant) return;
+
       // First check if the consultant exists
       const { data: existingConsultants, error: checkError } = await supabase
         .from('mission_consultants')
         .select('consultant_id')
         .eq('mission_id', mission.id)
-        .eq('consultant_id', consultantId);
+        .eq('consultant_id', selectedConsultant.id);
 
       if (checkError) {
         console.error('Check error:', checkError);
@@ -543,13 +600,13 @@ export function MissionDetailsDialog({
         return;
       }
 
-      // Create new mission_consultant
+      // Create new mission_consultant with the confirmed TJM
       const { error: insertError } = await supabase
         .from('mission_consultants')
         .insert({
           mission_id: mission.id,
-          consultant_id: consultantId,
-          daily_rate: 800,
+          consultant_id: selectedConsultant.id,
+          daily_rate: tjm,
           monthly_days: [],
           revenue: 0,
           validated: false
@@ -565,6 +622,7 @@ export function MissionDetailsDialog({
         return;
       }
 
+      setSelectedConsultant(null);
       refetch();
     };
 
@@ -616,6 +674,19 @@ export function MissionDetailsDialog({
             </SelectContent>
           </Select>
         </div>
+
+        {selectedConsultant && (
+          <Dialog open={true} onOpenChange={() => setSelectedConsultant(null)}>
+            <DialogContent>
+              <DialogTitle>Définir le TJM</DialogTitle>
+              <ConsultantTJMDialog
+                consultant={selectedConsultant}
+                onConfirm={handleConfirmTJM}
+                onCancel={() => setSelectedConsultant(null)}
+              />
+            </DialogContent>
+          </Dialog>
+        )}
 
         <div className="flex-1 overflow-auto border rounded-lg">
           <Table>

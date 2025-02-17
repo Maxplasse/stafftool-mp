@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Plus } from "lucide-react";
+import { Plus, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { Layout } from "@/components/layout/Layout";
 
 export default function Missions() {
@@ -35,72 +35,68 @@ export default function Missions() {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [selectedMission, setSelectedMission] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 10;
   const { toast } = useToast();
 
-  const { data: missions = [], isLoading } = useQuery({
-    queryKey: ["missions"],
+  const { data, isLoading } = useQuery({
+    queryKey: ["missions", currentPage],
     queryFn: async () => {
-      console.log("Fetching missions...");
-      
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error("No session");
-      
-      const { data: userRoles, error: rolesError } = await supabase
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", session.user.id);
-      
-      console.log("User roles:", userRoles);
-      if (rolesError) throw rolesError;
-
-      const isAdminOrManager = userRoles?.some(ur => ["admin", "manager"].includes(ur.role));
-      console.log("Is admin or manager:", isAdminOrManager);
-
-      if (isAdminOrManager) {
-        const { data, error } = await supabase
-          .from("missions")
-          .select(`
-            *,
-            clients(name),
-            mission_consultants(
-              consultant_id,
-              profiles(full_name)
-            )
-          `);
-        
-        console.log("Admin/manager missions:", data);
-        if (error) throw error;
-        return data || [];
-      }
-      
-      const { data, error } = await supabase
-        .from("mission_consultants")
+      const { data, error, count } = await supabase
+        .from("missions")
         .select(`
-          mission:missions(
-            *,
-            clients(name),
-            mission_consultants(
-              consultant_id,
-              profiles(full_name)
+          id,
+          label,
+          type,
+          status,
+          clients (
+            name
+          ),
+          mission_consultants (
+            profiles (
+              full_name
             )
           )
-        `)
-        .eq('consultant_id', session.user.id);
+        `, { count: "exact" });
       
-      console.log("Consultant missions:", data);
       if (error) throw error;
-      
-      return data?.map(item => item.mission) || [];
+      return { missions: data || [], total: count || 0 };
     },
   });
 
-  const filteredMissions = missions.filter((mission) => {
+  // Filter missions based on search query
+  const filteredMissions = (data?.missions || []).filter((mission) => {
     const searchTerm = searchQuery.toLowerCase();
     return (
-      mission.label.toLowerCase().includes(searchTerm) ||
-      mission.clients?.name.toLowerCase().includes(searchTerm)
+      mission.label?.toLowerCase().includes(searchTerm) ||
+      mission.clients?.name?.toLowerCase().includes(searchTerm) ||
+      mission.type?.toLowerCase().includes(searchTerm) ||
+      mission.status?.toLowerCase().includes(searchTerm)
     );
   });
+
+  const paginatedMissions = filteredMissions.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  );
+
+  const totalPages = Math.ceil(filteredMissions.length / itemsPerPage);
+
+  // Helper function to get page numbers to display
+  const getPageNumbers = () => {
+    const pages = [];
+    if (totalPages <= 3) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+
+    pages.push(1);
+    if (currentPage > 2) pages.push('...');
+    if (currentPage !== 1 && currentPage !== totalPages) pages.push(currentPage);
+    if (currentPage < totalPages - 1) pages.push('...');
+    if (totalPages > 1) pages.push(totalPages);
+    
+    return pages;
+  };
 
   const handleSuccess = () => {
     setCreateFormOpen(false);
@@ -132,30 +128,13 @@ export default function Missions() {
 
           <div className="flex-1 max-w-3xl mx-12 px-4">
             <div className="relative">
+              <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Rechercher une mission, un client"
-                className="w-full pl-10"
-                type="search"
+                placeholder="Rechercher une mission, un client, un type..."
+                className="pl-8"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
-              <div className="absolute inset-y-0 left-3 flex items-center pointer-events-none">
-                <svg
-                  className="h-5 w-5 text-muted-foreground"
-                  fill="none"
-                  height="24"
-                  stroke="currentColor"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  viewBox="0 0 24 24"
-                  width="24"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <circle cx="11" cy="11" r="8" />
-                  <path d="m21 21-4.3-4.3" />
-                </svg>
-              </div>
             </div>
           </div>
 
@@ -167,13 +146,49 @@ export default function Missions() {
 
         <div className="rounded-lg border bg-card">
           <MissionsList
-            missions={filteredMissions}
+            missions={paginatedMissions}
             isLoading={isLoading}
             onMissionSelect={(mission) => {
               setSelectedMission(mission);
               setDetailsOpen(true);
             }}
           />
+        </div>
+
+        <div className="flex items-center justify-center mt-6 gap-2">
+          <Button
+            variant="outline"
+            size="icon"
+            className="h-10 w-10 rounded-lg"
+            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+            disabled={currentPage === 1}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          
+          {getPageNumbers().map((pageNum, index) => (
+            <Button
+              key={index}
+              variant={pageNum === currentPage ? "default" : "outline"}
+              className={`h-10 w-10 rounded-lg ${
+                pageNum === currentPage ? "bg-orange-400 hover:bg-orange-400" : ""
+              }`}
+              onClick={() => typeof pageNum === 'number' ? setCurrentPage(pageNum) : null}
+              disabled={typeof pageNum !== 'number'}
+            >
+              {pageNum}
+            </Button>
+          ))}
+
+          <Button
+            variant="outline"
+            size="icon"
+            className="h-10 w-10 rounded-lg"
+            onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+            disabled={currentPage === totalPages}
+          >
+            <ChevronRight className="h-4 w-4" />
+          </Button>
         </div>
 
         <Sheet open={createFormOpen} onOpenChange={setCreateFormOpen}>

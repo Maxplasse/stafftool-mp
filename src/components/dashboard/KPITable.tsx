@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Table,
   TableBody,
@@ -7,9 +7,17 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, InfoIcon } from "lucide-react";
 import { useState } from "react";
 import { useGraphSelection } from '@/contexts/GraphSelectionContext';
+import { useKPIData } from "@/hooks/useKPIData";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { TeamFilter } from "./TeamFilter";
 
 interface KPIGroup {
   title: string;
@@ -56,10 +64,110 @@ export const kpiGroups: KPIGroup[] = [
 const months = ["Janv.", "Fév.", "Mars", "Avril", "Mai", "Juin", "Juillet", "Aout", "Sept.", "Oct.", "Nov.", "Dec.", "Total"];
 
 export function KPITable() {
+  const [selectedTeam, setSelectedTeam] = useState<string | null>(null);
   const { isSelecting, selectedRows, handleRowSelection } = useGraphSelection();
+  const { data: kpiData, isLoading } = useKPIData(selectedTeam);
+  
   const [expandedGroups, setExpandedGroups] = useState<string[]>(
     kpiGroups.map(group => group.title)
   );
+
+  // Update the kpiGroups with dynamic data
+  const updatedKpiGroups = useMemo(() => {
+    if (!kpiData) return kpiGroups;
+
+    return kpiGroups.map(group => {
+      if (group.title === "Collaborateurs") {
+        return {
+          ...group,
+          metrics: group.metrics.map(metric => {
+            if (metric.name === "NB Collab Cible") {
+              return {
+                ...metric,
+                values: kpiData.nbCollabCible,
+                highlight: true
+              };
+            }
+            if (metric.name === "NB Collab Réel") {
+              return {
+                ...metric,
+                values: kpiData.nbCollabReel
+              };
+            }
+            return metric;
+          })
+        };
+      }
+      if (group.title === "Revenue") {
+        return {
+          ...group,
+          metrics: group.metrics.map(metric => {
+            if (metric.name === "Revenue par CLT") {
+              return {
+                ...metric,
+                values: kpiData.revenueCLT
+              };
+            }
+            return metric;
+          })
+        };
+      }
+      if (group.title === "Temps") {
+        return {
+          ...group,
+          metrics: group.metrics.map(metric => {
+            if (metric.name === "TJM") {
+              return {
+                ...metric,
+                values: kpiData.tjm,
+                highlight: true
+              };
+            }
+            if (metric.name === "Jours travaillables") {
+              return {
+                ...metric,
+                values: kpiData.workingDays
+              };
+            }
+            return metric;
+          })
+        };
+      }
+      if (group.title === "Chiffre d'affaires") {
+        return {
+          ...group,
+          metrics: group.metrics.map(metric => {
+            if (metric.name === "CA Cible") {
+              return {
+                ...metric,
+                values: kpiData?.caCible || metric.values,
+                highlight: true
+              };
+            }
+            if (metric.name === "CAVA") {
+              return {
+                ...metric,
+                values: kpiData?.cava || metric.values
+              };
+            }
+            if (metric.name === "CA%") {
+              // Calculate percentage with null checks
+              const percentages = (kpiData?.cava || []).map((cava, index) => {
+                const target = (kpiData?.caCible || [])[index];
+                return target ? Math.round((cava / target) * 100) : 0;
+              });
+              return {
+                ...metric,
+                values: percentages.length ? percentages : metric.values
+              };
+            }
+            return metric;
+          })
+        };
+      }
+      return group;
+    });
+  }, [kpiData]);
 
   const toggleGroup = (title: string) => {
     if (!isSelecting) {
@@ -80,66 +188,130 @@ export function KPITable() {
     return value;
   };
 
+  const renderMetricName = (name: string) => {
+    if (name === "NB CR HA") {
+      return (
+        <div className="flex items-center gap-2">
+          {name}
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger>
+                <InfoIcon className="h-4 w-4 text-muted-foreground" />
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>Je n'ai pas compris ce calcul @Enzo</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </div>
+      );
+    }
+    if (name === "CA Cible") {
+      return (
+        <div className="flex items-center gap-2">
+          <span className="text-red-500 font-medium">{name}</span>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger>
+                <InfoIcon className="h-4 w-4 text-muted-foreground" />
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>Intégrer dans le portail admin</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </div>
+      );
+    }
+    return name;
+  };
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <div className="flex justify-end">
+          <TeamFilter 
+            selectedTeam={selectedTeam} 
+            onTeamChange={setSelectedTeam} 
+          />
+        </div>
+        <div className="border rounded-lg p-8 flex items-center justify-center">
+          <div className="text-muted-foreground">Chargement des données...</div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="border rounded-lg">
-      <Table className="kpi-table">
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            <TableHead className="w-[250px]">Recap</TableHead>
-            {months.map((month) => (
-              <TableHead key={month} className="text-right">
-                {month}
-              </TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {kpiGroups.map((group) => (
-            <React.Fragment key={group.title}>
-              <TableRow 
-                className={`
-                  hover:bg-muted/50
-                  ${!isSelecting ? 'cursor-pointer' : ''}
-                  ${selectedRows.includes(group.title) ? 'selected' : ''}
-                `}
-                onClick={() => toggleGroup(group.title)}
-              >
-                <TableCell className="font-medium">
-                  <div className="flex items-center gap-2">
-                    {expandedGroups.includes(group.title) ? (
-                      <ChevronDown className="h-4 w-4" />
-                    ) : (
-                      <ChevronRight className="h-4 w-4" />
-                    )}
-                    {group.title}
-                  </div>
-                </TableCell>
-                {Array(13).fill(null).map((_, i) => (
-                  <TableCell key={i} />
-                ))}
-              </TableRow>
-              {expandedGroups.includes(group.title) && group.metrics.map((metric) => (
+    <div className="space-y-4">
+      <div className="flex justify-end">
+        <TeamFilter 
+          selectedTeam={selectedTeam} 
+          onTeamChange={setSelectedTeam} 
+        />
+      </div>
+      <div className="border rounded-lg">
+        <Table className="kpi-table">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="w-[250px]">Recap</TableHead>
+              {months.map((month) => (
+                <TableHead key={month} className="text-right">
+                  {month}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {updatedKpiGroups.map((group) => (
+              <React.Fragment key={group.title}>
                 <TableRow 
-                  key={metric.name}
                   className={`
-                    ${metric.highlight ? "bg-muted/50" : ""}
-                    ${selectedRows.includes(metric.name) ? 'selected' : ''}
-                    ${isSelecting ? 'cursor-pointer' : ''}
+                    hover:bg-muted/50
+                    ${!isSelecting ? 'cursor-pointer' : ''}
+                    ${selectedRows.includes(group.title) ? 'selected' : ''}
                   `}
-                  onClick={() => isSelecting && handleRowSelection(metric.name)}
+                  onClick={() => toggleGroup(group.title)}
                 >
-                  <TableCell className="pl-8">{metric.name}</TableCell>
-                  {metric.values.map((value, i) => (
-                    <TableCell key={i} className="text-right">
-                      {formatValue(value)}
-                    </TableCell>
+                  <TableCell className="font-medium">
+                    <div className="flex items-center gap-2">
+                      {expandedGroups.includes(group.title) ? (
+                        <ChevronDown className="h-4 w-4" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4" />
+                      )}
+                      {group.title}
+                    </div>
+                  </TableCell>
+                  {Array(13).fill(null).map((_, i) => (
+                    <TableCell key={i} />
                   ))}
                 </TableRow>
-              ))}
-            </React.Fragment>
-          ))}
-        </TableBody>
-      </Table>
+                {expandedGroups.includes(group.title) && group.metrics.map((metric) => (
+                  <TableRow 
+                    key={metric.name}
+                    className={`
+                      ${metric.highlight ? "bg-muted/50" : ""}
+                      ${selectedRows.includes(metric.name) ? 'selected' : ''}
+                      ${isSelecting ? 'cursor-pointer' : ''}
+                    `}
+                    onClick={() => isSelecting && handleRowSelection(metric.name)}
+                  >
+                    <TableCell className="pl-8">
+                      {renderMetricName(metric.name)}
+                    </TableCell>
+                    {metric.values.map((value, i) => (
+                      <TableCell key={i} className="text-right">
+                        {formatValue(value)}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+              </React.Fragment>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </div>
   );
 } 
