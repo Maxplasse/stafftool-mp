@@ -1,17 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
-interface Mission {
-  id: string;
-  label: string;
-  type: string;
-  clients: { name: string }[];
+interface MissionConsultant {
+  id: string;  // mission_consultant id
+  mission: {
+    id: string;
+    label: string;
+    type: string;
+    clients: Array<{ name: string }>;
+  };
   monthly_days?: number;
-  reported_days?: number;
+  reported_days: number;
 }
 
 interface UseActivitiesDataReturn {
-  userMissions: Mission[];
+  userMissions: MissionConsultant[];
   activities: any[];
   refetch: () => void;
 }
@@ -52,15 +55,21 @@ export function useActivitiesData(year: number, month: number): UseActivitiesDat
         .from("cra")
         .select(`
           mission_id,
-          days_count
+          days_count,
+          date
         `)
         .eq('user_id', session.user.id)
-        .eq('month', monthDate)
-        .eq('status', 'en_cours');
+        .gte('date', `${year}-${String(month).padStart(2, '0')}-01`)
+        .lt('date', `${year}-${String(month + 1).padStart(2, '0')}-01`);
 
       console.log('CRA data:', crasData);
 
       if (crasError) throw crasError;
+
+      // Helper function to get last day of previous month
+      function getLastDayOfPrevMonth(year: number, month: number) {
+        return new Date(year, month - 1, 0).toISOString().split('T')[0];
+      }
 
       // Transform the data
       return missionsData
@@ -70,22 +79,40 @@ export function useActivitiesData(year: number, month: number): UseActivitiesDat
           );
           
           if (!monthlyDaysEntry) return null;
-          const craForMission = crasData?.find(cra => cra.mission_id === (item.mission as any).id);
+
+          // Find CRAs for this mission in the selected month
+          const craForMission = crasData?.filter(cra => 
+            cra.mission_id === (item.mission as any).id
+          );
+
+          // Sum up all days_count for this mission in the month
+          const totalDays = craForMission?.reduce((sum, cra) => sum + (cra.days_count || 0), 0) || 0;
 
           console.log('Mission mapping:', {
             missionId: (item.mission as any).id,
             missionLabel: (item.mission as any).label,
             monthlyDays: monthlyDaysEntry.days,
-            craFound: craForMission
+            craFound: craForMission,
+            totalDaysReported: totalDays,
+            dateRange: {
+              start: `${year}-${String(month).padStart(2, '0')}-01`,
+              end: `${year}-${String(month + 1).padStart(2, '0')}-01`
+            }
           });
 
           return {
-            ...item.mission,
+            id: item.id,  // mission_consultant id
+            mission: item.mission as {
+              id: string;
+              label: string;
+              type: string;
+              clients: Array<{ name: string }>;
+            },
             monthly_days: monthlyDaysEntry.days,
-            reported_days: craForMission?.days_count || 0
-          };
+            reported_days: totalDays
+          } as MissionConsultant;
         })
-        .filter((mission): mission is NonNullable<typeof mission> => mission !== null);
+        .filter((mission): mission is MissionConsultant => mission !== null);
     }
   });
 
@@ -124,7 +151,7 @@ export function useActivitiesData(year: number, month: number): UseActivitiesDat
     refetchActivities();
   };
   return { 
-    userMissions: userMissions as unknown as Mission[], 
+    userMissions: userMissions as unknown as MissionConsultant[], 
     activities: activityData, 
     refetch 
   };

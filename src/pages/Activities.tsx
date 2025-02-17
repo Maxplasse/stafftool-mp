@@ -20,10 +20,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import Absences from "@/components/activities/Absences";
 
 interface Mission {
-  id: string;
-  label: string;
-  type: string;
-  clients: { name: string }[];
+  id: string;  // mission_consultant id
+  mission: {
+    id: string;
+    label: string;
+    type: string;
+    clients: Array<{ name: string }>;
+  };
+  monthly_days?: number;
+  reported_days: number;
 }
 
 const currentYear = new Date().getFullYear();
@@ -69,7 +74,7 @@ export default function Activities() {
 
   const filteredMissions = selectedType === "all" 
     ? userMissions 
-    : userMissions.filter((mission: Mission) => mission.type === selectedType);
+    : userMissions.filter((m: Mission) => m.mission.type === selectedType);
 
   const handleActivityAdded = () => {
     setSelectedDate(undefined);
@@ -77,8 +82,8 @@ export default function Activities() {
   };
 
   const getMissionLabel = (missionId: string) => {
-    const mission = userMissions.find(m => m.id === missionId);
-    const label = mission?.label || '';
+    const mission = userMissions.find(m => m.mission.id === missionId);
+    const label = mission?.mission.label || '';
     return label.length > 10 ? `${label.substring(0, 10)}...` : label;
   };
 

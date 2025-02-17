@@ -15,10 +15,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { cn } from '@/lib/utils';
+import { Icons } from '@/components/icons';
 
 export default function Absences() {
   const [isOpen, setIsOpen] = useState(false);
   const { data: absences, balances, isLoading } = useAbsences();
+  const [date, setDate] = useState<Date>(new Date());
+  const [selectedDates, setSelectedDates] = useState<Date[]>([]);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
 
   const isAbsenceDay = (day: Date) => {
     if (!absences) return false;
@@ -109,53 +114,36 @@ export default function Absences() {
       </div>
 
       <div className="border rounded-lg p-4">
-        <Calendar 
+        <Calendar
           mode="multiple"
-          selected={[]}
-          locale={fr}
-          weekStartsOn={1}
-          className="w-full"
+          selected={selectedDates}
+          onSelect={setSelectedDates}
+          className="rounded-md border"
+          disabled={(date) => date.getDay() === 0 || date.getDay() === 6}
           components={{
-            DayContent: ({ date }) => (
-              <div className="relative w-full h-full flex items-center justify-center">
-                {date.getDate()}
-                {isAbsenceDay(date) && (
-                  <Palmtree className="absolute bottom-0 right-0 h-3 w-3 text-primary" />
-                )}
-              </div>
-            )
-          }}
-          classNames={{
-            root: "w-full",
-            months: "w-full grid grid-cols-1",
-            month: "w-full",
-            table: "w-full border-collapse",
-            head_row: "grid grid-cols-7",
-            head_cell: "text-muted-foreground font-normal text-[0.8rem] h-9 text-center",
-            row: "grid grid-cols-7 mt-2",
-            cell: "h-9 w-full relative p-0 text-center text-sm focus-within:relative focus-within:z-20 [&:has([aria-selected])]:bg-accent first:[&:has([aria-selected])]:rounded-l-md last:[&:has([aria-selected])]:rounded-r-md",
-            day: "h-9 w-full p-0 font-normal aria-selected:opacity-100",
-            day_selected: "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground",
-            day_today: "bg-accent text-accent-foreground",
-            day_outside: "text-muted-foreground opacity-50",
-            day_disabled: "text-muted-foreground opacity-50",
-            day_range_middle: "aria-selected:bg-accent aria-selected:text-accent-foreground",
-            day_hidden: "invisible",
-            nav: "space-x-1 flex items-center",
-            nav_button: "h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100",
-            nav_button_previous: "absolute left-1",
-            nav_button_next: "absolute right-1",
-            caption: "flex justify-center pt-1 relative items-center text-sm font-medium",
-          }}
-          formatters={{
-            formatCaption: (date) => {
-              return date.toLocaleDateString('fr', { 
-                month: 'long', 
-                year: 'numeric' 
-              }).toLowerCase();
-            },
-            formatWeekdayName: (date) => {
-              return date.toLocaleDateString('fr', { weekday: 'short' }).slice(0, 2);
+            Day: ({ date, ...props }) => {
+              const dateStr = date.toISOString().split('T')[0];
+              const hasAbsence = isAbsenceDay(date);
+
+              return (
+                <button
+                  type="button"
+                  {...props}
+                  className={cn(
+                    "relative h-9 w-9 p-0 font-normal",
+                    hasAbsence && "bg-blue-100 text-blue-600",
+                    "hover:bg-accent rounded-md",
+                    "focus:bg-accent focus:text-accent-foreground focus:ring-0"
+                  )}
+                >
+                  <time dateTime={dateStr}>
+                    {date.getDate()}
+                  </time>
+                  {hasAbsence && (
+                    <Icons.holiday className="h-3 w-3 absolute top-0 right-0 text-blue-500" />
+                  )}
+                </button>
+              );
             }
           }}
         />

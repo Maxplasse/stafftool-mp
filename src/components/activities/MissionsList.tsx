@@ -3,15 +3,15 @@ import { Badge } from "@/components/ui/badge";
 
 interface MissionsListProps {
   missions: Array<{
-    id: string;
-    label: string;
-    client?: string;
-    type: string;
+    id: string;  // mission_consultant id
+    mission: {   // mission data
+      id: string;
+      label: string;
+      type: string;
+      clients: Array<{ name: string }>;
+    };
     monthly_days?: number;
-    cra?: Array<{
-      days_count: number;
-      date: string;
-    }>;
+    reported_days: number;
   }>;
   onMissionClick: (mission: { id: string; label: string }) => void;
 }
@@ -53,26 +53,31 @@ export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
             <div>CRA (reportés / prévus)</div>
           </div>
           
-          {missions.map((mission) => (
+          {missions.map((missionConsultant) => (
             <div
-              key={mission.id}
-              onClick={() => onMissionClick({ id: mission.id, label: mission.label })}
+              key={missionConsultant.id}
+              onClick={() => onMissionClick({ 
+                id: missionConsultant.mission.id, 
+                label: missionConsultant.mission.label 
+              })}
               className="grid grid-cols-4 py-2 px-4 items-center hover:bg-accent/50 transition-colors cursor-pointer"
             >
               <div className="flex items-center space-x-3">
                 <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
                   <Briefcase className="h-4 w-4 text-primary" />
                 </div>
-                <div className="font-medium">{mission.label}</div>
+                <div className="font-medium">{missionConsultant.mission.label}</div>
               </div>
-              <div className="text-muted-foreground">{mission.client}</div>
+              <div className="text-muted-foreground">
+                {missionConsultant.mission.clients?.[0]?.name}
+              </div>
               <div>
-                <Badge className={getTypeColor(mission.type)}>
-                  {mission.type === 'internal' ? 'Interne' : 'Refacturable'}
+                <Badge className={getTypeColor(missionConsultant.mission.type)}>
+                  {missionConsultant.mission.type === 'internal' ? 'Interne' : 'Refacturable'}
                 </Badge>
               </div>
               <div>
-                {getReportedDays(mission.cra)} / {mission.monthly_days || 0}
+                {missionConsultant.reported_days} / {missionConsultant.monthly_days || 0}
               </div>
             </div>
           ))}
