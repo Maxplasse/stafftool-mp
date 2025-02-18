@@ -21,15 +21,11 @@ import { Input } from "@/components/ui/input";
 import { Plus, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
+import React from "react";
 
 interface Props {
   form: UseFormReturn<MissionFormValues>;
 }
-
-const months = Array.from({ length: 12 }, (_, i) => ({
-  value: (i + 1).toString(),
-  label: format(new Date(2024, i, 1), 'MMMM', { locale: fr }),
-}));
 
 export function MissionConsultants({ form }: Props) {
   const { data: consultants = [], isLoading } = useQuery({
@@ -40,6 +36,7 @@ export function MissionConsultants({ form }: Props) {
         .select(`
           id,
           full_name,
+          tjm,
           user_roles!inner (
             role
           )
@@ -53,16 +50,39 @@ export function MissionConsultants({ form }: Props) {
         .map(profile => ({
           id: profile.id,
           full_name: profile.full_name,
+          tjm: profile.tjm || 0
         }));
     },
   });
 
   const selectedConsultants = form.watch('consultants') || [];
   const consultantDays = form.watch('consultant_days') || {};
+  const consultantTjm = form.watch('consultant_tjm') || {};
+
+  // Get mission start and end dates
+  const startDate = new Date(form.watch('start_date'));
+  const endDate = new Date(form.watch('end_date'));
+
+  // Generate array of months between start and end date
+  const months = React.useMemo(() => {
+    const months = [];
+    const currentDate = new Date(startDate);
+    
+    while (currentDate <= endDate) {
+      months.push({
+        value: format(currentDate, 'yyyy-MM'),
+        label: format(currentDate, 'MMMM yyyy', { locale: fr })
+      });
+      currentDate.setMonth(currentDate.getMonth() + 1);
+    }
+    return months;
+  }, [startDate, endDate]);
 
   const addConsultant = (consultantId: string) => {
     if (!selectedConsultants.includes(consultantId)) {
+      const consultant = consultants.find(c => c.id === consultantId);
       form.setValue('consultants', [...selectedConsultants, consultantId]);
+      form.setValue(`consultant_tjm.${consultantId}`, consultant?.tjm || 0);
     }
   };
 
@@ -77,7 +97,7 @@ export function MissionConsultants({ form }: Props) {
     const currentDays = consultantDays[consultantId] || [];
     form.setValue(`consultant_days.${consultantId}`, [
       ...currentDays,
-      { month: "1", days: 0 }
+      { month: format(startDate, 'yyyy-MM'), days: 0 }
     ]);
   };
 
@@ -93,6 +113,13 @@ export function MissionConsultants({ form }: Props) {
   const availableConsultants = consultants.filter(
     c => !selectedConsultants.includes(c.id)
   );
+
+  // Add a function to calculate revenue
+  const calculateRevenue = (consultantId: string) => {
+    const days = (consultantDays[consultantId] || []).reduce((sum, month) => sum + (month.days || 0), 0);
+    const tjm = consultantTjm[consultantId] || 0;
+    return days * tjm;
+  };
 
   return (
     <div className="space-y-4 p-[1px]">
@@ -125,8 +152,19 @@ export function MissionConsultants({ form }: Props) {
         return (
           <div key={consultantId} className="border rounded-lg p-4 space-y-4">
             <div className="flex justify-between items-center">
-              <div className="font-medium">
-                {consultant.full_name}
+              <div className="space-y-2">
+                <div className="font-medium">{consultant.full_name}</div>
+                <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm text-muted-foreground">TJM:</span>
+                    <Input
+                      type="number"
+                      value={consultantTjm[consultantId] || 0}
+                      onChange={(e) => form.setValue(`consultant_tjm.${consultantId}`, Number(e.target.value))}
+                      className="w-24"
+                    />
+                  </div>
+                </div>
               </div>
               <Button
                 variant="ghost"

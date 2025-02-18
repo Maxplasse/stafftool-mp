@@ -17,7 +17,6 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { TeamFilter } from "./TeamFilter";
 
 interface KPIGroup {
   title: string;
@@ -63,8 +62,11 @@ export const kpiGroups: KPIGroup[] = [
 
 const months = ["Janv.", "Fév.", "Mars", "Avril", "Mai", "Juin", "Juillet", "Aout", "Sept.", "Oct.", "Nov.", "Dec.", "Total"];
 
-export function KPITable() {
-  const [selectedTeam, setSelectedTeam] = useState<string | null>(null);
+interface KPITableProps {
+  selectedTeam: string | null;
+}
+
+export function KPITable({ selectedTeam }: KPITableProps) {
   const { isSelecting, selectedRows, handleRowSelection } = useGraphSelection();
   const { data: kpiData, isLoading } = useKPIData(selectedTeam);
   
@@ -229,12 +231,6 @@ export function KPITable() {
   if (isLoading) {
     return (
       <div className="space-y-4">
-        <div className="flex justify-end">
-          <TeamFilter 
-            selectedTeam={selectedTeam} 
-            onTeamChange={setSelectedTeam} 
-          />
-        </div>
         <div className="border rounded-lg p-8 flex items-center justify-center">
           <div className="text-muted-foreground">Chargement des données...</div>
         </div>
@@ -244,12 +240,6 @@ export function KPITable() {
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
-        <TeamFilter 
-          selectedTeam={selectedTeam} 
-          onTeamChange={setSelectedTeam} 
-        />
-      </div>
       <div className="border rounded-lg">
         <Table className="kpi-table">
           <TableHeader>

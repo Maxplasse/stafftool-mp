@@ -4,10 +4,25 @@ import { Input } from "@/components/ui/input";
 import { Search } from "lucide-react";
 import { MissionsList } from "@/components/expertises/MissionsList";
 import { ConsultantsList } from "@/components/expertises/ConsultantsList";
+import { ProfileShow } from "@/components/expertises/ProfileShow";
 import { useState } from "react";
 
 export default function Expertises() {
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedProfile, setSelectedProfile] = useState<any>(null);
+
+  if (selectedProfile) {
+    return (
+      <Layout>
+        <div className="animate-fade-in p-6">
+          <ProfileShow 
+            profile={selectedProfile} 
+            onBack={() => setSelectedProfile(null)} 
+          />
+        </div>
+      </Layout>
+    );
+  }
 
   return (
     <Layout>
@@ -33,7 +48,10 @@ export default function Expertises() {
           </TabsList>
 
           <TabsContent value="consultants">
-            <ConsultantsList searchQuery={searchQuery} />
+            <ConsultantsList 
+              searchQuery={searchQuery} 
+              onProfileSelect={setSelectedProfile}
+            />
           </TabsContent>
 
           <TabsContent value="missions">

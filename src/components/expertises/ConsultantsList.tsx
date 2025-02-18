@@ -3,6 +3,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { getTeamColor } from '@/lib/utils/teamColors';
+import { Input } from "@/components/ui/input";
+import { Search } from "lucide-react";
+import { getCategoryColor } from "@/lib/utils/categoryColors";
 
 interface Consultant {
   id: string;
@@ -11,47 +15,42 @@ interface Consultant {
   team?: string;
   role?: string;
   expertises: string[];
+  expertise_ids: string[];
 }
 
-const EXPERTISES = [
-  "Product Management",
-  "Product Build",
-  "Discovery",
-  "UX Design"
-];
+interface Expertise {
+  id: string;
+  name: string;
+  category: string;
+}
 
-export function ConsultantsList({ searchQuery }: { searchQuery: string }) {
+interface ConsultantsListProps {
+  searchQuery: string;
+  onProfileSelect: (profile: any) => void;
+}
+
+export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsListProps) {
   const [consultants, setConsultants] = useState<Consultant[]>([]);
+  const [expertises, setExpertises] = useState<Expertise[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const fetchConsultants = async () => {
+    const fetchData = async () => {
       try {
-        // First get all expertises with explicit logging
+        setLoading(true);
+        
+        // First get all expertises
         const { data: expertises, error: expertisesError } = await supabase
           .from('expertises')
           .select('*');
 
-        // Add detailed error logging
         if (expertisesError) {
           console.error('Expertises error:', expertisesError);
           return;
         }
 
-        if (!expertises || expertises.length === 0) {
-          console.error('No expertises found in database. This might be a permissions issue.');
-          // Try a simpler query to debug
-          const { data: testData, error: testError } = await supabase
-            .from('expertises')
-            .select('count');
-          console.log('Test query result:', { data: testData, error: testError });
-          return;
-        }
-
-        console.log("Expertises loaded successfully:", expertises);
-
-        // Then get profiles with their expertise_ids
+        // Then get profiles with their expertise_ids and roles
         const { data: profiles, error: profilesError } = await supabase
           .from('profiles')
           .select(`
@@ -65,118 +64,131 @@ export function ConsultantsList({ searchQuery }: { searchQuery: string }) {
             )
           `);
 
-        // Debug log to see exact profile data structure
-        console.log("Raw profile with expertise_ids:", profiles?.[0]);
-
         if (profilesError) {
-          console.error('Profiles error:', profilesError);
           setError(profilesError.message);
           return;
         }
 
-        // Map profiles to consultants with their expertises
-        const consultantsWithExpertises = profiles.map(profile => {
-          const profileExpertises = (profile.expertise_ids || [])
-            .map(expertiseId => {
-              // Debug log for each expertise lookup
-              console.log("Comparing:", {
-                lookingFor: expertiseId,
-                availableIds: expertises?.map(e => e.id),
-                exactMatch: expertises?.find(e => e.id === expertiseId)
-              });
-              
-              const foundExpertise = expertises?.find(e => e.id === expertiseId);
-              return foundExpertise?.name;
-            })
-            .filter(Boolean);
-
-          return {
-            id: profile.id,
-            full_name: profile.full_name || 'No name',
-            avatar_url: profile.avatar_url,
-            team: profile.team,
-            role: profile.user_roles?.[0]?.role || 'consultant',
-            expertises: profileExpertises
-          };
-        });
+        // Map profiles to include expertises
+        const consultantsWithExpertises = profiles.map(profile => ({
+          id: profile.id,
+          full_name: profile.full_name || 'No name',
+          avatar_url: profile.avatar_url,
+          team: profile.team,
+          role: profile.user_roles?.[0]?.role || 'consultant',
+          expertise_ids: profile.expertise_ids || [],
+          expertises: (profile.expertise_ids || [])
+            .map(expertiseId => expertises?.find(e => e.id === expertiseId)?.name)
+            .filter(Boolean)
+        }));
 
         setConsultants(consultantsWithExpertises);
-      } catch (err) {
-        console.error('Error:', err);
+        setExpertises(expertises);
+      } catch (error) {
+        console.error('Error:', error);
         setError('Failed to fetch consultants');
       } finally {
         setLoading(false);
       }
     };
 
-    fetchConsultants();
+    fetchData();
   }, []);
+
+  const getConsultantExpertises = (expertiseIds: string[] = []) => {
+    return expertises.filter(exp => expertiseIds.includes(exp.id));
+  };
+
+  const filteredConsultants = consultants.filter(consultant => {
+    const consultantExpertises = getConsultantExpertises(consultant.expertise_ids);
+    
+    return (
+      consultant.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      consultantExpertises.some(exp => 
+        exp.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        exp.category.toLowerCase().includes(searchQuery.toLowerCase())
+      )
+    );
+  });
+
+  console.log('Filtering with query:', searchQuery);
+  console.log('Filtered consultants:', filteredConsultants);
 
   if (error) return <div>Error: {error}</div>;
 
-  const filteredConsultants = consultants.filter(consultant =>
-    consultant.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (consultant.role?.toLowerCase() || '').includes(searchQuery.toLowerCase()) ||
-    consultant.expertises.some(exp => 
-      exp.toLowerCase().includes(searchQuery.toLowerCase())
-    )
-  );
-
-  console.log("Rendering consultants with expertises:", filteredConsultants.map(c => ({
-    name: c.full_name,
-    expertises: c.expertises
-  })));
-
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mt-6">
-      {filteredConsultants.map(consultant => (
-        <Card key={consultant.id}>
-          <CardContent className="pt-6">
-            <div className="space-y-4">
-              <div className="flex items-center gap-4">
-                <Avatar className="h-16 w-16">
-                  <AvatarImage src={consultant.avatar_url} />
-                  <AvatarFallback className="text-lg">
-                    {consultant.full_name.split(' ').map(n => n[0]).join('')}
-                  </AvatarFallback>
-                </Avatar>
-                <div>
-                  <h3 className="font-semibold">{consultant.full_name}</h3>
-                  <p className="text-sm text-muted-foreground capitalize">
-                    {consultant.role || 'consultant'}
-                  </p>
-                </div>
-              </div>
-              
-              {consultant.team && (
-                <div>
-                  <p className="text-sm font-medium text-muted-foreground">Team</p>
-                  <p className="capitalize">{consultant.team}</p>
-                </div>
-              )}
+    <div className="space-y-6">
+      {loading ? (
+        <div>Chargement...</div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredConsultants.map((consultant) => (
+            <div
+              key={consultant.id}
+              className={`p-4 border rounded-lg cursor-pointer transition-colors ${getTeamColor(consultant.team)}`}
+              onClick={() => onProfileSelect(consultant)}
+            >
+              <Card>
+                <CardContent className="pt-6">
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-4">
+                      <Avatar className="h-16 w-16">
+                        <AvatarImage 
+                          src={consultant.avatar_url || undefined}
+                          alt={consultant.full_name} 
+                        />
+                        <AvatarFallback className="text-lg">
+                          {consultant.full_name.split(' ').map(n => n[0]).join('')}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div>
+                        <h3 className="font-semibold">{consultant.full_name}</h3>
+                        <p className="text-sm text-muted-foreground capitalize">
+                          {consultant.role || 'consultant'}
+                        </p>
+                      </div>
+                    </div>
+                    
+                    {consultant.team && (
+                      <div>
+                        <p className="text-sm font-medium text-muted-foreground">Team</p>
+                        <p className="capitalize">{consultant.team}</p>
+                      </div>
+                    )}
 
-              <div>
-                <p className="text-sm font-medium text-muted-foreground mb-2">Expertises</p>
-                <div className="flex flex-wrap gap-2">
-                  {consultant.expertises && consultant.expertises.length > 0 ? (
-                    consultant.expertises.map(expertise => (
-                      <Badge 
-                        key={expertise} 
-                        variant="default"
-                        className="bg-primary/10 text-primary hover:bg-primary/20"
-                      >
-                        {expertise}
-                      </Badge>
-                    ))
-                  ) : (
-                    <p className="text-sm text-muted-foreground">Pas encore d'expertises</p>
-                  )}
-                </div>
-              </div>
+                    <div>
+                      <p className="text-sm font-medium text-muted-foreground mb-2">Expertises</p>
+                      {consultant.expertise_ids?.length > 0 ? (
+                        <div className="flex flex-wrap gap-2">
+                          {getConsultantExpertises(consultant.expertise_ids).map((expertise) => (
+                            <Badge
+                              key={expertise.id}
+                              variant="outline"
+                              className={`${getCategoryColor(expertise.category)} border`}
+                            >
+                              {expertise.name}
+                            </Badge>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-sm text-muted-foreground italic">
+                          Pas encore d'expertise
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
             </div>
-          </CardContent>
-        </Card>
-      ))}
+          ))}
+          
+          {filteredConsultants.length === 0 && (
+            <div className="col-span-full text-center text-sm text-muted-foreground py-4">
+              Aucun consultant trouvé
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 } 

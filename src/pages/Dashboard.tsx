@@ -5,31 +5,13 @@ import { KPITable } from "@/components/dashboard/KPITable";
 import { Layout } from "@/components/layout/Layout";
 import CreateGraph from "@/components/dashboard/CreateGraph";
 import { GraphSelectionProvider } from '@/contexts/GraphSelectionProvider';
+import { TeamFilter } from "@/components/dashboard/TeamFilter";
+import { useState } from "react";
+import { useKPIData } from "@/hooks/useKPIData";
 
 export default function Dashboard() {
-  const kpiData = {
-    collaborators: {
-      target: 42,
-      actual: 41.25,
-      label: "NB Collab Cible"
-    },
-    revenue: {
-      target: 77285,
-      actual: 73311,
-      label: "Revenue par CLT"
-    },
-    workingDays: {
-      total: 252,
-      current: 22,
-      label: "Jours travaillables"
-    },
-    billingRate: {
-      withoutPipe: 34.29,
-      withPipe: 41.56,
-      production: 41.37,
-      label: "Taux de facturation"
-    }
-  };
+  const [selectedTeam, setSelectedTeam] = useState<string | null>(null);
+  const { data: kpiData } = useKPIData(selectedTeam);
 
   return (
     <GraphSelectionProvider>
@@ -41,100 +23,104 @@ export default function Dashboard() {
           </div>
 
           <Tabs defaultValue="kpi" className="w-full">
-            <TabsList>
-              <TabsTrigger value="kpi" className="flex items-center gap-2">
-                <BarChart3 className="h-4 w-4" />
-                KPI
-              </TabsTrigger>
-              <TabsTrigger value="analysis" className="flex items-center gap-2">
-                <PieChart className="h-4 w-4" />
-                Analyses
-              </TabsTrigger>
-            </TabsList>
+            <div className="flex items-center justify-between mb-4">
+              <TabsList>
+                <TabsTrigger value="kpi" className="flex items-center gap-2">
+                  <BarChart3 className="h-4 w-4" />
+                  KPI
+                </TabsTrigger>
+                <TabsTrigger value="analysis" className="flex items-center gap-2">
+                  <PieChart className="h-4 w-4" />
+                  Analyses
+                </TabsTrigger>
+              </TabsList>
+              <div className="flex items-center gap-2">
+                <TeamFilter 
+                  selectedTeam={selectedTeam} 
+                  onTeamChange={setSelectedTeam}
+                />
+              </div>
+            </div>
 
             <TabsContent value="kpi" className="space-y-8 mt-6">
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                {/* Collaborators Card */}
                 <Card>
                   <CardContent className="pt-6">
                     <div className="space-y-2">
                       <p className="text-sm font-medium text-muted-foreground">
-                        {kpiData.collaborators.label}
+                        NB Collab Cible
                       </p>
                       <div className="flex items-baseline justify-between">
                         <h2 className="text-3xl font-bold">
-                          {kpiData.collaborators.actual}
+                          {(kpiData?.nbCollabReel[12] || 0).toFixed(1)}
                         </h2>
                         <p className="text-sm text-muted-foreground">
-                          Cible: {kpiData.collaborators.target}
+                          Cible: {(kpiData?.nbCollabCible[12] || 0).toFixed(1)}
                         </p>
                       </div>
                     </div>
                   </CardContent>
                 </Card>
 
-                {/* Revenue Card */}
                 <Card>
                   <CardContent className="pt-6">
                     <div className="space-y-2">
                       <p className="text-sm font-medium text-muted-foreground">
-                        {kpiData.revenue.label}
+                        Revenue par CLT
                       </p>
                       <div className="flex items-baseline justify-between">
                         <h2 className="text-3xl font-bold">
-                          {kpiData.revenue.actual.toLocaleString()}€
+                          {(kpiData?.revenueCLT[12] || 0).toLocaleString()}€
                         </h2>
                         <p className="text-sm text-muted-foreground">
-                          Cible: {kpiData.revenue.target.toLocaleString()}€
+                          Cible: {(kpiData?.caCible[12] || 0).toLocaleString()}€
                         </p>
                       </div>
                     </div>
                   </CardContent>
                 </Card>
 
-                {/* Working Days Card */}
                 <Card>
                   <CardContent className="pt-6">
                     <div className="space-y-2">
                       <p className="text-sm font-medium text-muted-foreground">
-                        {kpiData.workingDays.label}
+                        Jours travaillables
                       </p>
                       <div className="flex items-baseline justify-between">
                         <h2 className="text-3xl font-bold">
-                          {kpiData.workingDays.current}
+                          {kpiData?.workingDays[new Date().getMonth()] || 0}
                         </h2>
                         <p className="text-sm text-muted-foreground">
-                          Total: {kpiData.workingDays.total}
+                          Total: {kpiData?.workingDays[12] || 0}
                         </p>
                       </div>
                     </div>
                   </CardContent>
                 </Card>
 
-                {/* Billing Rate Card */}
                 <Card>
                   <CardContent className="pt-6">
                     <div className="space-y-2">
                       <p className="text-sm font-medium text-muted-foreground">
-                        {kpiData.billingRate.label}
+                        Taux de facturation
                       </p>
                       <div className="space-y-1">
                         <div className="flex items-baseline justify-between">
                           <p className="text-sm">Sans pipe</p>
                           <p className="text-sm font-medium">
-                            {kpiData.billingRate.withoutPipe}%
+                            {((kpiData?.cava[12] || 0) / (kpiData?.caCible[12] || 1) * 100).toFixed(2)}%
                           </p>
                         </div>
                         <div className="flex items-baseline justify-between">
                           <p className="text-sm">Avec pipe</p>
                           <p className="text-sm font-medium">
-                            {kpiData.billingRate.withPipe}%
+                            {((kpiData?.cava[12] || 0) / (kpiData?.caCible[12] || 1) * 100).toFixed(2)}%
                           </p>
                         </div>
                         <div className="flex items-baseline justify-between">
                           <p className="text-sm">Production</p>
                           <p className="text-sm font-medium">
-                            {kpiData.billingRate.production}%
+                            {((kpiData?.cava[12] || 0) / (kpiData?.caCible[12] || 1) * 100).toFixed(2)}%
                           </p>
                         </div>
                       </div>
@@ -143,7 +129,7 @@ export default function Dashboard() {
                 </Card>
               </div>
               
-              <KPITable />
+              <KPITable selectedTeam={selectedTeam} />
             </TabsContent>
 
             <TabsContent value="analysis">

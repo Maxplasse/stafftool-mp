@@ -28,6 +28,19 @@ import { Button } from "@/components/ui/button";
 import { Plus, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { Layout } from "@/components/layout/Layout";
 
+interface Mission {
+  id: string;
+  label: string;
+  type: string;
+  status: string;
+  clients: { name: string }[];  // Changed from single object to array
+  mission_consultants: {
+    profiles: {
+      full_name: string;
+    }[];
+  }[];
+}
+
 export default function Missions() {
   useAuthCheck();
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear().toString());
@@ -69,7 +82,7 @@ export default function Missions() {
     const searchTerm = searchQuery.toLowerCase();
     return (
       mission.label?.toLowerCase().includes(searchTerm) ||
-      mission.clients?.name?.toLowerCase().includes(searchTerm) ||
+      mission.clients?.[0]?.name?.toLowerCase().includes(searchTerm) ||
       mission.type?.toLowerCase().includes(searchTerm) ||
       mission.status?.toLowerCase().includes(searchTerm)
     );

@@ -17,13 +17,25 @@ import { UseFormReturn } from "react-hook-form";
 import { MissionFormValues } from "./CreateMissionForm";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Check, ChevronsUpDown } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { useState } from "react";
 
 interface Props {
   form: UseFormReturn<MissionFormValues>;
 }
 
+interface Manager {
+  id: string;
+  full_name: string;
+}
+
 export function MissionClientManager({ form }: Props) {
   const missionType = form.watch('type');
+  const [open, setOpen] = useState(false);
   
   React.useEffect(() => {
     if (missionType === 'internal') {
@@ -31,29 +43,19 @@ export function MissionClientManager({ form }: Props) {
     }
   }, [missionType, form]);
 
-  // First, fetch managers and consultants
+  // First, fetch all profiles
   const { data: roleUsers = [], isLoading: isRolesLoading } = useQuery({
-    queryKey: ["managers-consultants"],
+    queryKey: ["profiles"],
     queryFn: async () => {
-      console.log("Fetching managers and consultants...");
       const { data, error } = await supabase
-        .from("user_roles")
+        .from("profiles")
         .select(`
-          role,
-          user_id,
-          profiles!user_roles_user_id_fkey (
-            id,
-            full_name
-          )
+          id,
+          full_name
         `)
-        .in("role", ["manager", "consultant"]);
-
-      console.log("Fetched data:", data);
+        .order('full_name');
       
-      if (error) {
-        console.error("Error fetching roles:", error);
-        throw error;
-      }
+      if (error) throw error;
       return data || [];
     },
   });
@@ -68,14 +70,12 @@ export function MissionClientManager({ form }: Props) {
     },
   });
 
-  // Process managers once data is loaded
-  const managers = React.useMemo(() => 
-    roleUsers
-      .filter(user => user.role === "manager")
-      .map(user => ({
-        id: user.user_id,
-        full_name: user.profiles?.full_name || 'Utilisateur sans nom'
-      })),
+  // Update the managers memo to use all profiles
+  const managers = React.useMemo<Manager[]>(() => 
+    roleUsers.map(profile => ({
+      id: profile.id,
+      full_name: profile.full_name || 'Utilisateur sans nom'
+    })),
     [roleUsers]
   );
 
@@ -121,8 +121,8 @@ export function MissionClientManager({ form }: Props) {
             <FormLabel>Responsable</FormLabel>
             <Select onValueChange={field.onChange} value={field.value || ""}>
               <FormControl>
-                <SelectTrigger>
-                  <SelectValue placeholder="Sélectionner un responsable" />
+                <SelectTrigger className="border-2">
+                  <SelectValue placeholder="Sélectionner un responsable..." />
                 </SelectTrigger>
               </FormControl>
               <SelectContent>

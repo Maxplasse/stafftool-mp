@@ -242,8 +242,15 @@ export function useKPIData(teamId: string | null) {
           ? Math.round(revenueYearTotal / consultantYearTotal)
           : 0;
 
+        const calculateAverage = (values: number[]) => {
+          const nonZeroValues = values.slice(0, 12).filter(v => v > 0);
+          return nonZeroValues.length > 0 
+            ? nonZeroValues.reduce((a, b) => a + b, 0) / nonZeroValues.length 
+            : 0;
+        };
+
         return {
-          nbCollabCible: [...monthlyTotals, targetYearTotal],
+          nbCollabCible: [...monthlyTotals.slice(0, 12), calculateAverage(monthlyTotals)],
           nbCollabReel: [...monthlyConsultants, consultantYearTotal],
           revenueCLT: [...monthlyRevenuePerConsultant, yearlyRevenuePerConsultant],
           tjm: [...monthlyTJM, yearlyTJM],

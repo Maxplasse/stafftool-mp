@@ -9,6 +9,9 @@ import { Pencil, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/components/ui/use-toast";
+import { ExpertiseSelector } from "@/components/profile/ExpertiseSelector";
+import { AddExpertiseDialog } from "@/components/profile/AddExpertiseDialog";
+import { getCategoryColor } from "@/lib/utils/categoryColors";
 
 interface Profile {
   id: string;
@@ -20,6 +23,7 @@ interface Profile {
 interface Expertise {
   id: string;
   name: string;
+  category: string;
 }
 
 export default function Profile() {
@@ -30,6 +34,7 @@ export default function Profile() {
   const [isEditing, setIsEditing] = useState(false);
   const [editedName, setEditedName] = useState('');
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState('general');
 
   useEffect(() => {
     fetchProfile();
@@ -182,17 +187,50 @@ export default function Profile() {
     !profile.expertise_ids?.includes(exp.id)
   );
 
+  const addExpertise = async (expertise: string) => {
+    await handleAddExpertise(expertise);
+  };
+
+  const removeExpertise = async (expertiseId: string) => {
+    await handleRemoveExpertise(expertiseId);
+  };
+
+  const handleAddExpertises = async (expertises: string[]) => {
+    if (!profile) return;
+
+    const newExpertiseIds = [...(profile.expertise_ids || []), ...expertises];
+    
+    const { error } = await supabase
+      .from('profiles')
+      .update({ expertise_ids: newExpertiseIds })
+      .eq('id', profile.id);
+
+    if (error) {
+      console.error('Error adding expertises:', error);
+      return;
+    }
+
+    setProfile({ ...profile, expertise_ids: newExpertiseIds });
+  };
+
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">Mon Profil</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">Mon Profil</h1>
+      </div>
 
-      <Tabs defaultValue="general">
-        <TabsList>
-          <TabsTrigger value="general">Infos générales</TabsTrigger>
-          <TabsTrigger value="expertises">Mes expertises</TabsTrigger>
-        </TabsList>
+      <Tabs defaultValue="general" onValueChange={setActiveTab}>
+        <div className="flex items-center justify-between">
+          <TabsList>
+            <TabsTrigger value="general">Infos générales</TabsTrigger>
+            <TabsTrigger value="expertises">Mes expertises</TabsTrigger>
+          </TabsList>
+          {activeTab === 'expertises' && (
+            <AddExpertiseDialog onSave={handleAddExpertises} />
+          )}
+        </div>
 
-        <TabsContent value="general" className="mt-6">
+        <TabsContent value="general">
           <Card>
             <CardContent className="pt-6">
               <div className="flex items-start gap-6">
@@ -256,52 +294,27 @@ export default function Profile() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="expertises" className="mt-6">
-          <Card>
-            <CardContent className="pt-6">
-              <div className="space-y-6">
-                <div>
-                  <h3 className="font-medium mb-3">Mes expertises</h3>
-                  <div className="flex flex-wrap gap-2">
-                    {userExpertises.map(expertise => (
-                      <Badge
-                        key={expertise.id}
-                        variant="secondary"
-                        className="flex items-center gap-1"
-                      >
-                        {expertise.name}
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-4 w-4 ml-1 hover:bg-transparent"
-                          onClick={() => handleRemoveExpertise(expertise.id)}
-                        >
-                          <X className="h-3 w-3" />
-                        </Button>
-                      </Badge>
-                    ))}
-                  </div>
+        <TabsContent value="expertises">
+          <div className="mt-6 space-y-6">
+            <div className="grid gap-2">
+              {userExpertises.map((expertise) => (
+                <div key={expertise.id} className="flex items-center gap-2">
+                  <Badge 
+                    variant="outline" 
+                    className={`${getCategoryColor(expertise.category)} border`}
+                  >
+                    {expertise.name}
+                    <button
+                      onClick={() => removeExpertise(expertise.id)}
+                      className="ml-2 hover:text-destructive"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </Badge>
                 </div>
-
-                <div>
-                  <h3 className="font-medium mb-3">Ajouter une expertise</h3>
-                  <div className="flex flex-wrap gap-2">
-                    {addableExpertises.map(expertise => (
-                      <Badge
-                        key={expertise.id}
-                        variant="outline"
-                        className="flex items-center gap-1 cursor-pointer hover:bg-secondary"
-                        onClick={() => handleAddExpertise(expertise.id)}
-                      >
-                        <Plus className="h-3 w-3" />
-                        {expertise.name}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+              ))}
+            </div>
+          </div>
         </TabsContent>
       </Tabs>
     </div>

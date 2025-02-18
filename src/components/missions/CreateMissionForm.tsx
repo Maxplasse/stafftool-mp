@@ -31,6 +31,7 @@ const formSchema = z.object({
   end_date: z.string().min(1, "La date de fin est requise"),
   consultants: z.array(z.string().uuid()).default([]),
   consultant_days: z.record(z.string(), z.array(monthlyDaysSchema)).default({}),
+  consultant_tjm: z.record(z.string(), z.number()).default({}),
 }).superRefine((data, ctx) => {
   if (data.type === 'billable' && !data.client_id) {
     ctx.addIssue({
@@ -66,6 +67,11 @@ interface Mission {
   mission_consultants?: MissionConsultant[];
 }
 
+// Helper function to calculate revenue
+const calculateRevenue = (days: any[], tjm: number) => {
+  return days.reduce((sum, month) => sum + (month.days || 0), 0) * tjm;
+};
+
 export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -88,6 +94,10 @@ export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
       consultant_days: mission?.mission_consultants?.reduce((acc: any, mc: any) => ({
         ...acc,
         [mc.consultant_id]: mc.monthly_days || []
+      }), {}) || {},
+      consultant_tjm: mission?.mission_consultants?.reduce((acc: any, mc: any) => ({
+        ...acc,
+        [mc.consultant_id]: mc.daily_rate || 0
       }), {}) || {},
     },
   });
@@ -126,7 +136,12 @@ export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
           const consultantInserts = values.consultants.map(consultant_id => ({
             mission_id: mission.id,
             consultant_id,
-            monthly_days: values.consultant_days[consultant_id] || []
+            monthly_days: values.consultant_days[consultant_id] || [],
+            daily_rate: values.consultant_tjm[consultant_id] || 0,
+            revenue: calculateRevenue(
+              values.consultant_days[consultant_id] || [], 
+              values.consultant_tjm[consultant_id] || 0
+            )
           }));
 
           const { error: consultantsError } = await supabase
@@ -173,7 +188,12 @@ export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
           const consultantInserts = values.consultants.map(consultant_id => ({
             mission_id: newMission.id,
             consultant_id,
-            monthly_days: values.consultant_days[consultant_id] || []
+            monthly_days: values.consultant_days[consultant_id] || [],
+            daily_rate: values.consultant_tjm[consultant_id] || 0,
+            revenue: calculateRevenue(
+              values.consultant_days[consultant_id] || [], 
+              values.consultant_tjm[consultant_id] || 0
+            )
           }));
 
           console.log("Creating consultant assignments:", consultantInserts);
