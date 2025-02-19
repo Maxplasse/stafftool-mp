@@ -45,12 +45,11 @@ function calculateConsultantProrata(
   return actualWorkingDays / totalWorkingDays;
 }
 
-export function useKPIData(teamId: string | null) {
+export function useKPIData(teamId: string | null, year: number) {
   return useQuery({
-    queryKey: ['kpi-data', teamId],
+    queryKey: ['kpi-data', teamId, year],
     queryFn: async () => {
       console.log('Starting KPI data fetch with teamId:', teamId);
-      const currentYear = new Date().getFullYear();
 
       try {
         // First get team name if teamId is provided
@@ -75,15 +74,15 @@ export function useKPIData(teamId: string | null) {
               ? supabase
                   .from('consultants_targets')
                   .select('month, target_count')
-                  .gte('month', `${currentYear}-01-01`)
-                  .lte('month', `${currentYear}-12-31`)
+                  .gte('month', `${year}-01-01`)
+                  .lte('month', `${year}-12-31`)
                   .order('month')
                   .eq('team_id', teamId)
               : supabase
                   .from('consultants_targets')
                   .select('month, target_count')
-                  .gte('month', `${currentYear}-01-01`)
-                  .lte('month', `${currentYear}-12-31`)
+                  .gte('month', `${year}-01-01`)
+                  .lte('month', `${year}-12-31`)
                   .order('month');
 
             console.log('Targets query:', query);
@@ -170,7 +169,7 @@ export function useKPIData(teamId: string | null) {
         });
 
         // Pre-calculate months array for better performance
-        const months = Array.from({ length: 12 }, (_, i) => new Date(currentYear, i, 1));
+        const months = Array.from({ length: 12 }, (_, i) => new Date(year, i, 1));
         const monthlyConsultants = months.map(month => {
           return consultantsResult.data?.reduce((total, consultant) => {
             return total + calculateConsultantProrata(
@@ -193,7 +192,7 @@ export function useKPIData(teamId: string | null) {
           const monthlyDays = mission.monthly_days as Array<{ month: string; days: number }>;
           monthlyDays?.forEach(({ month, days }) => {
             const monthDate = new Date(month);
-            if (monthDate.getFullYear() === currentYear) {
+            if (monthDate.getFullYear() === year) {
               const monthIndex = monthDate.getMonth();
               const revenue = days * mission.daily_rate;
               monthlyRevenue[monthIndex] += revenue;
@@ -219,7 +218,7 @@ export function useKPIData(teamId: string | null) {
 
         // Calculate working days for each month
         const monthlyWorkingDays = Array.from({ length: 12 }, (_, monthIndex) => 
-          getWorkingDaysInMonth(currentYear, monthIndex)
+          getWorkingDaysInMonth(year, monthIndex)
         );
         const yearlyWorkingDays = monthlyWorkingDays.reduce((sum, days) => sum + days, 0);
 

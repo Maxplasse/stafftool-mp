@@ -121,64 +121,70 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
       {loading ? (
         <div>Chargement...</div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mx-6">
           {filteredConsultants.map((consultant) => (
             <div
               key={consultant.id}
-              className={`p-4 border rounded-lg cursor-pointer transition-colors ${getTeamColor(consultant.team)}`}
               onClick={() => onProfileSelect(consultant)}
+              className="group cursor-pointer transition-all duration-300 hover:-translate-y-1 hover:translate-x-1"
             >
-              <Card>
-                <CardContent className="pt-6">
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-4">
-                      <Avatar className="h-16 w-16">
-                        <AvatarImage 
-                          src={consultant.avatar_url || undefined}
-                          alt={consultant.full_name} 
-                        />
-                        <AvatarFallback className="text-lg">
-                          {consultant.full_name.split(' ').map(n => n[0]).join('')}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div>
-                        <h3 className="font-semibold">{consultant.full_name}</h3>
-                        <p className="text-sm text-muted-foreground capitalize">
-                          {consultant.role || 'consultant'}
-                        </p>
-                      </div>
-                    </div>
-                    
-                    {consultant.team && (
-                      <div>
-                        <p className="text-sm font-medium text-muted-foreground">Team</p>
-                        <p className="capitalize">{consultant.team}</p>
-                      </div>
-                    )}
-
-                    <div>
-                      <p className="text-sm font-medium text-muted-foreground mb-2">Expertises</p>
-                      {consultant.expertise_ids?.length > 0 ? (
-                        <div className="flex flex-wrap gap-2">
-                          {getConsultantExpertises(consultant.expertise_ids).map((expertise) => (
-                            <Badge
-                              key={expertise.id}
-                              variant="outline"
-                              className={`${getCategoryColor(expertise.category)} border`}
-                            >
-                              {expertise.name}
-                            </Badge>
-                          ))}
+              <div className="relative">
+                {/* Shadow element that appears on hover */}
+                <div className="absolute inset-0 rounded-lg bg-primary/5 -z-10 transition-all duration-300 
+                              translate-x-1 translate-y-1 group-hover:translate-x-2 group-hover:translate-y-2" />
+                
+                <Card className="transition-all duration-300 hover:border-primary/20">
+                  <CardContent className="pt-6">
+                    <div className="space-y-4">
+                      <div className="flex items-center gap-4">
+                        <Avatar className="h-16 w-16">
+                          <AvatarImage 
+                            src={consultant.avatar_url || undefined}
+                            alt={consultant.full_name} 
+                          />
+                          <AvatarFallback className="text-lg">
+                            {consultant.full_name.split(' ').map(n => n[0]).join('')}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div>
+                          <h3 className="font-semibold">{consultant.full_name}</h3>
+                          <p className="text-sm text-muted-foreground capitalize">
+                            {consultant.role || 'consultant'}
+                          </p>
                         </div>
-                      ) : (
-                        <p className="text-sm text-muted-foreground italic">
-                          Pas encore d'expertise
-                        </p>
+                      </div>
+                      
+                      {consultant.team && (
+                        <div>
+                          <p className="text-sm font-medium text-muted-foreground">Team</p>
+                          <p className="capitalize">{consultant.team}</p>
+                        </div>
                       )}
+
+                      <div>
+                        <p className="text-sm font-medium text-muted-foreground mb-2">Expertises</p>
+                        {consultant.expertise_ids?.length > 0 ? (
+                          <div className="flex flex-wrap gap-2">
+                            {getConsultantExpertises(consultant.expertise_ids).map((expertise) => (
+                              <Badge
+                                key={expertise.id}
+                                variant="outline"
+                                className={`${getCategoryColor(expertise.category)} border`}
+                              >
+                                {expertise.name}
+                              </Badge>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-sm text-muted-foreground italic">
+                            Pas encore d'expertise
+                          </p>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </CardContent>
-              </Card>
+                  </CardContent>
+                </Card>
+              </div>
             </div>
           ))}
           

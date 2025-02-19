@@ -8,10 +8,12 @@ import { GraphSelectionProvider } from '@/contexts/GraphSelectionProvider';
 import { TeamFilter } from "@/components/dashboard/TeamFilter";
 import { useState } from "react";
 import { useKPIData } from "@/hooks/useKPIData";
+import { YearFilter } from "@/components/dashboard/YearFilter";
 
 export default function Dashboard() {
   const [selectedTeam, setSelectedTeam] = useState<string | null>(null);
-  const { data: kpiData } = useKPIData(selectedTeam);
+  const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
+  const { data: kpiData } = useKPIData(selectedTeam, selectedYear);
 
   return (
     <GraphSelectionProvider>
@@ -34,7 +36,12 @@ export default function Dashboard() {
                   Analyses
                 </TabsTrigger>
               </TabsList>
-              <div className="flex items-center gap-2">
+
+              <div className="flex items-center gap-4">
+                <YearFilter 
+                  selectedYear={selectedYear} 
+                  onYearChange={setSelectedYear} 
+                />
                 <TeamFilter 
                   selectedTeam={selectedTeam} 
                   onTeamChange={setSelectedTeam}
@@ -129,7 +136,7 @@ export default function Dashboard() {
                 </Card>
               </div>
               
-              <KPITable selectedTeam={selectedTeam} />
+              <KPITable teamId={selectedTeam} year={selectedYear} />
             </TabsContent>
 
             <TabsContent value="analysis">

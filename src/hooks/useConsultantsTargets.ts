@@ -8,15 +8,17 @@ interface ConsultantTarget {
   target_count: number;
 }
 
-export function useConsultantsTargets() {
+export function useConsultantsTargets(year: number) {
   const queryClient = useQueryClient();
 
   const { data, isLoading } = useQuery({
-    queryKey: ['consultants-targets'],
+    queryKey: ['consultants-targets', year],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('consultants_targets')
         .select('*')
+        .gte('month', `${year}-01-01`)
+        .lte('month', `${year}-12-31`)
         .order('month', { ascending: true });
 
       if (error) throw error;
@@ -80,7 +82,7 @@ export function useConsultantsTargets() {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['consultants-targets']);
+      queryClient.invalidateQueries(['consultants-targets', year]);
     },
     onError: (error) => {
       console.error('Mutation error:', error);

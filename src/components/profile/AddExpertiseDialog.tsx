@@ -186,7 +186,7 @@ function ExpertiseList({
       <div className="relative">
         <Input
           type="text"
-          placeholder="Rechercher une expertise..."
+          placeholder="Rechercher une expertise"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           className="w-full"

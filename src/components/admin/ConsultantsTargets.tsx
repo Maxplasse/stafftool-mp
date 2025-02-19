@@ -13,6 +13,7 @@ import {
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { supabase } from "@/integrations/supabase/client";
+import { YearFilter } from "@/components/dashboard/YearFilter";
 
 interface Team {
   id: string;
@@ -24,7 +25,8 @@ interface EditingTarget {
 }
 
 export function ConsultantsTargets() {
-  const { data: targets, isLoading: targetsLoading, updateTarget } = useConsultantsTargets();
+  const [selectedYear, setSelectedYear] = useState<number>(2025);
+  const { data: targets, isLoading: targetsLoading, updateTarget } = useConsultantsTargets(selectedYear);
   const [teams, setTeams] = useState<Team[]>([]);
   const [teamsLoading, setTeamsLoading] = useState(true);
   const [editingTargets, setEditingTargets] = useState<EditingTarget>({});
@@ -51,12 +53,10 @@ export function ConsultantsTargets() {
     fetchTeams();
   }, []);
 
-  // Generate months for current year
-  const months = Array.from({ length: 12 }, (_, i) => {
-    const date = new Date();
-    date.setMonth(i, 1); // Set to first day of each month
-    return format(date, 'yyyy-MM-dd');
-  });
+  // Generate months for the selected year with proper date format
+  const months = Array.from({ length: 12 }, (_, i) => 
+    format(new Date(selectedYear, i, 1), 'yyyy-MM-dd')
+  );
 
   console.log('Current state:', {
     teams,
@@ -67,26 +67,21 @@ export function ConsultantsTargets() {
   });
 
   const handleValueChange = (teamId: string, month: string, value: string) => {
-    // Create a more reliable key format using JSON
     const key = JSON.stringify({ teamId, month });
     const newValue = value === '' ? 0 : parseInt(value);
+    
     setEditingTargets(prev => ({ ...prev, [key]: newValue }));
     setHasChanges(true);
   };
 
   const saveChanges = async () => {
     try {
-      console.log('Saving targets:', editingTargets);
-      
       for (const [key, count] of Object.entries(editingTargets)) {
-        // Parse the key back into an object
         const { teamId, month } = JSON.parse(key);
-        
-        console.log('Saving target:', { teamId, month, count });
         
         await updateTarget({
           team_id: teamId,
-          month: month,
+          month: month, // This is now in YYYY-MM-DD format
           target_count: count
         });
       }
@@ -108,7 +103,14 @@ export function ConsultantsTargets() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
+      <div className="flex justify-end mb-4">
+        <YearFilter 
+          selectedYear={selectedYear}
+          onYearChange={setSelectedYear}
+        />
+      </div>
+
       <div className="rounded-md border">
         <Table>
           <TableHeader>
@@ -152,6 +154,7 @@ export function ConsultantsTargets() {
           </TableBody>
         </Table>
       </div>
+
       {hasChanges && (
         <div className="flex justify-end gap-2">
           <Button onClick={saveChanges}>

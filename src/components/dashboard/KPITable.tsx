@@ -63,12 +63,13 @@ export const kpiGroups: KPIGroup[] = [
 const months = ["Janv.", "Fév.", "Mars", "Avril", "Mai", "Juin", "Juillet", "Aout", "Sept.", "Oct.", "Nov.", "Dec.", "Total"];
 
 interface KPITableProps {
-  selectedTeam: string | null;
+  teamId: string | null;
+  year: number;
 }
 
-export function KPITable({ selectedTeam }: KPITableProps) {
+export function KPITable({ teamId, year }: KPITableProps) {
   const { isSelecting, selectedRows, handleRowSelection } = useGraphSelection();
-  const { data: kpiData, isLoading } = useKPIData(selectedTeam);
+  const { data: kpiData, isLoading } = useKPIData(teamId, year);
   
   const [expandedGroups, setExpandedGroups] = useState<string[]>(
     kpiGroups.map(group => group.title)
@@ -84,17 +85,13 @@ export function KPITable({ selectedTeam }: KPITableProps) {
           ...group,
           metrics: group.metrics.map(metric => {
             if (metric.name === "NB Collab Cible") {
-              return {
-                ...metric,
-                values: kpiData.nbCollabCible,
-                highlight: true
-              };
+              return { ...metric, values: kpiData.nbCollabCible || metric.values, highlight: true };
             }
             if (metric.name === "NB Collab Réel") {
-              return {
-                ...metric,
-                values: kpiData.nbCollabReel
-              };
+              return { ...metric, values: kpiData.nbCollabReel || metric.values };
+            }
+            if (metric.name === "NB CR HA") {
+              return { ...metric, values: kpiData.nbCRHA || metric.values };
             }
             return metric;
           })
@@ -105,10 +102,7 @@ export function KPITable({ selectedTeam }: KPITableProps) {
           ...group,
           metrics: group.metrics.map(metric => {
             if (metric.name === "Revenue par CLT") {
-              return {
-                ...metric,
-                values: kpiData.revenueCLT
-              };
+              return { ...metric, values: kpiData.revenueCLT || metric.values };
             }
             return metric;
           })
@@ -119,17 +113,10 @@ export function KPITable({ selectedTeam }: KPITableProps) {
           ...group,
           metrics: group.metrics.map(metric => {
             if (metric.name === "TJM") {
-              return {
-                ...metric,
-                values: kpiData.tjm,
-                highlight: true
-              };
+              return { ...metric, values: kpiData.tjm || metric.values, highlight: true };
             }
             if (metric.name === "Jours travaillables") {
-              return {
-                ...metric,
-                values: kpiData.workingDays
-              };
+              return { ...metric, values: kpiData.workingDays || metric.values };
             }
             return metric;
           })
@@ -140,22 +127,14 @@ export function KPITable({ selectedTeam }: KPITableProps) {
           ...group,
           metrics: group.metrics.map(metric => {
             if (metric.name === "CA Cible") {
-              return {
-                ...metric,
-                values: kpiData?.caCible || metric.values,
-                highlight: true
-              };
+              return { ...metric, values: kpiData.caCible || metric.values, highlight: true };
             }
             if (metric.name === "CAVA") {
-              return {
-                ...metric,
-                values: kpiData?.cava || metric.values
-              };
+              return { ...metric, values: kpiData.cava || metric.values };
             }
             if (metric.name === "CA%") {
-              // Calculate percentage with null checks
-              const percentages = (kpiData?.cava || []).map((cava, index) => {
-                const target = (kpiData?.caCible || [])[index];
+              const percentages = (kpiData.cava || []).map((cava, index) => {
+                const target = (kpiData.caCible || [])[index];
                 return target ? Math.round((cava / target) * 100) : 0;
               });
               return {
@@ -170,16 +149,6 @@ export function KPITable({ selectedTeam }: KPITableProps) {
       return group;
     });
   }, [kpiData]);
-
-  const toggleGroup = (title: string) => {
-    if (!isSelecting) {
-      setExpandedGroups(prev => 
-        prev.includes(title) 
-          ? prev.filter(t => t !== title)
-          : [...prev, title]
-      );
-    }
-  };
 
   const formatValue = (value: number | string) => {
     if (typeof value === "number") {
@@ -240,11 +209,11 @@ export function KPITable({ selectedTeam }: KPITableProps) {
 
   return (
     <div className="space-y-4">
-      <div className="border rounded-lg">
-        <Table className="kpi-table">
+      <div className="rounded-md border">
+        <Table>
           <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead className="w-[250px]">Recap</TableHead>
+            <TableRow>
+              <TableHead>Recap</TableHead>
               {months.map((month) => (
                 <TableHead key={month} className="text-right">
                   {month}
@@ -256,12 +225,14 @@ export function KPITable({ selectedTeam }: KPITableProps) {
             {updatedKpiGroups.map((group) => (
               <React.Fragment key={group.title}>
                 <TableRow 
-                  className={`
-                    hover:bg-muted/50
-                    ${!isSelecting ? 'cursor-pointer' : ''}
-                    ${selectedRows.includes(group.title) ? 'selected' : ''}
-                  `}
-                  onClick={() => toggleGroup(group.title)}
+                  className="bg-muted/50 cursor-pointer hover:bg-muted"
+                  onClick={() => {
+                    setExpandedGroups(prev =>
+                      prev.includes(group.title)
+                        ? prev.filter(t => t !== group.title)
+                        : [...prev, group.title]
+                    );
+                  }}
                 >
                   <TableCell className="font-medium">
                     <div className="flex items-center gap-2">
@@ -281,7 +252,7 @@ export function KPITable({ selectedTeam }: KPITableProps) {
                   <TableRow 
                     key={metric.name}
                     className={`
-                      ${metric.highlight ? "bg-muted/50" : ""}
+                      bg-background
                       ${selectedRows.includes(metric.name) ? 'selected' : ''}
                       ${isSelecting ? 'cursor-pointer' : ''}
                     `}

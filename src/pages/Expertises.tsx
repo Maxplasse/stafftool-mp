@@ -32,7 +32,7 @@ export default function Expertises() {
           <div className="relative w-72">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
             <Input
-              placeholder="Rechercher une expertise..."
+              placeholder="Rechercher une expertise"
               className="w-full pl-10"
               type="search"
               value={searchQuery}
