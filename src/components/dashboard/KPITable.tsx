@@ -91,7 +91,7 @@ export function KPITable({ teamId, year }: KPITableProps) {
               return { ...metric, values: kpiData.nbCollabReel || metric.values };
             }
             if (metric.name === "NB CR HA") {
-              return { ...metric, values: kpiData.nbCRHA || metric.values };
+              return { ...metric, values: kpiData.nbCollabReel || metric.values };
             }
             return metric;
           })

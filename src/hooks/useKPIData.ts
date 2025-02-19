@@ -171,7 +171,20 @@ export function useKPIData(teamId: string | null, year: number) {
         // Pre-calculate months array for better performance
         const months = Array.from({ length: 12 }, (_, i) => new Date(year, i, 1));
         const monthlyConsultants = months.map(month => {
+          const monthStart = startOfMonth(month);
+          const monthEnd = endOfMonth(month);
+
           return consultantsResult.data?.reduce((total, consultant) => {
+            // Skip if consultant hasn't joined yet this month
+            if (!consultant.arrival_date || new Date(consultant.arrival_date) > monthEnd) {
+              return total;
+            }
+
+            // Skip if consultant has already left before this month
+            if (consultant.departure_date && new Date(consultant.departure_date) < monthStart) {
+              return total;
+            }
+
             return total + calculateConsultantProrata(
               consultant.arrival_date,
               consultant.departure_date,
@@ -263,7 +276,7 @@ export function useKPIData(teamId: string | null, year: number) {
       }
     },
     staleTime: 5 * 60 * 1000,
-    cacheTime: 30 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
     // Remove suspense mode
     // suspense: true,
     // Keep reduced network requests
