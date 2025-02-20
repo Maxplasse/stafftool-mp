@@ -56,6 +56,9 @@ export const kpiGroups: KPIGroup[] = [
       { name: "CA Cible", values: [532230, 512650, 512620, 520960, 426980, 491610, 548000, 340790, 482560, 600720, 495850, 445690, 5910660] },
       { name: "CAVA", values: [476160, 492952, 452036, 341145, 289850, 284175, 117800, 79425, 100525, 67500, 51150, 51150, 2803868] },
       { name: "CA%", values: [89, 96, 88, 65, 68, 58, 21, 23, 21, 11, 10, 11, 52] },
+      { name: "Taux de facturation hors pipe", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+      { name: "Taux de facturation avec pipe", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+      { name: "Taux de prod", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
     ],
   },
 ];
@@ -91,7 +94,10 @@ export function KPITable({ teamId, year }: KPITableProps) {
               return { ...metric, values: kpiData.nbCollabReel || metric.values };
             }
             if (metric.name === "NB CR HA") {
-              return { ...metric, values: kpiData.nbCollabReel || metric.values };
+              return { 
+                ...metric, 
+                values: kpiData.nbCollabReel.map(value => Math.max(0, value - 3)) 
+              };
             }
             return metric;
           })
@@ -142,6 +148,15 @@ export function KPITable({ teamId, year }: KPITableProps) {
                 values: percentages.length ? percentages : metric.values
               };
             }
+            if (metric.name === "Taux de facturation hors pipe") {
+              return { ...metric, values: kpiData.tauxFacturationHorsPipe || metric.values };
+            }
+            if (metric.name === "Taux de facturation avec pipe") {
+              return { ...metric, values: kpiData.tauxFacturationAvecPipe || metric.values };
+            }
+            if (metric.name === "Taux de prod") {
+              return { ...metric, values: kpiData.tauxProd || metric.values };
+            }
             return metric;
           })
         };
@@ -150,8 +165,18 @@ export function KPITable({ teamId, year }: KPITableProps) {
     });
   }, [kpiData]);
 
-  const formatValue = (value: number | string) => {
+  const formatValue = (value: number | string, metricName: string) => {
     if (typeof value === "number") {
+      // Regular percentage for CA%
+      if (metricName === "CA%") {
+        return `${value}%`;
+      }
+      // Red percentage for new rate metrics
+      if (metricName === "Taux de facturation hors pipe" || 
+          metricName === "Taux de facturation avec pipe" || 
+          metricName === "Taux de prod") {
+        return <span className="text-red-500">{value}%</span>;
+      }
       if (value > 1000) return value.toLocaleString();
       if (Number.isInteger(value)) return value.toString();
       return value.toFixed(2);
@@ -177,7 +202,7 @@ export function KPITable({ teamId, year }: KPITableProps) {
         </div>
       );
     }
-    if (name === "CA Cible") {
+    if (name === "Revenue par CLT (new)") {
       return (
         <div className="flex items-center gap-2">
           <span className="text-red-500 font-medium">{name}</span>
@@ -263,7 +288,9 @@ export function KPITable({ teamId, year }: KPITableProps) {
                     </TableCell>
                     {metric.values.map((value, i) => (
                       <TableCell key={i} className="text-right">
-                        {formatValue(value)}
+                        {React.isValidElement(formatValue(value, metric.name)) 
+                          ? formatValue(value, metric.name)
+                          : formatValue(value, metric.name)}
                       </TableCell>
                     ))}
                   </TableRow>

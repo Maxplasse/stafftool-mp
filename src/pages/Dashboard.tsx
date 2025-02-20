@@ -73,14 +73,18 @@ export default function Dashboard() {
                   <CardContent className="pt-6">
                     <div className="space-y-2">
                       <p className="text-sm font-medium text-muted-foreground">
-                        Revenue par CLT
+                        CAVA
                       </p>
                       <div className="flex items-baseline justify-between">
-                        <h2 className="text-3xl font-bold">
-                          {(kpiData?.revenueCLT[12] || 0).toLocaleString()}€
-                        </h2>
+                        <p className="text-4xl font-bold">
+                          {((kpiData?.cava?.[12] || 0) / 1000).toLocaleString(undefined, {
+                            maximumFractionDigits: 0
+                          })}k€
+                        </p>
                         <p className="text-sm text-muted-foreground">
-                          Cible: {(kpiData?.caCible[12] || 0).toLocaleString()}€
+                          Cible: {((kpiData?.caCible?.[12] || 0) / 1000).toLocaleString(undefined, {
+                            maximumFractionDigits: 0
+                          })}k€
                         </p>
                       </div>
                     </div>
@@ -91,14 +95,11 @@ export default function Dashboard() {
                   <CardContent className="pt-6">
                     <div className="space-y-2">
                       <p className="text-sm font-medium text-muted-foreground">
-                        Jours travaillables
+                        TJM
                       </p>
                       <div className="flex items-baseline justify-between">
-                        <h2 className="text-3xl font-bold">
-                          {kpiData?.workingDays[new Date().getMonth()] || 0}
-                        </h2>
-                        <p className="text-sm text-muted-foreground">
-                          Total: {kpiData?.workingDays[12] || 0}
+                        <p className="text-4xl font-bold">
+                          {kpiData?.tjm?.[12] || 0}€
                         </p>
                       </div>
                     </div>
@@ -111,23 +112,23 @@ export default function Dashboard() {
                       <p className="text-sm font-medium text-muted-foreground">
                         Taux de facturation
                       </p>
-                      <div className="space-y-1">
+                      <div className="flex flex-col gap-1">
                         <div className="flex items-baseline justify-between">
-                          <p className="text-sm">Sans pipe</p>
-                          <p className="text-sm font-medium">
-                            {((kpiData?.cava[12] || 0) / (kpiData?.caCible[12] || 1) * 100).toFixed(2)}%
+                          <p>Sans pipe</p>
+                          <p className="text-red-500">
+                            {(kpiData?.tauxFacturationHorsPipe?.[12] || 0).toFixed(2)}%
                           </p>
                         </div>
                         <div className="flex items-baseline justify-between">
-                          <p className="text-sm">Avec pipe</p>
-                          <p className="text-sm font-medium">
-                            {((kpiData?.cava[12] || 0) / (kpiData?.caCible[12] || 1) * 100).toFixed(2)}%
+                          <p>Avec pipe</p>
+                          <p className="text-red-500">
+                            {(kpiData?.tauxFacturationAvecPipe?.[12] || 0).toFixed(2)}%
                           </p>
                         </div>
                         <div className="flex items-baseline justify-between">
-                          <p className="text-sm">Production</p>
-                          <p className="text-sm font-medium">
-                            {((kpiData?.cava[12] || 0) / (kpiData?.caCible[12] || 1) * 100).toFixed(2)}%
+                          <p>Production</p>
+                          <p className="text-red-500">
+                            {(kpiData?.tauxProd?.[12] || 0).toFixed(2)}%
                           </p>
                         </div>
                       </div>
