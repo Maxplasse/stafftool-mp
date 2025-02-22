@@ -57,6 +57,7 @@ export function useKPIData(teamId: string | null, year: number) {
   return useQuery({
     queryKey: ['kpi-data', teamId, year],
     queryFn: async () => {
+      let missionsData: any[] = [];
       console.log('Starting KPI data fetch with teamId:', teamId);
 
       try {
@@ -75,7 +76,7 @@ export function useKPIData(teamId: string | null, year: number) {
         }
 
         // Fetch targets, consultants, and missions in parallel
-        const [targetsResult, consultantsResult, missionsResult] = await Promise.all([
+        const [targetsResult, consultantsResult, missionsQueryResult] = await Promise.all([
           // Targets query
           (async () => {
             const query = teamId 
@@ -126,30 +127,73 @@ export function useKPIData(teamId: string | null, year: number) {
 
           // Missions revenue query
           (async () => {
+            // First get the total stored revenue
+            const { data: storedRevenue } = await supabase
+              .from('mission_consultants')
+              .select(`
+                id,
+                revenue,
+                daily_rate,
+                monthly_days,
+                mission:missions!inner (
+                  status
+                )
+              `)
+              .neq('mission.status', 'pipeline');
+
+            // Calculate the actual revenue from daily_rate * days
+            let calculatedTotal = 0;
+            let storedTotal = 0;
+
+            storedRevenue?.forEach(mission => {
+              const monthlyDays = typeof mission.monthly_days === 'string' 
+                ? JSON.parse(mission.monthly_days) 
+                : mission.monthly_days;
+
+              const calculatedRevenue = monthlyDays?.reduce((sum: number, md: any) => 
+                sum + (md.days * mission.daily_rate), 0) || 0;
+
+              calculatedTotal += calculatedRevenue;
+              storedTotal += (mission.revenue || 0);
+
+              if (calculatedRevenue !== mission.revenue) {
+                console.log('Revenue mismatch for mission', mission.id, {
+                  calculated: calculatedRevenue,
+                  stored: mission.revenue,
+                  difference: calculatedRevenue - mission.revenue
+                });
+              }
+            });
+
+            console.log('Revenue comparison:', {
+              calculatedTotal,
+              storedTotal,
+              difference: calculatedTotal - storedTotal
+            });
+
             const query = supabase
               .from('mission_consultants')
               .select(`
                 monthly_days,
                 daily_rate,
-                mission:missions!inner (
+                mission:missions (
                   status
                 ),
-                consultant:profiles!inner (
+                consultant:profiles (
                   team,
                   user_roles (role)
                 )
-              `)
-              .eq('profiles.user_roles.role', 'consultant')
-              .neq('missions.status', 'pipeline'); // Exclude pipeline missions
+              `);
 
             if (teamName) {
               query.eq('profiles.team', teamName);
             }
 
             console.log('Missions query:', query);
-            const result = await query;
-            console.log('Missions result:', result);
-            return result;
+            const { data, error } = await query;
+            if (error) throw error;
+            missionsData = data || [];
+            return { data, error };
           })()
         ]);
 
@@ -161,9 +205,8 @@ export function useKPIData(teamId: string | null, year: number) {
           console.error('Consultants query error:', consultantsResult.error);
           throw consultantsResult.error;
         }
-        if (missionsResult.error) {
-          console.error('Missions query error:', missionsResult.error);
-          throw missionsResult.error;
+        if (!missionsData) {
+          throw new Error('No missions data returned');
         }
 
         console.log('Raw targets data:', targetsResult.data);
@@ -204,27 +247,25 @@ export function useKPIData(teamId: string | null, year: number) {
         const targetYearTotal = monthlyTotals.reduce((sum, count) => sum + count, 0);
         const consultantYearTotal = monthlyConsultants.reduce((sum, count) => sum + count, 0) / 12;
 
-        // Calculate monthly revenue and CAVA
-        const monthlyRevenue = Array(12).fill(0);
+        // Initialize monthly CAVA array
         const monthlyCAVA = Array(12).fill(0);
-        const monthlyDaysWorked = Array(12).fill(0);
 
-        console.log('\n=== January CAVA Breakdown ===');
-        const januaryBreakdown: Array<{
-          index: number;
+        // For debugging January specifically
+        let januaryDetails: Array<{
+          missionId: string | null;
           days: number;
           rate: number;
           revenue: number;
         }> = [];
 
-        console.log('Starting CAVA calculation...');
+        // Initialize tracking for January 2023
+        let january2023Days = 0;
 
-        missionsResult.data?.forEach((mission, missionIndex) => {
-          console.log(`\nProcessing mission ${missionIndex + 1}:`, {
-            daily_rate: mission.daily_rate,
-            monthly_days: mission.monthly_days
-          });
+        // Add after january2023Days initialization
+        let january2024Days = 0;
 
+        // Simple calculation: sum of (days * daily_rate) for each month
+        missionsData.forEach((mission) => {
           const monthlyDays = typeof mission.monthly_days === 'string' 
             ? JSON.parse(mission.monthly_days) 
             : mission.monthly_days;
@@ -233,40 +274,42 @@ export function useKPIData(teamId: string | null, year: number) {
             const monthDate = new Date(monthData.month);
             if (monthDate.getFullYear() === year) {
               const monthIndex = monthDate.getMonth();
-              const revenue = monthData.days * mission.daily_rate;
-              
-              console.log(`Month: ${monthData.month}`, {
-                days: monthData.days,
-                daily_rate: mission.daily_rate,
-                revenue: revenue,
-                monthIndex: monthIndex
-              });
-
+              // Convert comma to dot and parse as float, then round to 2 decimals
+              const days = Math.round(parseFloat(String(monthData.days).replace(',', '.')) * 100) / 100;
+              const revenue = Math.round(days * mission.daily_rate);
               monthlyCAVA[monthIndex] += revenue;
-              
-              console.log(`Updated CAVA for month ${monthIndex}:`, monthlyCAVA[monthIndex]);
 
-              if (monthDate.getFullYear() === year && monthDate.getMonth() === 0) { // January
-                januaryBreakdown.push({
-                  index: missionIndex,
-                  days: monthData.days,
+              // Track January details
+              if (monthIndex === 0) {
+                januaryDetails.push({
+                  missionId: mission.mission?.status || null,
+                  days: days,
                   rate: mission.daily_rate,
                   revenue: revenue
                 });
+              }
+
+              // Track January days
+              if (monthDate.getFullYear() === 2024 && monthDate.getMonth() === 0) {
+                january2024Days += days;
               }
             }
           });
         });
 
-        console.log('January CAVA components:', januaryBreakdown);
-        console.log('January CAVA total:', januaryBreakdown.reduce((sum, item) => sum + item.revenue, 0));
+        // Log January details for verification
+        console.log('January 2023 Revenue Details:', januaryDetails);
+        console.log('January 2023 Total:', januaryDetails.reduce((sum, detail) => sum + detail.revenue, 0));
+
+        console.log('Total days worked in January 2023:', january2023Days);
+        console.log('Total days worked in January 2024:', january2024Days);
 
         const CAVAYearTotal = monthlyCAVA.reduce((sum, revenue) => sum + revenue, 0);
 
         // Calculate TJM for each month (CAVA / days worked)
         const monthlyTJM = monthlyCAVA.map((revenue, index) => {
           // Get total working days for this month from all missions
-          const daysWorked = missionsResult.data?.reduce((total, mission) => {
+          const daysWorked = missionsData.reduce((total, mission) => {
             const monthlyDays = typeof mission.monthly_days === 'string' 
               ? JSON.parse(mission.monthly_days) 
               : mission.monthly_days;
@@ -349,7 +392,7 @@ export function useKPIData(teamId: string | null, year: number) {
           if (totalPossibleDays === 0) return { withoutPipe: 0, withPipe: 0, prod: 0 };
 
           // Get actual worked days and pipeline days for this month
-          const { actualDays, pipelineDays, productionDays } = missionsResult.data?.reduce((acc, mission) => {
+          const { actualDays, pipelineDays, productionDays } = missionsData.reduce((acc, mission) => {
             const monthlyDays = typeof mission.monthly_days === 'string' 
               ? JSON.parse(mission.monthly_days) 
               : mission.monthly_days;
@@ -377,6 +420,9 @@ export function useKPIData(teamId: string | null, year: number) {
             prod: Math.round(((actualDays + pipelineDays + productionDays) / totalPossibleDays) * 100)
           };
         });
+
+        // At the start of the calculation
+        console.log('Mission structure example:', missionsData[0]);
 
         return {
           nbCollabCible: [...monthlyTotals.slice(0, 12), calculateAverage(monthlyTotals)],
