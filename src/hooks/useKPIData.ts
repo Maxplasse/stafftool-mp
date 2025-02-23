@@ -306,28 +306,38 @@ export function useKPIData(teamId: string | null, year: number) {
 
         const CAVAYearTotal = monthlyCAVA.reduce((sum, revenue) => sum + revenue, 0);
 
-        // Calculate TJM for each month (CAVA / days worked)
+        // Calculate TJM for each month (CAVA / total days from mission_consultants)
         const monthlyTJM = monthlyCAVA.map((revenue, index) => {
-          // Get total working days for this month from all missions
-          const daysWorked = missionsData.reduce((total, mission) => {
+          // Sum all days for this month from mission_consultants
+          const totalDays = missionsData.reduce((total, mission) => {
             const monthlyDays = typeof mission.monthly_days === 'string' 
               ? JSON.parse(mission.monthly_days) 
               : mission.monthly_days;
 
-            // Find days for this month
-            const monthData = monthlyDays?.find(md => {
+            const monthData = monthlyDays?.find((md: { month: string; days: number }) => {
               const date = new Date(md.month);
               return date.getFullYear() === year && date.getMonth() === index;
             });
 
-            return total + (monthData?.days || 0);
-          }, 0) || 0;
+            // Parse days as float and handle comma decimal separator
+            const days = monthData ? parseFloat(String(monthData.days).replace(',', '.')) : 0;
+            return total + days;
+          }, 0);
 
-          return daysWorked > 0 ? Math.round(revenue / daysWorked) : 0;
+          return totalDays > 0 ? Math.round(revenue / totalDays) : 0;
         });
 
-        // Calculate yearly TJM as average of non-zero monthly TJMs
-        const yearlyTJM = calculateAverage(monthlyTJM);
+        // Calculate yearly TJM
+        const yearlyTJM = CAVAYearTotal > 0 
+          ? Math.round(CAVAYearTotal / missionsData.reduce((total, mission) => {
+              const monthlyDays = typeof mission.monthly_days === 'string' 
+                ? JSON.parse(mission.monthly_days) 
+                : mission.monthly_days;
+
+              return total + monthlyDays?.reduce((sum: number, md: { days: number }) => 
+                sum + parseFloat(String(md.days).replace(',', '.')), 0) || 0;
+            }, 0))
+          : 0;
 
         // Calculate working days for each month
         const monthlyWorkingDays = Array.from({ length: 12 }, (_, monthIndex) => 
@@ -376,14 +386,15 @@ export function useKPIData(teamId: string | null, year: number) {
 
         // Calculate revenue per consultant (Revenue par CLT)
         const monthlyRevenuePerConsultant = monthlyCAVA.map((revenue, index) => {
-          const consultantCount = monthlyConsultants[index];
-          // Divide monthly CAVA by number of real consultants
-          return consultantCount > 0 ? Math.round(revenue / consultantCount) : 0;
+          // Get NB CR HA by subtracting 3 from NB Collab Réel
+          const nbCRHA = Math.max(0, monthlyConsultants[index] - 3);
+          // Divide CAVA by NB CR HA
+          return nbCRHA > 0 ? Math.round(revenue / nbCRHA) : 0;
         });
 
-        // Yearly average
-        const yearlyRevenuePerConsultant = consultantYearTotal > 0 
-          ? Math.round(CAVAYearTotal / consultantYearTotal)
+        // Yearly average calculation
+        const yearlyRevenuePerConsultant = consultantYearTotal > 3 
+          ? Math.round(CAVAYearTotal / (consultantYearTotal - 3))
           : 0;
 
         // In the Chiffre d'affaires group, add these calculations

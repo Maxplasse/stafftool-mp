@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { useForecastData } from "@/hooks/useForecastData";
+import { useQuery } from "@tanstack/react-query";
 import { Layout } from "@/components/layout/Layout";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   Select,
   SelectContent,
@@ -9,124 +8,151 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useUser } from "@/hooks/useUser";
+import { 
+  fetchPersonalForecast, 
+  fetchAllForecast, 
+  fetchTeamForecast,
+  ForecastData 
+} from "@/lib/forecast";
+import { PersonalForecastView, AllForecastView, TeamForecastView } from "@/components/forecast/Views";
+import { supabase } from "@/integrations/supabase/client";
+
+type ViewType = "personal" | "all" | "team";
 
 export default function Forecast() {
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
-  const { data: forecast } = useForecastData(selectedYear);
+  const [year, setYear] = useState(new Date().getFullYear());
+  const [view, setView] = useState<ViewType>("personal");
+  const [selectedTeam, setSelectedTeam] = useState<string>("all");
+  const [expandedConsultants, setExpandedConsultants] = useState<string[]>([]);
+  const { user } = useUser();
 
-  const months = [
-    "Janv.", "Fév.", "Mars", "Avril", "Mai", "Juin",
-    "Juillet", "Aout", "Sept.", "Oct.", "Nov.", "Dec."
-  ];
+  const { data: teams } = useQuery({
+    queryKey: ["teams"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('teams')
+        .select('id, name')
+        .order('name');
+      return data || [];
+    }
+  });
+
+  const { data: forecastData, isLoading, error } = useQuery<ForecastData | null>({
+    queryKey: ["forecast", year, view, user?.id, selectedTeam],
+    queryFn: async () => {
+      if (!user?.id) {
+        throw new Error("User not authenticated");
+      }
+
+      try {
+        switch (view) {
+          case "personal":
+            return await fetchPersonalForecast(user.id, year);
+          case "all":
+            return await fetchAllForecast(year);
+          case "team":
+            return await fetchTeamForecast(user.id, year);
+          default:
+            return null;
+        }
+      } catch (err) {
+        console.error('Fetch error:', err);
+        throw err;
+      }
+    },
+    enabled: !!user?.id
+  });
+
+  const toggleConsultant = (consultantId: string) => {
+    setExpandedConsultants(prev => 
+      prev.includes(consultantId) 
+        ? prev.filter(id => id !== consultantId)
+        : [...prev, consultantId]
+    );
+  };
 
   return (
     <Layout>
       <div className="animate-fade-in space-y-8 p-6">
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold">Mon prévisionnel</h1>
-          <Select
-            value={selectedYear.toString()}
-            onValueChange={(value) => setSelectedYear(parseInt(value))}
-          >
-            <SelectTrigger className="w-32">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {[2024, 2025, 2026].map((year) => (
-                <SelectItem key={year} value={year.toString()}>
-                  {year}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {/* KPI Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <Card>
-            <CardContent className="pt-6">
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">
-                  Taux d'occupation
-                </p>
-                <div className="flex items-baseline justify-between">
-                  <h2 className="text-3xl font-bold">{forecast?.occupancyRate.toFixed(0)}%</h2>
-                  <p className="text-sm text-muted-foreground">
-                    Cible: 90%
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="pt-6">
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">
-                  Jours staffés
-                </p>
-                <div className="flex items-baseline justify-between">
-                  <h2 className="text-3xl font-bold">{forecast?.staffedDays}</h2>
-                  <p className="text-sm text-muted-foreground">
-                    Total: {forecast?.totalDays}
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="pt-6">
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">
-                  Missions actives
-                </p>
-                <h2 className="text-3xl font-bold">{forecast?.activeMissions}</h2>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="pt-6">
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">
-                  CA Prévisionnel
-                </p>
-                <h2 className="text-3xl font-bold">{(forecast?.forecastedRevenue / 1000000).toFixed(1)}M€</h2>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="rounded-lg border">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b">
-                <th className="text-left p-4">Missions</th>
-                <th className="text-right p-4">TJM</th>
-                {months.map(month => (
-                  <th key={month} className="text-right p-4">{month}</th>
+          <h1 className="text-2xl font-bold">Prévisionnel</h1>
+          <div className="flex gap-2">
+            {view === "all" && (
+              <Select
+                value={selectedTeam}
+                onValueChange={setSelectedTeam}
+              >
+                <SelectTrigger className="w-48">
+                  <SelectValue placeholder="Toutes les équipes" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Toutes les équipes</SelectItem>
+                  {teams?.map(team => (
+                    <SelectItem key={team.id} value={team.name.toLowerCase()}>
+                      {team.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <Select
+              value={year.toString()}
+              onValueChange={(value) => setYear(parseInt(value))}
+            >
+              <SelectTrigger className="w-32">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {[2024, 2025, 2026].map((year) => (
+                  <SelectItem key={year} value={year.toString()}>
+                    {year}
+                  </SelectItem>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {forecast?.monthlyAllocations.map(({ mission, allocations }) => (
-                <tr key={mission.id} className="border-b">
-                  <td className="p-4">{mission.label}</td>
-                  <td className="text-right p-4">{mission.tjm}€</td>
-                  {months.map((_, index) => {
-                    const month = `${selectedYear}-${String(index + 1).padStart(2, '0')}`;
-                    return (
-                      <td key={month} className="text-right p-4">
-                        {allocations[month] || '-'}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
+
+        <Tabs value={view} onValueChange={(v) => setView(v as ViewType)}>
+          <TabsList>
+            <TabsTrigger value="personal">Mon prévisionnel</TabsTrigger>
+            <TabsTrigger value="all">Tous Digi</TabsTrigger>
+            <TabsTrigger value="team">Mon équipe</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="personal">
+            <PersonalForecastView 
+              data={forecastData} 
+              year={year}
+              isLoading={isLoading}
+              error={error as Error | null}
+            />
+          </TabsContent>
+
+          <TabsContent value="all">
+            <AllForecastView 
+              data={forecastData} 
+              year={year}
+              isLoading={isLoading}
+              error={error as Error | null}
+              selectedTeam={selectedTeam}
+              selectedTeamName={selectedTeam}
+            />
+          </TabsContent>
+
+          <TabsContent value="team">
+            <TeamForecastView 
+              data={forecastData} 
+              year={year}
+              isLoading={isLoading}
+              error={error as Error | null}
+              expandedConsultants={expandedConsultants}
+              onToggleConsultant={toggleConsultant}
+            />
+          </TabsContent>
+        </Tabs>
       </div>
     </Layout>
   );

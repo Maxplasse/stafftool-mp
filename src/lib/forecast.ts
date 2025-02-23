@@ -1,0 +1,378 @@
+import { supabase } from "@/integrations/supabase/client";
+
+// Types for Supabase responses
+interface MissionConsultantRow {
+  id: string;
+  mission_id: string;
+  consultant_id: string;
+  monthly_days: Array<{ month: string; days: number; }>;
+  daily_rate: number;
+  missions: {
+    id: string;
+    label: string;
+    client_id: string;
+    type: string;
+  };
+  profile: {
+    id: string;
+    full_name: string;
+    team: string | null;
+    arrival_date: string | null;
+    departure_date: string | null;
+  };
+}
+
+export interface MissionConsultant {
+  id: string;
+  mission: {
+    id: string;
+    label: string;
+    tjm: number;
+    type: 'billable' | 'internal' | 'other';
+    client: {
+      name: string;
+    };
+  };
+  monthly_days: Array<{
+    month: string;
+    days: number;
+  }>;
+}
+
+export interface ConsultantWithMissions {
+  id: string;
+  full_name: string;
+  team?: string;
+  missions: MissionConsultant[];
+  metrics: {
+    productionRate: number;
+    billingRateExclPipe: number;
+    billingRateInclPipe: number;
+    workingDays: number;
+  };
+}
+
+export interface ForecastData {
+  consultants: ConsultantWithMissions[];
+  metrics: {
+    occupancyRate: number;
+    staffedDays: number;
+    totalDays: number;
+    activeMissions: number;
+    forecastedRevenue: number;
+    monthlyAllocations: any[];
+  };
+}
+
+function formatMissionConsultant(mc: MissionConsultantRow, year: number): MissionConsultant | null {
+  if (!mc.missions) {
+    console.warn('Missing mission data for:', mc);
+    return null;
+  }
+
+  // Check if mission has any days in the selected year
+  const hasDataForYear = (mc.monthly_days || []).some(md => 
+    md.month.startsWith(`${year}-`)
+  );
+
+  if (!hasDataForYear) {
+    return null; // Skip missions that don't have data for the selected year
+  }
+
+  return {
+    id: mc.id,
+    mission: {
+      id: mc.missions.id,
+      label: mc.missions.label,
+      tjm: mc.daily_rate,
+      type: mc.missions.type || 'other',
+      client: {
+        name: ''
+      }
+    },
+    monthly_days: mc.monthly_days || []
+  };
+}
+
+function calculateWorkingDaysForYear(year: number): number {
+  const currentYear = new Date().getFullYear();
+  const currentMonth = new Date().getMonth(); // 0-11
+
+  if (year < currentYear) {
+    return 252; // Full year
+  }
+
+  // For current year, calculate up to current month
+  return Math.min(252 * ((currentMonth + 1) / 12), 252);
+}
+
+function calculateMetrics(consultant: ConsultantWithMissions, year: number) {
+  const workingDays = calculateWorkingDaysForYear(year);
+  
+  // Calculate days for each mission type
+  const missionDays = consultant.missions.reduce((acc, mission) => {
+    const days = mission.monthly_days.reduce((sum, md) => sum + (md.days || 0), 0);
+    
+    switch (mission.mission.type) {
+      case 'billable':
+        acc.billable += days;
+        break;
+      case 'internal':
+        acc.internal += days;
+        break;
+      default:
+        acc.other += days;
+    }
+    return acc;
+  }, { billable: 0, internal: 0, other: 0 });
+
+  const totalDays = missionDays.billable + missionDays.internal + missionDays.other;
+
+  return {
+    productionRate: (totalDays / workingDays) * 100,
+    billingRateExclPipe: (missionDays.billable / workingDays) * 100,
+    billingRateInclPipe: ((missionDays.billable + missionDays.internal) / workingDays) * 100,
+    workingDays
+  };
+}
+
+function calculateOccupancyRate(missions: MissionConsultant[], year: number): number {
+  // Implementation here
+  return 0;
+}
+
+function calculateStaffedDays(missions: MissionConsultant[], year: number): number {
+  // Implementation here
+  return 0;
+}
+
+function calculateRevenue(missions: MissionConsultant[], year: number): number {
+  // Implementation here
+  return 0;
+}
+
+export async function fetchPersonalForecast(userId: string, year: number): Promise<ForecastData> {
+  const { data, error } = await supabase
+    .from('mission_consultants')
+    .select(`
+      id,
+      mission_id,
+      consultant_id,
+      monthly_days,
+      daily_rate,
+      missions!mission_id (
+        id,
+        label,
+        client_id
+      ),
+      profile:profiles!consultant_id (
+        id,
+        full_name
+      )
+    `)
+    .eq('consultant_id', userId);
+
+  if (error) throw error;
+  if (!data) return { consultants: [], metrics: defaultMetrics };
+
+  const formattedMissions = data
+    .map(mc => formatMissionConsultant(mc, year))
+    .filter((m): m is MissionConsultant => m !== null);
+
+  if (!formattedMissions.length) {
+    return { consultants: [], metrics: defaultMetrics };
+  }
+
+  return {
+    consultants: [{
+      id: userId,
+      full_name: data[0]?.profile?.full_name || 'Unknown',
+      missions: formattedMissions
+    }],
+    metrics: {
+      occupancyRate: 0,
+      staffedDays: 0,
+      totalDays: 252,
+      activeMissions: formattedMissions.length,
+      forecastedRevenue: 0,
+      monthlyAllocations: []
+    }
+  };
+}
+
+const defaultMetrics = {
+  occupancyRate: 0,
+  staffedDays: 0,
+  totalDays: 252,
+  activeMissions: 0,
+  forecastedRevenue: 0,
+  monthlyAllocations: []
+};
+
+export async function fetchAllForecast(year: number, selectedTeam: string = 'all'): Promise<ForecastData> {
+  // First get profiles filtered by team
+  const profileQuery = supabase
+    .from('profiles')
+    .select('id');
+
+  // Add team filter if not "all"
+  if (selectedTeam !== 'all') {
+    profileQuery.eq('team', selectedTeam.toLowerCase()); // Match lowercase team name
+  }
+
+  const { data: profiles } = await profileQuery;
+  if (!profiles?.length) {
+    return { consultants: [], metrics: defaultMetrics };
+  }
+
+  // Then get missions for these profiles
+  const { data, error } = await supabase
+    .from('mission_consultants')
+    .select(`
+      id,
+      mission_id,
+      consultant_id,
+      monthly_days,
+      daily_rate,
+      missions!inner (
+        id,
+        label,
+        client_id,
+        type
+      ),
+      profile:profiles!inner (
+        id,
+        full_name,
+        team,
+        arrival_date,
+        departure_date
+      )
+    `)
+    .in('consultant_id', profiles.map(p => p.id));
+
+  if (error) throw error;
+  if (!data) return { consultants: [], metrics: defaultMetrics };
+
+  const consultantMap = new Map<string, ConsultantWithMissions>();
+  
+  data.forEach(mc => {
+    if (!mc.profile) return;
+
+    const formattedMission = formatMissionConsultant(mc, year);
+    if (!formattedMission) return;
+
+    if (!consultantMap.has(mc.consultant_id)) {
+      consultantMap.set(mc.consultant_id, {
+        id: mc.consultant_id,
+        full_name: mc.profile.full_name,
+        team: mc.profile.team,
+        missions: [],
+        metrics: {
+          productionRate: 0,
+          billingRateExclPipe: 0,
+          billingRateInclPipe: 0,
+          workingDays: calculateWorkingDaysForYear(year)
+        }
+      });
+    }
+    
+    consultantMap.get(mc.consultant_id)!.missions.push(formattedMission);
+  });
+
+  // Calculate metrics for each consultant
+  consultantMap.forEach(consultant => {
+    consultant.metrics = calculateMetrics(consultant, year);
+  });
+
+  const consultants = Array.from(consultantMap.values())
+    .filter(c => c.missions.length > 0);
+
+  return { consultants, metrics: defaultMetrics };
+}
+
+export async function fetchTeamForecast(managerId: string, year: number): Promise<ForecastData> {
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('managed')
+    .eq('id', managerId)
+    .single();
+
+  const managedIds = profile?.managed || [];
+
+  const { data, error } = await supabase
+    .from('mission_consultants')
+    .select(`
+      id,
+      mission_id,
+      consultant_id,
+      monthly_days,
+      daily_rate,
+      missions!mission_id (
+        id,
+        label,
+        client_id
+      ),
+      profile:profiles!consultant_id (
+        id,
+        full_name
+      )
+    `)
+    .in('consultant_id', managedIds);
+
+  if (error) throw error;
+  if (!data) return { consultants: [], metrics: defaultMetrics };
+
+  const consultantMap = new Map<string, ConsultantWithMissions>();
+  
+  data.forEach(mc => {
+    const formattedMission = formatMissionConsultant(mc, year);
+    if (!formattedMission) return; // Skip if no data for this year
+
+    if (!consultantMap.has(mc.consultant_id)) {
+      consultantMap.set(mc.consultant_id, {
+        id: mc.consultant_id,
+        full_name: mc.profile.full_name,
+        missions: []
+      });
+    }
+    
+    consultantMap.get(mc.consultant_id)!.missions.push(formattedMission);
+  });
+
+  // Remove consultants with no missions for this year
+  const consultants = Array.from(consultantMap.values())
+    .filter(c => c.missions.length > 0);
+
+  return {
+    consultants,
+    metrics: {
+      occupancyRate: calculateOccupancyRate(consultants.flatMap(c => c.missions), year),
+      staffedDays: calculateStaffedDays(consultants.flatMap(c => c.missions), year),
+      totalDays: 252,
+      activeMissions: consultants.reduce((sum, c) => sum + c.missions.length, 0),
+      forecastedRevenue: calculateRevenue(consultants.flatMap(c => c.missions), year),
+      monthlyAllocations: []
+    }
+  };
+}
+
+function processForcastData(missions: any[]) {
+  // Process the data to calculate KPIs
+  // This is a placeholder - implement the actual calculations
+  return {
+    occupancyRate: 0,
+    staffedDays: 0,
+    totalDays: 252,
+    activeMissions: missions?.length || 0,
+    forecastedRevenue: 0,
+    monthlyAllocations: []
+  };
+}
+
+function processTeamForecastData(teamMissions: any[]) {
+  // Process the team data
+  return teamMissions.map(member => ({
+    ...member,
+    kpis: processForcastData(member.missions)
+  }));
+} 
