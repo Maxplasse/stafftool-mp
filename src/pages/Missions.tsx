@@ -27,6 +27,9 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Plus, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { Layout } from "@/components/layout/Layout";
+import { useMissionsData } from "@/hooks/useMissionsData";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { TableSkeleton } from "@/components/missions/TableSkeleton";
 
 interface Mission {
   id: string;
@@ -44,53 +47,85 @@ interface Mission {
 export default function Missions() {
   useAuthCheck();
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear().toString());
-  const [createFormOpen, setCreateFormOpen] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const [selectedMission, setSelectedMission] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
+  const [createFormOpen, setCreateFormOpen] = useState(false);
+  const [page, setPage] = useState(1);
   const itemsPerPage = 10;
   const { toast } = useToast();
+  const [selectedMission, setSelectedMission] = useState<any>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+
+  // Generate years (current year, previous year, and year before)
+  const currentYear = new Date().getFullYear();
+  const years = [currentYear - 2, currentYear - 1, currentYear];
 
   const { data, isLoading } = useQuery({
-    queryKey: ["missions", currentPage],
+    queryKey: ["missions", page, selectedYear, searchQuery],
     queryFn: async () => {
-      const { data, error, count } = await supabase
+      let query = supabase
         .from("missions")
         .select(`
-          id,
-          label,
-          type,
-          status,
-          clients (
+          *,
+          clients!inner (
+            id,
             name
           ),
-          mission_consultants (
-            profiles (
-              full_name
+          mission_consultants!mission_id (
+            id,
+            consultant_id,
+            monthly_days,
+            consultant:profiles!consultant_id (
+              id,
+              full_name,
+              email
             )
           )
-        `, { count: "exact" });
-      
-      if (error) throw error;
-      return { missions: data || [], total: count || 0 };
+        `, { count: 'exact' });
+
+      // Add year filter if not "all"
+      if (selectedYear !== 'all') {
+        const yearStart = `${selectedYear}-01-01`;
+        const yearEnd = `${selectedYear}-12-31`;
+        query = query.gte('start_date', yearStart).lte('start_date', yearEnd);
+      }
+
+      // Add search filter if searchQuery exists
+      if (searchQuery) {
+        // First get matching client IDs
+        const { data: matchingClients } = await supabase
+          .from('clients')
+          .select('id')
+          .ilike('name', `%${searchQuery}%`);
+
+        const clientIds = matchingClients?.map(c => c.id) || [];
+
+        // Then filter missions by either label or client_id
+        query = query.or(
+          `label.ilike.%${searchQuery}%${clientIds.length ? `,client_id.in.(${clientIds.join(',')})` : ''}`
+        );
+      }
+
+      const { data, error, count } = await query
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error('Query error:', error);
+        throw error;
+      }
+
+      return {
+        missions: data || [],
+        count: count || 0,
+      };
     },
   });
 
-  // Filter missions based on search query
-  const filteredMissions = (data?.missions || []).filter((mission) => {
-    const searchTerm = searchQuery.toLowerCase();
-    return (
-      mission.label?.toLowerCase().includes(searchTerm) ||
-      mission.clients?.[0]?.name?.toLowerCase().includes(searchTerm) ||
-      mission.type?.toLowerCase().includes(searchTerm) ||
-      mission.status?.toLowerCase().includes(searchTerm)
-    );
-  });
+  const filteredMissions = data?.missions || [];
 
   const paginatedMissions = filteredMissions.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
+    (page - 1) * itemsPerPage,
+    page * itemsPerPage
   );
 
   const totalPages = Math.ceil(filteredMissions.length / itemsPerPage);
@@ -103,9 +138,9 @@ export default function Missions() {
     }
 
     pages.push(1);
-    if (currentPage > 2) pages.push('...');
-    if (currentPage !== 1 && currentPage !== totalPages) pages.push(currentPage);
-    if (currentPage < totalPages - 1) pages.push('...');
+    if (page > 2) pages.push('...');
+    if (page !== 1 && page !== totalPages) pages.push(page);
+    if (page < totalPages - 1) pages.push('...');
     if (totalPages > 1) pages.push(totalPages);
     
     return pages;
@@ -128,13 +163,20 @@ export default function Missions() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
             <h1 className="text-2xl font-bold">Nos missions</h1>
-            <Select defaultValue="2025">
-              <SelectTrigger className="w-[100px]">
-                <SelectValue />
+            <Select
+              value={selectedYear}
+              onValueChange={setSelectedYear}
+            >
+              <SelectTrigger className="w-[180px]">
+                <SelectValue placeholder="Filtrer par année" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="2025">2025</SelectItem>
-                <SelectItem value="2024">2024</SelectItem>
+                <SelectItem value="all">Toutes les années</SelectItem>
+                {years.map(year => (
+                  <SelectItem key={year} value={year.toString()}>
+                    {year}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -143,7 +185,7 @@ export default function Missions() {
             <div className="relative">
               <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Rechercher une mission, un client, un type..."
+                placeholder="Rechercher une mission, un client"
                 className="pl-8"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -151,30 +193,39 @@ export default function Missions() {
             </div>
           </div>
 
-          <Button onClick={() => setCreateFormOpen(true)}>
+          <Button onClick={() => setIsDialogOpen(true)}>
             <Plus className="h-4 w-4 mr-2" />
             Nouvelle mission
           </Button>
         </div>
 
-        <div className="rounded-lg border bg-card">
-          <MissionsList
-            missions={paginatedMissions}
-            isLoading={isLoading}
-            onMissionSelect={(mission) => {
-              setSelectedMission(mission);
-              setDetailsOpen(true);
-            }}
-          />
+        {/* Add mission count */}
+        <div className="text-sm text-muted-foreground">
+          {filteredMissions.length} mission{filteredMissions.length > 1 ? 's' : ''} trouvée{filteredMissions.length > 1 ? 's' : ''}
         </div>
+
+        {isLoading ? (
+          <TableSkeleton />
+        ) : (
+          <div className="rounded-lg border bg-card">
+            <MissionsList
+              missions={paginatedMissions}
+              isLoading={isLoading}
+              onMissionSelect={(mission) => {
+                setSelectedMission(mission);
+                setDetailsOpen(true);
+              }}
+            />
+          </div>
+        )}
 
         <div className="flex items-center justify-center mt-6 gap-2">
           <Button
             variant="outline"
             size="icon"
             className="h-10 w-10 rounded-lg"
-            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-            disabled={currentPage === 1}
+            onClick={() => setPage(p => Math.max(1, p - 1))}
+            disabled={page === 1}
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
@@ -182,11 +233,11 @@ export default function Missions() {
           {getPageNumbers().map((pageNum, index) => (
             <Button
               key={index}
-              variant={pageNum === currentPage ? "default" : "outline"}
+              variant={pageNum === page ? "default" : "outline"}
               className={`h-10 w-10 rounded-lg ${
-                pageNum === currentPage ? "bg-orange-400 hover:bg-orange-400" : ""
+                pageNum === page ? "bg-orange-400 hover:bg-orange-400" : ""
               }`}
-              onClick={() => typeof pageNum === 'number' ? setCurrentPage(pageNum) : null}
+              onClick={() => typeof pageNum === 'number' ? setPage(pageNum) : null}
               disabled={typeof pageNum !== 'number'}
             >
               {pageNum}
@@ -197,8 +248,8 @@ export default function Missions() {
             variant="outline"
             size="icon"
             className="h-10 w-10 rounded-lg"
-            onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-            disabled={currentPage === totalPages}
+            onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+            disabled={page === totalPages}
           >
             <ChevronRight className="h-4 w-4" />
           </Button>
@@ -233,6 +284,15 @@ export default function Missions() {
             }}
           />
         )}
+
+        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <DialogContent className="max-w-4xl">
+            <CreateMissionForm
+              onSuccess={() => setIsDialogOpen(false)}
+              onClose={() => setIsDialogOpen(false)}
+            />
+          </DialogContent>
+        </Dialog>
       </div>
     </Layout>
   );

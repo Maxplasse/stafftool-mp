@@ -189,16 +189,6 @@ export function KPITable({ teamId, year }: KPITableProps) {
       return (
         <div className="flex items-center gap-2">
           {name}
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger>
-                <InfoIcon className="h-4 w-4 text-muted-foreground" />
-              </TooltipTrigger>
-              <TooltipContent>
-                <p>Je n'ai pas compris ce calcul @Enzo</p>
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
         </div>
       );
     }
@@ -234,7 +224,7 @@ export function KPITable({ teamId, year }: KPITableProps) {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-md border">
+      <div className="rounded-lg border">
         <Table>
           <TableHeader>
             <TableRow>
@@ -250,7 +240,8 @@ export function KPITable({ teamId, year }: KPITableProps) {
             {updatedKpiGroups.map((group) => (
               <React.Fragment key={group.title}>
                 <TableRow 
-                  className="bg-muted/50 cursor-pointer hover:bg-muted"
+                  className="cursor-pointer hover:bg-muted"
+                  style={{ backgroundColor: 'rgba(54, 97, 246, 0.1)' }}
                   onClick={() => {
                     setExpandedGroups(prev =>
                       prev.includes(group.title)

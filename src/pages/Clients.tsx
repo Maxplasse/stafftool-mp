@@ -136,7 +136,13 @@ export default function Clients() {
         </Sheet>
       </div>
 
-      <div className="rounded-[8px] overflow-hidden">
+      {/* Update client count to use filteredClients */}
+      <div className="text-sm text-muted-foreground">
+        {filteredClients.length} client{filteredClients.length > 1 ? 's' : ''} trouvé{filteredClients.length > 1 ? 's' : ''}
+      </div>
+
+      {/* Add margin-top to the table container */}
+      <div className="rounded-[8px] overflow-hidden mt-4">
         <Table className="w-full caption-bottom text-sm">
           <TableHeader className="bg-slate-50">
             <TableRow className="h-12 hover:bg-transparent border-b">

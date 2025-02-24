@@ -471,7 +471,7 @@ export function MissionDetailsDialog({
     );
 
     return (
-      <div className="pl-8 space-y-2 max-h-[200px] overflow-y-auto">
+      <div className="pl-8 space-y-2">
         {sortedMonthlyDays.map(({ month, days }) => (
           <div key={month} className="flex items-center gap-4">
             <Select
@@ -520,6 +520,7 @@ export function MissionDetailsDialog({
           size="sm" 
           onClick={handleAddMonth}
           disabled={getAvailableMonths().length === 0}
+          className="mt-2"
         >
           <Plus className="h-4 w-4 mr-2" />
           Ajouter un mois
@@ -659,8 +660,8 @@ export function MissionDetailsDialog({
     };
 
     return (
-      <div className="h-full flex flex-col space-y-4">
-        <div className="p-4 border-b flex-shrink-0">
+      <div className="flex flex-col" style={{ height: 'calc(100vh - 300px)' }}>
+        <div className="flex-shrink-0 mb-4">
           <Select onValueChange={handleAddConsultant}>
             <SelectTrigger>
               <SelectValue placeholder="Ajouter un consultant..." />
@@ -688,9 +689,9 @@ export function MissionDetailsDialog({
           </Dialog>
         )}
 
-        <div className="flex-1 overflow-auto border rounded-lg">
+        <div className="flex-1 overflow-y-auto border rounded-lg">
           <Table>
-            <TableHeader>
+            <TableHeader className="sticky top-0 bg-white z-10">
               <TableRow>
                 <TableHead>Nom</TableHead>
                 <TableHead className="text-right">TJM</TableHead>
@@ -733,13 +734,15 @@ export function MissionDetailsDialog({
                   </TableRow>
                   {expandedRows.includes(mc.id) && (
                     <TableRow>
-                      <TableCell colSpan={5}>
-                        <MonthlyAllocations 
-                          consultantId={mc.id}
-                          monthlyDays={mc.monthly_days || []}
-                          daily_rate={mc.daily_rate}
-                          onUpdate={refetch}
-                        />
+                      <TableCell colSpan={5} className="p-0">
+                        <div className="py-4">
+                          <MonthlyAllocations 
+                            consultantId={mc.id}
+                            monthlyDays={mc.monthly_days || []}
+                            daily_rate={mc.daily_rate}
+                            onUpdate={refetch}
+                          />
+                        </div>
                       </TableCell>
                     </TableRow>
                   )}

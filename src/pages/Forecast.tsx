@@ -28,6 +28,21 @@ export default function Forecast() {
   const [expandedConsultants, setExpandedConsultants] = useState<string[]>([]);
   const { user } = useUser();
 
+  const { data: userRole } = useQuery({
+    queryKey: ["userRole", user?.id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', user?.id)
+        .single();
+      return data?.role;
+    },
+    enabled: !!user?.id
+  });
+
+  const isConsultant = userRole === 'consultant';
+
   const { data: teams } = useQuery({
     queryKey: ["teams"],
     queryFn: async () => {
@@ -79,7 +94,7 @@ export default function Forecast() {
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold">Prévisionnel</h1>
           <div className="flex gap-2">
-            {view === "all" && (
+            {!isConsultant && view === "all" && (
               <Select
                 value={selectedTeam}
                 onValueChange={setSelectedTeam}
@@ -115,44 +130,53 @@ export default function Forecast() {
           </div>
         </div>
 
-        <Tabs value={view} onValueChange={(v) => setView(v as ViewType)}>
-          <TabsList>
-            <TabsTrigger value="personal">Mon prévisionnel</TabsTrigger>
-            <TabsTrigger value="all">Tous Digi</TabsTrigger>
-            <TabsTrigger value="team">Mon équipe</TabsTrigger>
-          </TabsList>
+        {isConsultant ? (
+          <PersonalForecastView 
+            data={forecastData} 
+            year={year}
+            isLoading={isLoading}
+            error={error as Error | null}
+          />
+        ) : (
+          <Tabs value={view} onValueChange={(v) => setView(v as ViewType)}>
+            <TabsList>
+              <TabsTrigger value="personal">Mon prévisionnel</TabsTrigger>
+              <TabsTrigger value="all">Tous Digi</TabsTrigger>
+              <TabsTrigger value="team">Mon équipe</TabsTrigger>
+            </TabsList>
 
-          <TabsContent value="personal">
-            <PersonalForecastView 
-              data={forecastData} 
-              year={year}
-              isLoading={isLoading}
-              error={error as Error | null}
-            />
-          </TabsContent>
+            <TabsContent value="personal">
+              <PersonalForecastView 
+                data={forecastData} 
+                year={year}
+                isLoading={isLoading}
+                error={error as Error | null}
+              />
+            </TabsContent>
 
-          <TabsContent value="all">
-            <AllForecastView 
-              data={forecastData} 
-              year={year}
-              isLoading={isLoading}
-              error={error as Error | null}
-              selectedTeam={selectedTeam}
-              selectedTeamName={selectedTeam}
-            />
-          </TabsContent>
+            <TabsContent value="all">
+              <AllForecastView 
+                data={forecastData} 
+                year={year}
+                isLoading={isLoading}
+                error={error as Error | null}
+                selectedTeam={selectedTeam}
+                selectedTeamName={selectedTeam}
+              />
+            </TabsContent>
 
-          <TabsContent value="team">
-            <TeamForecastView 
-              data={forecastData} 
-              year={year}
-              isLoading={isLoading}
-              error={error as Error | null}
-              expandedConsultants={expandedConsultants}
-              onToggleConsultant={toggleConsultant}
-            />
-          </TabsContent>
-        </Tabs>
+            <TabsContent value="team">
+              <TeamForecastView 
+                data={forecastData} 
+                year={year}
+                isLoading={isLoading}
+                error={error as Error | null}
+                expandedConsultants={expandedConsultants}
+                onToggleConsultant={toggleConsultant}
+              />
+            </TabsContent>
+          </Tabs>
+        )}
       </div>
     </Layout>
   );
