@@ -2,43 +2,54 @@ import {
   startOfMonth, 
   endOfMonth, 
   addDays, 
-  isWeekend 
+  isWeekend,
+  getYear
 } from 'date-fns';
 
-// French holidays for 2024-2025
-export const FRENCH_HOLIDAYS = [
-  // 2024
-  new Date(2024, 0, 1),  // Jour de l'An
-  new Date(2024, 3, 1),  // Lundi de Pâques
-  new Date(2024, 4, 1),  // Fête du Travail
-  new Date(2024, 4, 8),  // Victoire 1945
-  new Date(2024, 4, 9),  // Ascension
-  new Date(2024, 4, 20), // Lundi de Pentecôte
-  new Date(2024, 6, 14), // Fête Nationale
-  new Date(2024, 7, 15), // Assomption
-  new Date(2024, 10, 1), // Toussaint
-  new Date(2024, 10, 11),// Armistice 1918
-  new Date(2024, 11, 25),// Noël
-  // 2025
-  new Date(2025, 0, 1),  // Jour de l'An
-  new Date(2025, 3, 21), // Lundi de Pâques
-  new Date(2025, 4, 1),  // Fête du Travail
-  new Date(2025, 4, 8),  // Victoire 1945
-  new Date(2025, 4, 29), // Ascension
-  new Date(2025, 5, 9),  // Lundi de Pentecôte
-  new Date(2025, 6, 14), // Fête Nationale
-  new Date(2025, 7, 15), // Assomption
-  new Date(2025, 10, 1), // Toussaint
-  new Date(2025, 10, 11),// Armistice 1918
-  new Date(2025, 11, 25),// Noël
-];
+export function getFrenchHolidays(year: number): Date[] {
+  // Fixed holidays for any year
+  const fixedHolidays = [
+    `${year}-01-01`, // New Year's Day
+    `${year}-05-01`, // Labor Day
+    `${year}-05-08`, // Victory in Europe Day
+    `${year}-07-14`, // Bastille Day
+    `${year}-08-15`, // Assumption Day
+    `${year}-11-01`, // All Saints' Day
+    `${year}-11-11`, // Armistice Day
+    `${year}-12-25`, // Christmas Day
+  ];
+
+  // Easter-based holidays for each year
+  const easterBasedHolidays: Record<number, string[]> = {
+    2024: ["2024-04-01", "2024-05-09", "2024-05-20"], // Easter Monday, Ascension, Pentecost
+    2025: ["2025-04-21", "2025-05-29", "2025-06-09"],
+    2026: ["2026-04-06", "2026-05-14", "2026-05-25"],
+    2027: ["2027-03-29", "2027-05-06", "2027-05-17"],
+    2028: ["2028-04-17", "2028-05-25", "2028-06-05"],
+    2029: ["2029-04-02", "2029-05-10", "2029-05-21"],
+    2030: ["2030-04-22", "2030-05-30", "2030-06-10"]
+  };
+
+  // Combine fixed and Easter-based holidays for the requested year
+  const allHolidays = [
+    ...fixedHolidays,
+    ...(easterBasedHolidays[year] || [])
+  ];
+
+  return allHolidays.map(date => new Date(date));
+}
 
 export function isHoliday(date: Date): boolean {
-  return FRENCH_HOLIDAYS.some(holiday => 
+  const holidays = getFrenchHolidays(date.getFullYear());
+  return holidays.some(holiday => 
     holiday.getDate() === date.getDate() &&
     holiday.getMonth() === date.getMonth() &&
     holiday.getFullYear() === date.getFullYear()
   );
+}
+
+export function isWorkingDay(date: Date): boolean {
+  return !isWeekend(date) && !isHoliday(date);
 }
 
 export function getWorkingDaysInMonth(year: number, month: number): number {

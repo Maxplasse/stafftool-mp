@@ -12,8 +12,9 @@ import { supabase } from '@/integrations/supabase/client';
 import { CalendarIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fr } from 'date-fns/locale';
-import { DayPicker } from "react-day-picker";
+import { DayPicker, DateRange } from "react-day-picker";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { isWorkingDay } from '@/lib/utils/holidays';
 
 type DurationType = 'half_day' | 'full_day' | 'multiple_days';
 
@@ -26,8 +27,7 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
   const [type, setType] = useState<AbsenceType>();
   const [durationType, setDurationType] = useState<DurationType>('full_day');
   const [date, setDate] = useState<Date>();
-  const [startDate, setStartDate] = useState<Date>();
-  const [endDate, setEndDate] = useState<Date>();
+  const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [halfDayPeriod, setHalfDayPeriod] = useState<'morning' | 'afternoon'>('morning');
   const { toast } = useToast();
 
@@ -36,13 +36,38 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
       case 'half_day':
         return 0.5;
       case 'full_day':
-        return 1;
+        return isWorkingDay(date!) ? 1 : 0;
       case 'multiple_days':
-        if (!startDate || !endDate) return 0;
-        return differenceInBusinessDays(endDate, startDate) + 1;
+        if (!dateRange?.from || !dateRange?.to) return 0;
+        let count = 0;
+        const current = new Date(dateRange.from);
+        while (current <= dateRange.to) {
+          if (isWorkingDay(current)) {
+            count++;
+          }
+          current.setDate(current.getDate() + 1);
+        }
+        return count;
       default:
         return 0;
     }
+  };
+
+  const generateDatesList = (startDate: Date, endDate: Date): string[] => {
+    const dates: string[] = [];
+    const currentDate = new Date(startDate);
+    currentDate.setHours(12);
+    const finalDate = new Date(endDate);
+    finalDate.setHours(12);
+    
+    while (currentDate <= finalDate) {
+      if (isWorkingDay(currentDate)) {
+        const formattedDate = currentDate.toISOString().split('T')[0];
+        dates.push(formattedDate);
+      }
+      currentDate.setDate(currentDate.getDate() + 1);
+    }
+    return dates;
   };
 
   const handleSubmit = async () => {
@@ -65,7 +90,7 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
         return;
       }
 
-      if (durationType === 'multiple_days' && (!startDate || !endDate)) {
+      if (durationType === 'multiple_days' && (!dateRange?.from || !dateRange?.to)) {
         toast({
           title: "Erreur",
           description: "Veuillez sélectionner une période",
@@ -89,13 +114,24 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('No user found');
 
+      const fixDate = (d: Date) => {
+        const date = new Date(d);
+        date.setHours(12);
+        return date.toISOString();
+      };
+
+      const dates_list = durationType === 'multiple_days' 
+        ? generateDatesList(dateRange!.from, dateRange!.to)
+        : generateDatesList(date!, date!);
+
       const { error: rpcError } = await supabase.rpc('create_absence', {
         p_user_id: user.id,
         p_type: type,
-        p_start_date: (durationType === 'multiple_days' ? startDate : date)?.toISOString(),
-        p_end_date: (durationType === 'multiple_days' ? endDate : date)?.toISOString(),
+        p_start_date: durationType === 'multiple_days' ? fixDate(dateRange!.from) : fixDate(date!),
+        p_end_date: durationType === 'multiple_days' ? fixDate(dateRange!.to) : fixDate(date!),
         p_half_day: durationType === 'half_day' ? halfDayPeriod : null,
-        p_days_count: daysCount
+        p_days_count: daysCount,
+        p_dates_list: dates_list
       });
 
       if (rpcError) throw rpcError;
@@ -169,7 +205,8 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
                 selected={date}
                 onSelect={setDate}
                 locale={fr}
-                showOutsideDays={false}
+                showOutsideDays={true}
+                weekStartsOn={1}
                 className="border-none"
                 classNames={{
                   months: "flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0",
@@ -181,14 +218,14 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
                   nav_button_previous: "absolute left-1",
                   nav_button_next: "absolute right-1",
                   table: "w-full border-collapse space-y-1",
-                  head_row: "flex",
-                  head_cell: "text-muted-foreground rounded-md w-8 font-normal text-[0.8rem]",
-                  row: "flex w-full mt-2",
-                  cell: "text-center text-sm p-0 relative [&:has([aria-selected])]:bg-accent first:[&:has([aria-selected])]:rounded-l-md last:[&:has([aria-selected])]:rounded-r-md focus-within:relative focus-within:z-20",
-                  day: "h-8 w-8 p-0 font-normal aria-selected:opacity-100",
+                  head_row: "flex w-full justify-between",
+                  head_cell: "text-muted-foreground rounded-md w-9 font-normal text-[0.8rem] text-center",
+                  row: "flex w-full mt-2 justify-between",
+                  cell: "relative p-0 text-center text-sm focus-within:relative focus-within:z-20",
+                  day: "h-9 w-9 p-0 font-normal hover:bg-accent hover:text-accent-foreground",
                   day_selected: "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground",
                   day_today: "bg-accent text-accent-foreground",
-                  day_outside: "text-muted-foreground opacity-50",
+                  day_outside: "text-muted-foreground opacity-50 aria-hidden:hidden",
                   day_disabled: "text-muted-foreground opacity-50",
                   day_range_middle: "aria-selected:bg-accent aria-selected:text-accent-foreground",
                   day_hidden: "invisible",
@@ -218,112 +255,68 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
 
       {durationType === 'multiple_days' && (
         <div className="space-y-4">
-          <div>
-            <Label>Date de début</Label>
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="outline"
-                  className={cn(
-                    "w-full justify-start text-left font-normal",
-                    !startDate && "text-muted-foreground"
-                  )}
-                >
-                  <CalendarIcon className="mr-2 h-4 w-4" />
-                  {startDate ? format(startDate, "dd/MM/yyyy") : "jj/mm/aaaa"}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-auto p-0">
-                <DayPicker
-                  mode="single"
-                  selected={startDate}
-                  onSelect={setStartDate}
-                  locale={fr}
-                  showOutsideDays={false}
-                  className="border-none"
-                  classNames={{
-                    months: "flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0",
-                    month: "space-y-4",
-                    caption: "flex justify-center pt-1 relative items-center",
-                    caption_label: "text-sm font-medium",
-                    nav: "space-x-1 flex items-center",
-                    nav_button: "h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100",
-                    nav_button_previous: "absolute left-1",
-                    nav_button_next: "absolute right-1",
-                    table: "w-full border-collapse space-y-1",
-                    head_row: "flex",
-                    head_cell: "text-muted-foreground rounded-md w-8 font-normal text-[0.8rem]",
-                    row: "flex w-full mt-2",
-                    cell: "text-center text-sm p-0 relative [&:has([aria-selected])]:bg-accent first:[&:has([aria-selected])]:rounded-l-md last:[&:has([aria-selected])]:rounded-r-md focus-within:relative focus-within:z-20",
-                    day: "h-8 w-8 p-0 font-normal aria-selected:opacity-100",
-                    day_selected: "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground",
-                    day_today: "bg-accent text-accent-foreground",
-                    day_outside: "text-muted-foreground opacity-50",
-                    day_disabled: "text-muted-foreground opacity-50",
-                    day_range_middle: "aria-selected:bg-accent aria-selected:text-accent-foreground",
-                    day_hidden: "invisible",
-                  }}
-                  components={{
-                    IconLeft: ({ ...props }) => <ChevronLeftIcon className="h-4 w-4" />,
-                    IconRight: ({ ...props }) => <ChevronRightIcon className="h-4 w-4" />,
-                  }}
-                />
-              </PopoverContent>
-            </Popover>
-          </div>
-          <div>
-            <Label>Date de fin</Label>
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="outline"
-                  className={cn(
-                    "w-full justify-start text-left font-normal",
-                    !endDate && "text-muted-foreground"
-                  )}
-                >
-                  <CalendarIcon className="mr-2 h-4 w-4" />
-                  {endDate ? format(endDate, "dd/MM/yyyy") : "jj/mm/aaaa"}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-auto p-0">
-                <DayPicker
-                  mode="single"
-                  selected={endDate}
-                  onSelect={setEndDate}
-                  locale={fr}
-                  showOutsideDays={false}
-                  className="border-none"
-                  classNames={{
-                    months: "flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0",
-                    month: "space-y-4",
-                    caption: "flex justify-center pt-1 relative items-center",
-                    caption_label: "text-sm font-medium",
-                    nav: "space-x-1 flex items-center",
-                    nav_button: "h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100",
-                    nav_button_previous: "absolute left-1",
-                    nav_button_next: "absolute right-1",
-                    table: "w-full border-collapse space-y-1",
-                    head_row: "flex",
-                    head_cell: "text-muted-foreground rounded-md w-8 font-normal text-[0.8rem]",
-                    row: "flex w-full mt-2",
-                    cell: "text-center text-sm p-0 relative [&:has([aria-selected])]:bg-accent first:[&:has([aria-selected])]:rounded-l-md last:[&:has([aria-selected])]:rounded-r-md focus-within:relative focus-within:z-20",
-                    day: "h-8 w-8 p-0 font-normal aria-selected:opacity-100",
-                    day_selected: "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground",
-                    day_today: "bg-accent text-accent-foreground",
-                    day_outside: "text-muted-foreground opacity-50",
-                    day_disabled: "text-muted-foreground opacity-50",
-                    day_range_middle: "aria-selected:bg-accent aria-selected:text-accent-foreground",
-                    day_hidden: "invisible",
-                  }}
-                  components={{
-                    IconLeft: ({ ...props }) => <ChevronLeftIcon className="h-4 w-4" />,
-                    IconRight: ({ ...props }) => <ChevronRightIcon className="h-4 w-4" />,
-                  }}
-                />
-              </PopoverContent>
-            </Popover>
-          </div>
+          <Label>Période</Label>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                variant="outline"
+                className={cn(
+                  "w-full justify-start text-left font-normal",
+                  !dateRange && "text-muted-foreground"
+                )}
+              >
+                <CalendarIcon className="mr-2 h-4 w-4" />
+                {dateRange?.from ? (
+                  dateRange.to ? (
+                    <>
+                      {format(dateRange.from, "dd/MM/yyyy")} - {format(dateRange.to, "dd/MM/yyyy")}
+                    </>
+                  ) : (
+                    format(dateRange.from, "dd/MM/yyyy")
+                  )
+                ) : (
+                  "Sélectionner les dates"
+                )}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-auto p-0">
+              <DayPicker
+                mode="range"
+                selected={dateRange}
+                onSelect={setDateRange}
+                locale={fr}
+                showOutsideDays={true}
+                weekStartsOn={1}
+                className="border-none"
+                classNames={{
+                  months: "flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0",
+                  month: "space-y-4",
+                  caption: "flex justify-center pt-1 relative items-center",
+                  caption_label: "text-sm font-medium",
+                  nav: "space-x-1 flex items-center",
+                  nav_button: "h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100",
+                  nav_button_previous: "absolute left-1",
+                  nav_button_next: "absolute right-1",
+                  table: "w-full border-collapse space-y-1",
+                  head_row: "flex w-full justify-between",
+                  head_cell: "text-muted-foreground rounded-md w-9 font-normal text-[0.8rem] text-center",
+                  row: "flex w-full mt-2 justify-between",
+                  cell: "relative p-0 text-center text-sm focus-within:relative focus-within:z-20",
+                  day: "h-9 w-9 p-0 font-normal hover:bg-accent hover:text-accent-foreground",
+                  day_selected: "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground",
+                  day_today: "bg-accent text-accent-foreground",
+                  day_outside: "text-muted-foreground opacity-50 aria-hidden:hidden",
+                  day_disabled: "text-muted-foreground opacity-50",
+                  day_range_middle: "aria-selected:bg-accent aria-selected:text-accent-foreground",
+                  day_hidden: "invisible",
+                }}
+                components={{
+                  IconLeft: ({ ...props }) => <ChevronLeftIcon className="h-4 w-4" />,
+                  IconRight: ({ ...props }) => <ChevronRightIcon className="h-4 w-4" />,
+                }}
+              />
+            </PopoverContent>
+          </Popover>
         </div>
       )}
 

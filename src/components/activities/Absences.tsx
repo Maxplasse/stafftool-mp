@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/table";
 import { cn } from '@/lib/utils';
 import { Icons } from '@/components/icons';
+import { useQueryClient } from '@tanstack/react-query';
 
 export default function Absences() {
   const [isOpen, setIsOpen] = useState(false);
@@ -24,15 +25,22 @@ export default function Absences() {
   const [date, setDate] = useState<Date>(new Date());
   const [selectedDates, setSelectedDates] = useState<Date[]>([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const queryClient = useQueryClient();
 
   const isAbsenceDay = (day: Date) => {
     if (!absences) return false;
     
     return absences.some(absence => {
       const startDate = new Date(absence.start_date);
-      const endDate = new Date(absence.end_date);
+      startDate.setHours(0, 0, 0, 0);  // Set to start of day
       
-      return isWithinInterval(day, { start: startDate, end: endDate });
+      const endDate = new Date(absence.end_date);
+      endDate.setHours(23, 59, 59, 999);  // Set to end of day
+      
+      const checkDate = new Date(day);
+      checkDate.setHours(12, 0, 0, 0);  // Set to noon to avoid timezone issues
+      
+      return isWithinInterval(checkDate, { start: startDate, end: endDate });
     });
   };
 
@@ -43,6 +51,12 @@ export default function Absences() {
       case 'rejected': return 'bg-red-100 text-red-800';
       default: return 'bg-gray-100 text-gray-800';
     }
+  };
+
+  const handleAbsenceSuccess = () => {
+    setIsOpen(false);
+    queryClient.invalidateQueries(['absences']);
+    queryClient.invalidateQueries(['absence-balances']);
   };
 
   if (isLoading) {
@@ -77,7 +91,10 @@ export default function Absences() {
               <SheetHeader>
                 <SheetTitle>Nouvelle absence</SheetTitle>
               </SheetHeader>
-              <AbsenceForm onSuccess={() => setIsOpen(false)} balances={balances || []} />
+              <AbsenceForm 
+                onSuccess={handleAbsenceSuccess} 
+                balances={balances || []} 
+              />
             </SheetContent>
           </Sheet>
         </div>
@@ -119,6 +136,8 @@ export default function Absences() {
           selected={selectedDates}
           onSelect={setSelectedDates}
           className="rounded-md border"
+          locale={fr}
+          weekStartsOn={1}
           disabled={(date) => date.getDay() === 0 || date.getDay() === 6}
           components={{
             Day: ({ date, ...props }) => {

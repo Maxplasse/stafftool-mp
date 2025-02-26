@@ -18,6 +18,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { CRADialog } from "@/components/activities/CRADialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import Absences from "@/components/activities/Absences";
+import { useQueryClient } from '@tanstack/react-query';
+import { AbsenceForm } from "@/components/activities/AbsenceForm";
+import { useAbsences } from "@/hooks/useAbsences";
 
 interface Mission {
   id: string;  // mission_consultant id
@@ -45,6 +48,8 @@ export default function Activities() {
   const { toast } = useToast();
   const [isUpdatingReminders, setIsUpdatingReminders] = useState(false);
   const [selectedMission, setSelectedMission] = useState<{ id: string; label: string } | null>(null);
+  const queryClient = useQueryClient();
+  const { balances } = useAbsences();
 
   const handleMonthChange = (month: Date) => {
     setSelectedMonth(month.getMonth() + 1);
@@ -131,6 +136,7 @@ export default function Activities() {
 
   const selectedMonthFromFilter = new Date(selectedYear, selectedMonth - 1);
 
+
   return (
     <div className="animate-fade-in space-y-8">
       <div className="flex items-center justify-between">
@@ -186,7 +192,9 @@ export default function Activities() {
         </TabsContent>
 
         <TabsContent value="absence">
-          <Absences />
+          <div className="space-y-6">
+            <Absences />
+          </div>
         </TabsContent>
       </Tabs>
 

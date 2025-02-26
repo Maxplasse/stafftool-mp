@@ -57,11 +57,11 @@ export default function Dashboard() {
                       <p className="text-sm font-medium text-muted-foreground">
                         NB Collab Cible
                       </p>
-                      <div className="flex items-baseline justify-between">
+                      <div className="items-baseline justify-between">
                         <h2 className="text-3xl font-bold">
                           {(kpiData?.nbCollabReel[12] || 0).toFixed(1)}
                         </h2>
-                        <p className="text-sm text-muted-foreground">
+                        <p className="mt-2 text-sm text-muted-foreground">
                           Cible: {(kpiData?.nbCollabCible[12] || 0).toFixed(1)}
                         </p>
                       </div>
@@ -110,7 +110,7 @@ export default function Dashboard() {
                   <CardContent className="pt-6">
                     <div className="space-y-2">
                       <p className="text-sm font-medium text-muted-foreground">
-                        Taux (en %)
+                        Taux moyen annuel (en %)
                       </p>
                       <div className="flex flex-col gap-1">
                         <div className="flex items-baseline justify-between">

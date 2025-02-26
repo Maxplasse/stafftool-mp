@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { differenceInBusinessDays, endOfMonth, startOfMonth, isWithinInterval } from "date-fns";
+import { differenceInBusinessDays, endOfMonth, startOfMonth, isWithinInterval, getDaysInMonth } from "date-fns";
 import { getWorkingDaysInMonth } from '@/lib/utils/holidays';
 
 // Helper function to calculate prorata for a consultant in a given month
@@ -53,6 +53,32 @@ const calculateAverage = (values: number[]) => {
     : 0;
 };
 
+// Helper function to distribute absence days across months
+const getAbsenceDaysForMonth = (absence: { 
+  dates_list: string[]; 
+  days_count: number;
+}, monthIndex: number): number => {
+  if (!absence.dates_list?.length) return 0;
+
+  // Check if we have a half day (decimal in days_count)
+  const hasHalfDay = absence.days_count % 1 !== 0;
+  
+  // Filter dates for the given month
+  const datesInMonth = absence.dates_list.filter(dateStr => {
+    const date = new Date(dateStr);
+    return date.getMonth() === monthIndex;
+  });
+
+  if (!datesInMonth.length) return 0;
+
+  // If the last day in dates_list is in this month and we have a half day
+  if (hasHalfDay && datesInMonth.includes(absence.dates_list[absence.dates_list.length - 1])) {
+    return datesInMonth.length - 0.5;
+  }
+
+  return datesInMonth.length;
+};
+
 export function useKPIData(teamId: string | null, year: number) {
   return useQuery({
     queryKey: ['kpi-data', teamId, year],
@@ -76,11 +102,37 @@ export function useKPIData(teamId: string | null, year: number) {
         }
 
         // Fetch absences data
-        const { data: absences } = await supabase
+        const query = supabase
           .from('absences')
-          .select('start_date, days_count')
+          .select('start_date, end_date, days_count, status, dates_list')
+          .eq('status', 'approved')
           .gte('start_date', `${year}-01-01`)
-          .lte('start_date', `${year}-12-31`);
+          .lte('end_date', `${year}-12-31`);
+
+        // If team is specified, filter by team
+        if (teamName) {
+          query.eq('profiles.team', teamName);
+        }
+
+        const { data: absences, error: absencesError } = await query;
+
+        console.log('Absences query with team filter:', { 
+          teamName,
+          data: absences, 
+          error: absencesError 
+        });
+
+        // If we get data, then add the date filters
+        if (absences && absences.length > 0) {
+          const { data: filteredAbsences } = await supabase
+            .from('absences')
+            .select('start_date, end_date, days_count, status, dates_list')
+            .eq('status', 'approved')
+            .gte('start_date', `${year}-01-01`)
+            .lte('start_date', `${year}-12-31`);
+
+          console.log('Filtered absences:', filteredAbsences);
+        }
 
         // Fetch targets, consultants, and missions in parallel
         const [targetsResult, consultantsResult, missionsQueryResult] = await Promise.all([
@@ -330,15 +382,6 @@ export function useKPIData(teamId: string | null, year: number) {
               ?.filter(md => md.month === monthStr)
               ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0;
 
-            // Debug log for January
-            if (index === 0) {
-              console.log('Mission days:', {
-                missionId: mission.id,
-                monthStr,
-                daysForMonth
-              });
-            }
-
             return total + daysForMonth;
           }, 0);
 
@@ -428,13 +471,19 @@ export function useKPIData(teamId: string | null, year: number) {
 
         const CACibleYearTotal = monthlyCACible.reduce((sum, revenue) => sum + revenue, 0);
 
-        // Calculate rates for each month
+        // Calculate rates for each month and yearly totals
         const monthlyRates = monthlyWorkingDays.map((workingDays, index) => {
           const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
           
+          // Get absences for this month
+          const absenceDays = absences
+            ?.reduce((total, absence) => total + getAbsenceDaysForMonth(absence, index), 0) || 0;
+
+          // Calculate number of CR HA (consultants minus 3)
+          const nbCRHA = Math.max(0, monthlyConsultants[index] - 3);
+
           // Calculate billable days (excluding internal missions and pipeline)
           const billableDaysWithoutPipe = missionsData.reduce((total, mission) => {
-            // Skip if mission is internal or pipeline
             if (mission.mission?.type === 'internal' || mission.mission?.status === 'pipeline') {
               return total;
             }
@@ -448,7 +497,6 @@ export function useKPIData(teamId: string | null, year: number) {
 
           // Calculate billable days (excluding only internal missions)
           const billableDaysWithPipe = missionsData.reduce((total, mission) => {
-            // Skip if mission is internal
             if (mission.mission?.type === 'internal') {
               return total;
             }
@@ -462,7 +510,6 @@ export function useKPIData(teamId: string | null, year: number) {
 
           // Calculate all days (including internal missions)
           const allDays = missionsData.reduce((total, mission) => {
-            // No filtering - include all missions
             const monthlyDays = typeof mission.monthly_days === 'string' 
               ? JSON.parse(mission.monthly_days) 
               : mission.monthly_days;
@@ -471,34 +518,19 @@ export function useKPIData(teamId: string | null, year: number) {
               ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
           }, 0);
 
-          // Get absences for this month
-          const absenceDays = absences
-            ?.filter(absence => {
-              const absenceMonth = new Date(absence.start_date).getMonth();
-              return absenceMonth === index;
-            })
-            ?.reduce((total, absence) => total + absence.days_count, 0) || 0;
-
-          // Calculate total possible days (working days * NB CR HA - absences)
-          const totalPossibleDays = (workingDays * monthlyConsultants[index]) - absenceDays;
+          // Calculate total possible days (working days * CR HA) - absences
+          const totalPossibleDays = (workingDays * nbCRHA) - absenceDays;
 
           // Debug log for January
           if (index === 0) {
-            console.log('Mission types breakdown:', missionsData.map(m => ({
-              id: m.id,
-              type: m.mission?.type,
-              status: m.mission?.status,
-              days: m.monthly_days
-            })));
-            
-            console.log('January calculations:', {
-              billableDaysWithoutPipe,
-              billableDaysWithPipe,
-              allDays,
+            console.log('January 2024 Rate Calculations:', {
               workingDays,
               consultants: monthlyConsultants[index],
+              nbCRHA,
               absenceDays,
-              totalPossibleDays
+              totalPossibleDays,
+              billableDaysWithoutPipe,
+              tauxFacturationHorsPipe: `${billableDaysWithoutPipe} / ${totalPossibleDays} * 100`
             });
           }
 
@@ -508,6 +540,55 @@ export function useKPIData(teamId: string | null, year: number) {
             prod: Math.round((allDays / totalPossibleDays) * 100)
           };
         });
+
+        // Calculate yearly totals using the same logic as monthly
+        const yearlyBillableDaysWithoutPipe = missionsData.reduce((total, mission) => {
+          if (mission.mission?.type === 'internal' || mission.mission?.status === 'pipeline') {
+            return total;
+          }
+          const monthlyDays = typeof mission.monthly_days === 'string' 
+            ? JSON.parse(mission.monthly_days) 
+            : mission.monthly_days;
+          return total + (monthlyDays
+            ?.filter(md => md.month.startsWith(year.toString()))
+            ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
+        }, 0);
+
+        const yearlyBillableDaysWithPipe = missionsData.reduce((total, mission) => {
+          if (mission.mission?.type === 'internal') {
+            return total;
+          }
+          const monthlyDays = typeof mission.monthly_days === 'string' 
+            ? JSON.parse(mission.monthly_days) 
+            : mission.monthly_days;
+          return total + (monthlyDays
+            ?.filter(md => md.month.startsWith(year.toString()))
+            ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
+        }, 0);
+
+        const yearlyAllDays = missionsData.reduce((total, mission) => {
+          const monthlyDays = typeof mission.monthly_days === 'string' 
+            ? JSON.parse(mission.monthly_days) 
+            : mission.monthly_days;
+          return total + (monthlyDays
+            ?.filter(md => md.month.startsWith(year.toString()))
+            ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
+        }, 0);
+
+        // Calculate yearly absence days
+        const yearlyAbsenceDays = absences
+          ?.reduce((total, absence) => total + absence.days_count, 0) || 0;
+
+        // Calculate yearly total possible days using CR HA
+        const yearlyNbCRHA = Math.max(0, consultantYearTotal - 3);
+        const yearlyTotalPossibleDays = (yearlyWorkingDays * yearlyNbCRHA) - yearlyAbsenceDays;
+
+        // Calculate yearly rates
+        const yearlyRates = {
+          withoutPipe: Math.round((yearlyBillableDaysWithoutPipe / yearlyTotalPossibleDays) * 100),
+          withPipe: Math.round((yearlyBillableDaysWithPipe / yearlyTotalPossibleDays) * 100),
+          prod: Math.round((yearlyAllDays / yearlyTotalPossibleDays) * 100)
+        };
 
         // At the start of the calculation
         console.log('Full mission data example:', missionsData[0]);
@@ -522,20 +603,13 @@ export function useKPIData(teamId: string | null, year: number) {
         const monthlyRevenuePerConsultantNew = monthlyCAVA.map((revenue, index) => {
           const workingDays = monthlyWorkingDays[index];
           const absenceDays = absences
-            ?.filter(absence => {
-              const absenceMonth = new Date(absence.start_date).getMonth();
-              return absenceMonth === index;
-            })
-            ?.reduce((total, absence) => total + absence.days_count, 0) || 0;
+            ?.reduce((total, absence) => total + getAbsenceDaysForMonth(absence, index), 0) || 0;
 
           const nbCRHA = Math.max(0, monthlyConsultants[index] - 3 - (absenceDays / workingDays));
           return nbCRHA > 0 ? Math.round(revenue / nbCRHA) : 0;
         });
 
         // Yearly average calculation with absence adjustment
-        const yearlyAbsenceDays = absences
-          ?.reduce((total, absence) => total + absence.days_count, 0) || 0;
-
         const yearlyRevenuePerConsultant = consultantYearTotal > 3 
           ? Math.round(CAVAYearTotal / (consultantYearTotal - 3 - (yearlyAbsenceDays / yearlyWorkingDays)))
           : 0;
@@ -553,9 +627,9 @@ export function useKPIData(teamId: string | null, year: number) {
           workingDays: [...monthlyWorkingDays, yearlyWorkingDays],
           cava: [...monthlyCAVA, CAVAYearTotal],
           caCible: [...monthlyCACible, CACibleYearTotal],
-          tauxFacturationHorsPipe: [...monthlyRates.map(r => r.withoutPipe), calculateAverage(monthlyRates.map(r => r.withoutPipe))],
-          tauxFacturationAvecPipe: [...monthlyRates.map(r => r.withPipe), calculateAverage(monthlyRates.map(r => r.withPipe))],
-          tauxProd: [...monthlyRates.map(r => r.prod), calculateAverage(monthlyRates.map(r => r.prod))]
+          tauxFacturationHorsPipe: [...monthlyRates.map(r => r.withoutPipe), yearlyRates.withoutPipe],
+          tauxFacturationAvecPipe: [...monthlyRates.map(r => r.withPipe), yearlyRates.withPipe],
+          tauxProd: [...monthlyRates.map(r => r.prod), yearlyRates.prod]
         };
       } catch (error) {
         console.error('Error in useKPIData:', error);

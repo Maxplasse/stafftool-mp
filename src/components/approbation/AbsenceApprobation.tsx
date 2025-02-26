@@ -62,6 +62,21 @@ const AbsenceApprobation = () => {
     }
   };
 
+  // Helper function to generate dates list (excluding weekends)
+  const generateDatesList = (startDate: Date, endDate: Date): string[] => {
+    const dates: string[] = [];
+    const currentDate = new Date(startDate);
+    
+    while (currentDate <= endDate) {
+      // Only add weekdays (0 = Sunday, 6 = Saturday)
+      if (currentDate.getDay() !== 0 && currentDate.getDay() !== 6) {
+        dates.push(currentDate.toISOString().split('T')[0]);
+      }
+      currentDate.setDate(currentDate.getDate() + 1);
+    }
+    return dates;
+  };
+
   if (error) {
     console.error('AbsenceApprobation error:', error);
     return (

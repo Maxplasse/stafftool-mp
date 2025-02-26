@@ -242,7 +242,7 @@ export function KPITable({ teamId, year }: KPITableProps) {
                 <InfoIcon className="h-4 w-4 text-muted-foreground" />
               </TooltipTrigger>
               <TooltipContent>
-                <p>Intégrer dans le portail admin</p>
+                <p>Exclusion des absences</p>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
