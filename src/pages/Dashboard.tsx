@@ -75,13 +75,13 @@ export default function Dashboard() {
                       <p className="text-sm font-medium text-muted-foreground">
                         CAVA
                       </p>
-                      <div className="flex items-baseline justify-between">
+                      <div className="items-baseline justify-between">
                         <p className="text-4xl font-bold">
                           {((kpiData?.cava?.[12] || 0) / 1000).toLocaleString(undefined, {
                             maximumFractionDigits: 0
                           })}k€
                         </p>
-                        <p className="text-sm text-muted-foreground">
+                        <p className="mt-2 text-sm text-muted-foreground">
                           Cible: {((kpiData?.caCible?.[12] || 0) / 1000).toLocaleString(undefined, {
                             maximumFractionDigits: 0
                           })}k€
@@ -110,24 +110,24 @@ export default function Dashboard() {
                   <CardContent className="pt-6">
                     <div className="space-y-2">
                       <p className="text-sm font-medium text-muted-foreground">
-                        Taux de facturation
+                        Taux (en %)
                       </p>
                       <div className="flex flex-col gap-1">
                         <div className="flex items-baseline justify-between">
-                          <p>Sans pipe</p>
-                          <p className="text-red-500">
+                          <p>Factu sans pipe</p>
+                          <p className="">
                             {(kpiData?.tauxFacturationHorsPipe?.[12] || 0).toFixed(2)}%
                           </p>
                         </div>
                         <div className="flex items-baseline justify-between">
-                          <p>Avec pipe</p>
-                          <p className="text-red-500">
+                          <p>Factu avec pipe</p>
+                          <p className="">
                             {(kpiData?.tauxFacturationAvecPipe?.[12] || 0).toFixed(2)}%
                           </p>
                         </div>
                         <div className="flex items-baseline justify-between">
                           <p>Production</p>
-                          <p className="text-red-500">
+                          <p className="">
                             {(kpiData?.tauxProd?.[12] || 0).toFixed(2)}%
                           </p>
                         </div>

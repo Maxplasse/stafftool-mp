@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useEffect } from 'react';
 import {
   Table,
   TableBody,
@@ -65,6 +65,26 @@ export const kpiGroups: KPIGroup[] = [
 
 const months = ["Janv.", "Fév.", "Mars", "Avril", "Mai", "Juin", "Juillet", "Aout", "Sept.", "Oct.", "Nov.", "Dec.", "Total"];
 
+interface KPIData {
+  nbCollabCible: any[];
+  nbCollabReel: number[];
+  revenueCLT: number[];
+  tjm: number[];
+  workingDays: number[];
+  cava: any[];
+  caCible: number[];
+  tauxFacturationHorsPipe: number[];
+  tauxFacturationAvecPipe: number[];
+  tauxProd: number[];
+  missions: Array<{
+    mission_consultants: Array<{
+      monthly_days: Array<{ month: string; days: number }>;
+      daily_rate: number;
+    }>;
+  }>;
+  revenueCLTNew: number[];
+}
+
 interface KPITableProps {
   teamId: string | null;
   year: number;
@@ -81,6 +101,10 @@ export function KPITable({ teamId, year }: KPITableProps) {
   // Update the kpiGroups with dynamic data
   const updatedKpiGroups = useMemo(() => {
     if (!kpiData) return kpiGroups;
+
+    // Add logging here
+    console.log('KPI Data:', kpiData);
+    console.log('TJM values:', kpiData?.tjm);
 
     return kpiGroups.map(group => {
       if (group.title === "Collaborateurs") {
@@ -110,11 +134,20 @@ export function KPITable({ teamId, year }: KPITableProps) {
             if (metric.name === "Revenue par CLT") {
               return { ...metric, values: kpiData.revenueCLT || metric.values };
             }
+            if (metric.name === "Revenue par CLT (new)") {
+              return { ...metric, values: kpiData.revenueCLTNew || metric.values };
+            }
             return metric;
           })
         };
       }
       if (group.title === "Temps") {
+        group.metrics.forEach(metric => {
+          if (metric.name === "TJM") {
+            console.log('TJM metric values:', metric.values);
+            console.log('TJM calculation source:', metric);
+          }
+        });
         return {
           ...group,
           metrics: group.metrics.map(metric => {
@@ -165,6 +198,13 @@ export function KPITable({ teamId, year }: KPITableProps) {
     });
   }, [kpiData]);
 
+  // First, let's add logging to see what data we're receiving
+  useEffect(() => {
+    console.log('KPI Data:', kpiData);
+    // Log the TJM values specifically
+    console.log('TJM values:', kpiData?.tjm);
+  }, [kpiData]);
+
   const formatValue = (value: number | string, metricName: string) => {
     if (typeof value === "number") {
       // Regular percentage for CA%
@@ -175,7 +215,7 @@ export function KPITable({ teamId, year }: KPITableProps) {
       if (metricName === "Taux de facturation hors pipe" || 
           metricName === "Taux de facturation avec pipe" || 
           metricName === "Taux de prod") {
-        return <span className="text-red-500">{value}%</span>;
+        return <span className="">{value}%</span>;
       }
       if (value > 1000) return value.toLocaleString();
       if (Number.isInteger(value)) return value.toString();
@@ -195,7 +235,7 @@ export function KPITable({ teamId, year }: KPITableProps) {
     if (name === "Revenue par CLT (new)") {
       return (
         <div className="flex items-center gap-2">
-          <span className="text-red-500 font-medium">{name}</span>
+          <span className="font-medium">{name}</span>
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger>
@@ -210,6 +250,62 @@ export function KPITable({ teamId, year }: KPITableProps) {
       );
     }
     return name;
+  };
+
+  const calculateKPIs = (missions) => {
+    let jan2024Revenue = 0;
+    let jan2024Days = 0;
+
+    missions.forEach(mission => {
+      mission.mission_consultants?.forEach(mc => {
+        mc.monthly_days?.forEach(md => {
+          if (md.month === '2024-01') {
+            const days = parseFloat(String(md.days).replace(',', '.'));
+            const revenue = days * mc.daily_rate;
+            
+            console.log(`Consultant with rate ${mc.daily_rate}€:`);
+            console.log(`  Days: ${days}`);
+            console.log(`  Revenue: ${revenue}€`);
+            
+            jan2024Days += days;
+            jan2024Revenue += revenue;
+            
+            console.log(`Running totals - Days: ${jan2024Days}, Revenue: ${jan2024Revenue}`);
+            console.log(`Current TJM: ${Math.round(jan2024Revenue / jan2024Days)}€`);
+            console.log('---');
+          }
+        });
+      });
+    });
+
+    console.log('\nJanuary 2024 Final Totals:');
+    console.log(`Total Days: ${jan2024Days}`);
+    console.log(`Total Revenue: ${jan2024Revenue}€`);
+    console.log(`Calculated TJM: ${Math.round(jan2024Revenue / jan2024Days)}€`);
+
+    // Log monthly totals and TJM calculation
+    const monthlyTotals = new Map<string, { revenue: number; days: number }>();
+    monthlyTotals.set('January', { revenue: jan2024Revenue, days: jan2024Days });
+
+    // Calculate overall totals
+    let totalRevenue = 0;
+    let totalDays = 0;
+    monthlyTotals.forEach(value => {
+      totalRevenue += value.revenue;
+      totalDays += value.days;
+    });
+
+    const overallTJM = totalDays > 0 ? Math.round(totalRevenue / totalDays) : 0;
+    console.log('Overall:');
+    console.log(`- Total Days: ${totalDays}`);
+    console.log(`- Total Revenue: ${totalRevenue}`);
+    console.log(`- Average TJM: ${overallTJM}€`);
+
+    return {
+      revenue: totalRevenue,
+      days: totalDays,
+      tjm: overallTJM
+    };
   };
 
   if (isLoading) {
