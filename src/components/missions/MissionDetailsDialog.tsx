@@ -69,7 +69,7 @@ interface MissionConsultantData {
   id: string;
   mission_id: string;
   consultant_id: string;
-  monthly_days: { month: string; days: number }[];
+  monthly_days: { month: string; days: number; tjm?: number }[];
   daily_rate: number;
   consultant: {
     id: string;
@@ -80,9 +80,15 @@ interface MissionConsultantData {
 
 interface MonthlyAllocationsProps {
   consultantId: string;
-  monthlyDays: { month: string; days: number }[];
+  monthlyDays: MonthlyAllocation[];
   daily_rate: number;
   onUpdate: () => void;
+}
+
+interface MonthlyAllocation {
+  month: string;
+  days: number;
+  tjm: number;
 }
 
 // Add this new component for TJM input
@@ -245,7 +251,10 @@ export function MissionDetailsDialog({
       const { error } = await supabase
         .from('missions')
         .update({
-          ...formData,
+          label: formData.label,
+          client_id: formData.client,
+          type: formData.type,
+          status: formData.status,
           pipeline_budget: parseFloat(formData.pipeline_budget.toString()),
           signed_budget: parseFloat(formData.signed_budget.toString()),
           margin_revenue: parseFloat(formData.margin_revenue.toString()),
@@ -431,15 +440,19 @@ export function MissionDetailsDialog({
       const availableMonths = getAvailableMonths();
       if (availableMonths.length === 0) return;
 
-      const newMonth = {
-        month: availableMonths[0],
-        days: 0
-      };
-      
+      const updatedMonthlyDays = [
+        ...monthlyDays,
+        {
+          month: availableMonths[0],
+          days: 0,
+          tjm: daily_rate // New month starts with consultant's daily_rate
+        }
+      ];
+
       const { error } = await supabase
         .from('mission_consultants')
         .update({
-          monthly_days: [...monthlyDays, newMonth]
+          monthly_days: updatedMonthlyDays
         })
         .eq('id', consultantId);
 
@@ -465,6 +478,43 @@ export function MissionDetailsDialog({
       if (!error) onUpdate();
     };
 
+    const handleUpdateMonthlyTJM = async (month: string, newTJM: number) => {
+      // Update only the specific month's TJM, keep others unchanged
+      const updatedMonthlyDays = monthlyDays.map(m => {
+        if (m.month === month) {
+          return { ...m, tjm: newTJM };
+        }
+        return { ...m, tjm: m.tjm ?? daily_rate };
+      });
+
+      // If there's only one month, use its TJM directly
+      const newDailyRate = updatedMonthlyDays.length === 1 
+        ? newTJM 
+        : calculateWeightedAverage(updatedMonthlyDays);
+
+      const { error } = await supabase
+        .from('mission_consultants')
+        .update({ 
+          daily_rate: newDailyRate,
+          monthly_days: updatedMonthlyDays
+        })
+        .eq('id', consultantId);
+
+      if (!error) onUpdate();
+    };
+
+    // Helper function to calculate weighted average
+    const calculateWeightedAverage = (months: MonthlyAllocation[]) => {
+      const monthsWithDays = months.filter(m => m.days > 0);  // Only consider months with days
+      const totalDays = monthsWithDays.reduce((sum, m) => sum + m.days, 0);
+      
+      return totalDays > 0 
+        ? Math.round(
+            monthsWithDays.reduce((sum, m) => sum + (m.tjm * m.days), 0) / totalDays
+          )
+        : daily_rate;
+    };
+
     // Sort months chronologically
     const sortedMonthlyDays = [...monthlyDays].sort((a, b) => 
       new Date(a.month).getTime() - new Date(b.month).getTime()
@@ -472,22 +522,22 @@ export function MissionDetailsDialog({
 
     return (
       <div className="pl-8 space-y-2">
-        {sortedMonthlyDays.map(({ month, days }) => (
-          <div key={month} className="flex items-center gap-4">
+        {sortedMonthlyDays.map((monthData) => (
+          <div key={monthData.month} className="flex items-center gap-4">
             <Select
-              value={month}
-              onValueChange={(newMonth) => handleUpdateMonth(month, newMonth)}
+              value={monthData.month}
+              onValueChange={(newMonth) => handleUpdateMonth(monthData.month, newMonth)}
             >
-              <SelectTrigger className="w-40">
+              <SelectTrigger className="w-[200px]">
                 <SelectValue>
-                  {new Date(month + "-01").toLocaleDateString("fr", {
+                  {new Date(monthData.month + "-01").toLocaleDateString("fr", {
                     month: "long",
                     year: "numeric"
                   })}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                {[month, ...getAvailableMonths()].map((m) => (
+                {[monthData.month, ...getAvailableMonths()].map((m) => (
                   <SelectItem key={m} value={m}>
                     {new Date(m + "-01").toLocaleDateString("fr", {
                       month: "long",
@@ -497,19 +547,27 @@ export function MissionDetailsDialog({
                 ))}
               </SelectContent>
             </Select>
+
+            <Input
+              type="number"
+              value={monthData.tjm}
+              onChange={(e) => handleUpdateMonthlyTJM(monthData.month, Number(e.target.value))}
+              className="w-[120px] text-right"
+            />
+
             <Input
               type="number"
               min="0.5"
               step="0.5"
-              value={days}
-              onChange={(e) => handleUpdateDays(month, parseFloat(e.target.value) || 0)}
-              className="w-20"
+              value={monthData.days}
+              onChange={(e) => handleUpdateDays(monthData.month, parseFloat(e.target.value) || 0)}
+              className="w-[100px] text-right"
             />
             <Button
               variant="ghost"
               size="icon"
               className="text-destructive"
-              onClick={() => handleRemoveMonth(month)}
+              onClick={() => handleRemoveMonth(monthData.month)}
             >
               <X className="h-4 w-4" />
             </Button>
@@ -660,8 +718,8 @@ export function MissionDetailsDialog({
     };
 
     return (
-      <div className="flex flex-col" style={{ height: 'calc(100vh - 300px)' }}>
-        <div className="flex-shrink-0 mb-4">
+      <div className="flex flex-col space-y-4">
+        <div className="flex-shrink-0">
           <Select onValueChange={handleAddConsultant}>
             <SelectTrigger>
               <SelectValue placeholder="Ajouter un consultant..." />
@@ -676,6 +734,83 @@ export function MissionDetailsDialog({
           </Select>
         </div>
 
+        <div className="h-[400px] border rounded-lg overflow-auto">
+          {!missionConsultants || missionConsultants.length === 0 ? (
+            <div className="h-full flex flex-col items-center justify-center text-center p-6 text-muted-foreground">
+              <Users className="h-12 w-12 mb-4 opacity-20" />
+              <h3 className="font-medium mb-1">Aucun consultant assigné</h3>
+              <p className="text-sm">
+                Utilisez le menu ci-dessus pour ajouter des consultants à cette mission
+              </p>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader className="sticky top-0 bg-white z-10">
+                <TableRow>
+                  <TableHead>Nom</TableHead>
+                  <TableHead className="text-right">TJM</TableHead>
+                  <TableHead className="text-right">Nb jours</TableHead>
+                  <TableHead className="text-right">CA</TableHead>
+                  <TableHead></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {missionConsultants?.map((mc) => (
+                  <React.Fragment key={mc.id}>
+                    <TableRow className="cursor-pointer group">
+                      <TableCell>
+                        <div className="flex items-center gap-2" onClick={() => toggleRow(mc.id)}>
+                          {expandedRows.includes(mc.id) ? (
+                            <ChevronDown className="h-4 w-4" />
+                          ) : (
+                            <ChevronRight className="h-4 w-4" />
+                          )}
+                          {mc.consultant.full_name}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right">{mc.daily_rate}€</TableCell>
+                      <TableCell className="text-right">
+                        {mc.monthly_days?.reduce((sum, m) => sum + (m.days || 0), 0)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {calculateRevenue(mc).toLocaleString()}€
+                      </TableCell>
+                      <TableCell>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="opacity-0 group-hover:opacity-100 text-destructive"
+                          onClick={() => handleRemoveConsultant(mc.id)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                    {expandedRows.includes(mc.id) && (
+                      <TableRow>
+                        <TableCell colSpan={5} className="p-0">
+                          <div className="py-4">
+                            <MonthlyAllocations 
+                              consultantId={mc.id}
+                              monthlyDays={mc.monthly_days?.map(m => ({
+                                month: m.month,
+                                days: m.days,
+                                tjm: m.tjm ?? mc.daily_rate // Use month's specific TJM if it exists, otherwise use consultant's daily_rate
+                              })) || []}
+                              daily_rate={mc.daily_rate}
+                              onUpdate={refetch}
+                            />
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </React.Fragment>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </div>
+
         {selectedConsultant && (
           <Dialog open={true} onOpenChange={() => setSelectedConsultant(null)}>
             <DialogContent>
@@ -688,76 +823,13 @@ export function MissionDetailsDialog({
             </DialogContent>
           </Dialog>
         )}
-
-        <div className="flex-1 overflow-y-auto border rounded-lg">
-          <Table>
-            <TableHeader className="sticky top-0 bg-white z-10">
-              <TableRow>
-                <TableHead>Nom</TableHead>
-                <TableHead className="text-right">TJM</TableHead>
-                <TableHead className="text-right">Nb jours</TableHead>
-                <TableHead className="text-right">CA</TableHead>
-                <TableHead></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {missionConsultants?.map((mc) => (
-                <React.Fragment key={mc.id}>
-                  <TableRow className="cursor-pointer group">
-                    <TableCell>
-                      <div className="flex items-center gap-2" onClick={() => toggleRow(mc.id)}>
-                        {expandedRows.includes(mc.id) ? (
-                          <ChevronDown className="h-4 w-4" />
-                        ) : (
-                          <ChevronRight className="h-4 w-4" />
-                        )}
-                        {mc.consultant.full_name}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right">{mc.daily_rate}€</TableCell>
-                    <TableCell className="text-right">
-                      {mc.monthly_days?.reduce((sum, m) => sum + (m.days || 0), 0)}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {calculateRevenue(mc).toLocaleString()}€
-                    </TableCell>
-                    <TableCell>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="opacity-0 group-hover:opacity-100 text-destructive"
-                        onClick={() => handleRemoveConsultant(mc.id)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                  {expandedRows.includes(mc.id) && (
-                    <TableRow>
-                      <TableCell colSpan={5} className="p-0">
-                        <div className="py-4">
-                          <MonthlyAllocations 
-                            consultantId={mc.id}
-                            monthlyDays={mc.monthly_days || []}
-                            daily_rate={mc.daily_rate}
-                            onUpdate={refetch}
-                          />
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </React.Fragment>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
       </div>
     );
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[650px] flex flex-col">
+      <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
         <DialogTitle className="text-2xl font-bold">
           {mission.label}
         </DialogTitle>
@@ -765,7 +837,7 @@ export function MissionDetailsDialog({
           Gérer les détails de la mission
         </DialogDescription>
 
-        <div className="flex-1 overflow-hidden">
+        <div className="flex-1 min-h-0 overflow-hidden">
           <Tabs defaultValue="general" className="h-full flex flex-col">
             <TabsList className="w-full grid grid-cols-3 bg-muted/50">
               <TabsTrigger value="general" className="flex items-center gap-2">
@@ -922,7 +994,7 @@ export function MissionDetailsDialog({
               </div>
             </TabsContent>
 
-            <TabsContent value="consultants" className="flex-1 overflow-hidden">
+            <TabsContent value="consultants" className="flex-1 overflow-auto">
               <ConsultantsTab mission={mission} />
             </TabsContent>
           </Tabs>

@@ -60,7 +60,10 @@ export function useActivitiesData(year: number, month: number): UseActivitiesDat
         `)
         .eq('user_id', session.user.id)
         .gte('date', `${year}-${String(month).padStart(2, '0')}-01`)
-        .lt('date', `${year}-${String(month + 1).padStart(2, '0')}-01`);
+        .lt('date', month === 12 
+          ? `${year + 1}-01-01`  // If December, use next year January
+          : `${year}-${String(month + 1).padStart(2, '0')}-01`  // Otherwise use next month
+        );
 
       console.log('CRA data:', crasData);
 
@@ -78,7 +81,8 @@ export function useActivitiesData(year: number, month: number): UseActivitiesDat
             (m: { month: string; days: number }) => m.month === monthStr
           );
           
-          if (!monthlyDaysEntry) return null;
+          // Skip if no monthly days entry or days is 0
+          if (!monthlyDaysEntry || monthlyDaysEntry.days === 0) return null;
 
           // Find CRAs for this mission in the selected month
           const craForMission = crasData?.filter(cra => 

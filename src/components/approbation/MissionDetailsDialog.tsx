@@ -6,7 +6,11 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
+  DialogFooter,
 } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
+import { useQueryClient } from "@tanstack/react-query";
 
 interface Mission {
   id: string;
@@ -23,11 +27,24 @@ interface MissionConsultant {
     month: string;
   }>;
   mission: {
+    id: string;
     label: string;
     client: {
       name: string;
     };
   };
+}
+
+interface MissionDetails {
+  missions: {
+    id: string;
+    missionName: string;
+    clientName: string;
+    plannedDays: number;
+    reportedDays: number;
+    isAbsence: boolean;
+  }[];
+  totalAbsenceDays: number;
 }
 
 interface SupabaseResponse<T> {
@@ -48,22 +65,141 @@ interface AbsenceEntry {
   days: number;
 }
 
-export function MissionDetailsDialog({ isOpen, onClose, consultantId, month }: MissionDetailsDialogProps) {
+export function MissionDetailsDialog({ 
+  isOpen, 
+  onClose, 
+  consultantId, 
+  month,
+}: MissionDetailsDialogProps) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  // Add a query to get CRA status
+  const { data: craStatus } = useQuery({
+    queryKey: ["cra-status", consultantId, month],
+    queryFn: async () => {
+      if (!consultantId || !month) return null;
+
+      // Get all CRAs for this consultant that have days in this month
+      const { data: cras, error } = await supabase
+        .from('cra')
+        .select('id, status, days_values, user_id')
+        .eq('user_id', consultantId);
+
+      if (error) {
+        console.error('CRA fetch error:', error);
+        throw error;
+      }
+
+      console.log('All CRAs:', cras);
+
+      // Filter CRAs that have days in this month
+      const relevantCRAs = cras?.filter(cra => {
+        const daysInMonth = Object.entries(cra.days_values || {})
+          .filter(([date, value]) => date.startsWith(month) && Number(value) > 0);
+        return daysInMonth.length > 0;
+      });
+
+      console.log('Relevant CRAs:', relevantCRAs);
+      
+      if (!relevantCRAs?.length) return 'en_attente';
+      if (relevantCRAs.some(cra => cra.status === 'valide')) return 'valide';
+      if (relevantCRAs.some(cra => cra.status === 'soumis')) return 'soumis';
+      return 'en_attente';
+    },
+    enabled: isOpen && !!consultantId && !!month
+  });
+
+  const handleValidate = async () => {
+    try {
+      if (!consultantId || !month) return;
+
+      console.log('Starting validation for:', { consultantId, month });
+
+      // Get all CRAs for this consultant
+      const { data: cras, error: fetchError } = await supabase
+        .from('cra')
+        .select('id, status, days_values, mission_id')
+        .eq('user_id', consultantId)
+        .eq('status', 'soumis');
+
+      if (fetchError) {
+        console.error('Fetch error:', fetchError);
+        throw fetchError;
+      }
+
+      console.log('Found CRAs before filtering:', cras);
+
+      // Filter CRAs that have days in this month
+      const relevantCRAs = cras?.filter(cra => {
+        const daysInMonth = Object.entries(cra.days_values || {})
+          .filter(([date]) => date.startsWith(month))
+          .reduce((sum, [_, value]) => sum + Number(value), 0);
+        return daysInMonth > 0;
+      });
+
+      console.log('Relevant CRAs to validate:', relevantCRAs);
+
+      if (!relevantCRAs?.length) {
+        toast({
+          title: "Aucun CRA à valider",
+          description: "Aucun CRA n'a été trouvé pour ce mois.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      // Update each CRA individually to better track errors
+      for (const cra of relevantCRAs) {
+        console.log('Updating CRA:', cra.id);
+        const { error: updateError } = await supabase
+          .from('cra')
+          .update({ status: 'valide' })
+          .eq('id', cra.id)
+          .eq('status', 'soumis'); // Extra safety check
+
+        if (updateError) {
+          console.error('Update error for CRA', cra.id, ':', updateError);
+          throw updateError;
+        }
+      }
+
+      toast({
+        title: "CRAs validés",
+        description: `${relevantCRAs.length} CRA(s) ont été validés avec succès.`,
+      });
+
+      // Invalidate queries to refresh the data
+      await queryClient.invalidateQueries({ queryKey: ['missions'] });
+      await queryClient.invalidateQueries({ queryKey: ['cra-status'] });
+      await queryClient.invalidateQueries({ queryKey: ['mission-details'] });
+      onClose();
+    } catch (error) {
+      console.error('Error validating CRAs:', error);
+      toast({
+        title: "Erreur",
+        description: "Impossible de valider les CRAs.",
+        variant: "destructive",
+      });
+    }
+  };
+
   const [year, monthNum] = month?.split('-') || [];
   
-  const { data: missionDetails } = useQuery({
+  const { data: missionDetails } = useQuery<MissionDetails>({
     queryKey: ["mission-details", consultantId, month],
     queryFn: async () => {
-      if (!consultantId || !month) return [];
+      if (!consultantId || !month) return { missions: [], totalAbsenceDays: 0 };
 
       console.log('1. Looking for missions for consultant:', consultantId, 'in month:', month);
 
-      const { data: consultantMissions, error: missionsError } = await supabase
+      const { data: consultantMissions } = await supabase
         .from('mission_consultants')
         .select(`
           id,
           monthly_days,
           mission:missions!inner (
+            id,
             label,
             client:clients!inner (
               name
@@ -75,8 +211,6 @@ export function MissionDetailsDialog({ isOpen, onClose, consultantId, month }: M
       const { data: absences, error: absencesError } = await supabase
         .from('absences')
         .select(`
-          id,
-          type,
           days_count,
           start_date,
           end_date
@@ -87,17 +221,40 @@ export function MissionDetailsDialog({ isOpen, onClose, consultantId, month }: M
 
       console.log('Raw missions:', consultantMissions);
 
+      // Get CRAs for this month
+      const { data: cras, error: crasError } = await supabase
+        .from('cra')
+        .select('mission_id, days_values')
+        .eq('user_id', consultantId);
+
+      // Calculate reported days per mission
+      const reportedDaysPerMission = new Map<string, number>();
+      
+      cras?.forEach(cra => {
+        if (!cra.days_values) return;
+        
+        const daysInMonth = Object.entries(cra.days_values)
+          .filter(([date]) => date.startsWith(month))
+          .reduce((sum, [_, value]) => sum + Number(value), 0);
+
+        if (daysInMonth > 0) {
+          const current = reportedDaysPerMission.get(cra.mission_id) || 0;
+          reportedDaysPerMission.set(cra.mission_id, current + daysInMonth);
+        }
+      });
+
       // Filter missions that have positive days for the selected month
       const missionsWithDays = consultantMissions?.filter(mission => {
-        // monthly_days is already an array, no need to parse
         const monthEntry = mission.monthly_days.find(md => 
           md.month === month && md.days > 0
         );
-        
         return !!monthEntry;
       });
 
       console.log('Filtered missions:', missionsWithDays);
+
+      // Calculate total absence days
+      const totalAbsenceDays = absences?.reduce((sum, absence) => sum + absence.days_count, 0) || 0;
 
       // Process missions
       const missionsWithDaysProcessed = missionsWithDays?.map(mission => {
@@ -107,28 +264,16 @@ export function MissionDetailsDialog({ isOpen, onClose, consultantId, month }: M
           missionName: mission.mission.label,
           clientName: mission.mission.client.name,
           plannedDays: monthData.days,
-          reportedDays: 0,
+          reportedDays: reportedDaysPerMission.get(mission.mission.id) || 0,
           isAbsence: false
         };
       }) || [];
 
-      // Process absences
-      const absenceEntries = absences?.map(absence => {
-        console.log('Processing absence:', absence);
-        return {
-          id: absence.id,
-          missionName: `Absence - ${absence.type}`,
-          clientName: '',
-          plannedDays: absence.days_count,
-          reportedDays: 0,
-          isAbsence: true
-        };
-      }) || [];
-
-      console.log('Processed absences:', absenceEntries);
-
-      // Combine missions and absences
-      return [...missionsWithDaysProcessed, ...absenceEntries];
+      // Return with simplified absences
+      return {
+        missions: missionsWithDaysProcessed,
+        totalAbsenceDays
+      };
     },
     enabled: isOpen && !!consultantId && !!month
   });
@@ -157,7 +302,7 @@ export function MissionDetailsDialog({ isOpen, onClose, consultantId, month }: M
                 </tr>
               </thead>
               <tbody>
-                {missionDetails?.filter(entry => !entry.isAbsence).map(mission => (
+                {missionDetails?.missions.map(mission => (
                   <tr key={mission.id} className="border-t">
                     <td className="py-2">
                       {mission.missionName}
@@ -172,27 +317,20 @@ export function MissionDetailsDialog({ isOpen, onClose, consultantId, month }: M
           </div>
 
           {/* Absences Section */}
-          <div>
-            <h3 className="font-semibold mb-2">Absences</h3>
-            <table className="w-full">
-              <thead>
-                <tr>
-                  <th className="text-left">Type</th>
-                  <th className="text-right">Jours</th>
-                  <th className="text-right"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {missionDetails?.filter(entry => entry.isAbsence).map(absence => (
-                  <tr key={absence.id} className="border-t">
-                    <td className="py-2">{absence.missionName.replace('Absence - ', '')}</td>
-                    <td className="text-right py-2">{absence.plannedDays}</td>
+          {missionDetails?.totalAbsenceDays > 0 && (
+            <div>
+              <h3 className="font-semibold mb-2">Absences</h3>
+              <table className="w-full">
+                <tbody>
+                  <tr className="border-t">
+                    <td className="py-2">Total jours d'absence</td>
+                    <td className="text-right py-2">{missionDetails?.totalAbsenceDays}</td>
                     <td></td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </tbody>
+              </table>
+            </div>
+          )}
 
           {/* Total Section */}
           <div>
@@ -201,16 +339,31 @@ export function MissionDetailsDialog({ isOpen, onClose, consultantId, month }: M
                 <tr className="border-t font-bold">
                   <td className="py-2">Total</td>
                   <td className="text-right py-2">
-                    {missionDetails?.reduce((sum, m) => sum + m.plannedDays, 0)}
+                    {(missionDetails?.missions.reduce((sum, m) => sum + m.plannedDays, 0) || 0) + 
+                     (missionDetails?.totalAbsenceDays || 0)}
                   </td>
                   <td className="text-right py-2">
-                    {missionDetails?.filter(m => !m.isAbsence).reduce((sum, m) => sum + m.reportedDays, 0)}
+                    {(missionDetails?.missions.reduce((sum, m) => sum + m.reportedDays, 0) || 0) + 
+                     (missionDetails?.totalAbsenceDays || 0)}
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
         </div>
+
+        <DialogFooter className="flex justify-between">
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={onClose}>
+              Fermer
+            </Button>
+            {craStatus === 'soumis' && (
+              <Button onClick={handleValidate} variant="default">
+                Valider
+              </Button>
+            )}
+          </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

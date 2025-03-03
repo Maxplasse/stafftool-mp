@@ -13,10 +13,47 @@ import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { useQuery } from "@tanstack/react-query";
 
-const AbsenceApprobation = () => {
+interface AbsenceApprobationProps {
+  selectedYear: number;
+}
+
+const AbsenceApprobation = ({ selectedYear }: AbsenceApprobationProps) => {
   console.log("AbsenceApprobation component mounted");
-  const { data: absences, isLoading, error, refetch } = useAbsencesForApproval();
+  const { data: absences, isLoading, error, refetch } = useQuery({
+    queryKey: ['absences', selectedYear],
+    queryFn: async () => {
+      // First get current user's managed profiles
+      const { data: { user } } = await supabase.auth.getUser();
+      const { data: currentUserProfile } = await supabase
+        .from('profiles')
+        .select('managed')
+        .eq('id', user?.id)
+        .single();
+
+      if (!currentUserProfile?.managed?.length) return [];
+
+      // Get absences for the entire year for managed profiles
+      const startOfYear = `${selectedYear}-01-01`;
+      const endOfYear = `${selectedYear}-12-31`;
+
+      const { data } = await supabase
+        .from('absences')
+        .select(`
+          *,
+          profiles (
+            full_name
+          )
+        `)
+        .in('user_id', currentUserProfile.managed)
+        .gte('start_date', startOfYear)
+        .lte('start_date', endOfYear)
+        .order('start_date', { ascending: false });
+      
+      return data;
+    }
+  });
   const { toast } = useToast();
 
   const getStatusBadgeColor = (status: string) => {

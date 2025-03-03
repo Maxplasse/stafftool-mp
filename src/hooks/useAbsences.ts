@@ -2,19 +2,31 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Absence, AbsenceBalance } from '@/lib/types/absence';
 
-export function useAbsences() {
+export function useAbsences(year?: number, month?: number) {
   const absencesQuery = useQuery<Absence[]>({
-    queryKey: ['absences'],
+    queryKey: ['absences', year, month],
     queryFn: async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('No session');
 
-      const { data, error } = await supabase
+      let query = supabase
         .from('absences')
         .select('*')
         .eq('user_id', session.user.id)
         .order('start_date', { ascending: false });
 
+      // Only add date filters if year and month are provided
+      if (year !== undefined && month !== undefined) {
+        const startOfMonth = `${year}-${String(month).padStart(2, '0')}-01`;
+        const startOfNextMonth = month === 12 
+          ? `${year + 1}-01-01`
+          : `${year}-${String(month + 1).padStart(2, '0')}-01`;
+
+        query = query
+          .or(`and(start_date.gte.${startOfMonth},start_date.lt.${startOfNextMonth}),and(end_date.gte.${startOfMonth},end_date.lt.${startOfNextMonth}),and(start_date.lte.${startOfMonth},end_date.gte.${startOfNextMonth})`);
+      }
+
+      const { data, error } = await query;
       if (error) throw error;
       return data;
     }

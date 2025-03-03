@@ -81,7 +81,7 @@ const getAbsenceDaysForMonth = (absence: {
 
 export function useKPIData(teamId: string | null, year: number) {
   return useQuery({
-    queryKey: ['kpi-data', teamId, year],
+    queryKey: ['kpi', teamId, year],
     queryFn: async () => {
       let missionsData: any[] = [];
       console.log('Starting KPI data fetch with teamId:', teamId);
@@ -104,35 +104,33 @@ export function useKPIData(teamId: string | null, year: number) {
         // Fetch absences data
         const query = supabase
           .from('absences')
-          .select('start_date, end_date, days_count, status, dates_list')
+          .select(`
+            start_date, 
+            end_date, 
+            days_count, 
+            status, 
+            dates_list,
+            profiles!inner (
+              team
+            )
+          `)
           .eq('status', 'approved')
           .gte('start_date', `${year}-01-01`)
-          .lte('end_date', `${year}-12-31`);
+          .lte('end_date', `${year}-12-31`)
+          .neq('profiles.team', 'af'); // Exclude AF team members
 
-        // If team is specified, filter by team
+        // If team is specified, filter by team (but still excluding AF)
         if (teamName) {
           query.eq('profiles.team', teamName);
         }
 
         const { data: absences, error: absencesError } = await query;
 
-        console.log('Absences query with team filter:', { 
+        console.log('Absences query with AF team excluded:', { 
           teamName,
           data: absences, 
           error: absencesError 
         });
-
-        // If we get data, then add the date filters
-        if (absences && absences.length > 0) {
-          const { data: filteredAbsences } = await supabase
-            .from('absences')
-            .select('start_date, end_date, days_count, status, dates_list')
-            .eq('status', 'approved')
-            .gte('start_date', `${year}-01-01`)
-            .lte('start_date', `${year}-12-31`);
-
-          console.log('Filtered absences:', filteredAbsences);
-        }
 
         // Fetch targets, consultants, and missions in parallel
         const [targetsResult, consultantsResult, missionsQueryResult] = await Promise.all([
@@ -337,13 +335,15 @@ export function useKPIData(teamId: string | null, year: number) {
             ? JSON.parse(mission.monthly_days) 
             : mission.monthly_days;
 
-          monthlyDays?.forEach((monthData: { month: string; days: number }) => {
+          monthlyDays?.forEach((monthData: { month: string; days: number; tjm?: number }) => {
             const monthDate = new Date(monthData.month);
             if (monthDate.getFullYear() === year) {
               const monthIndex = monthDate.getMonth();
               // Convert comma to dot and parse as float, then round to 2 decimals
               const days = Math.round(parseFloat(String(monthData.days).replace(',', '.')) * 100) / 100;
-              const revenue = Math.round(days * mission.daily_rate);
+              // Use month-specific TJM if available, otherwise fallback to daily_rate
+              const tjm = monthData.tjm ?? mission.daily_rate;
+              const revenue = Math.round(days * tjm);
               monthlyCAVA[monthIndex] += revenue;
 
               // Track January details for the current year
@@ -351,10 +351,10 @@ export function useKPIData(teamId: string | null, year: number) {
                 januaryDetails.push({
                   missionId: mission.mission?.status || null,
                   days: days,
-                  rate: mission.daily_rate,
+                  rate: tjm,  // Use the actual TJM used
                   revenue: revenue
                 });
-                january2024Days += days;  // Add to January days counter
+                january2024Days += days;
               }
             }
           });
@@ -367,72 +367,13 @@ export function useKPIData(teamId: string | null, year: number) {
 
         const CAVAYearTotal = monthlyCAVA.reduce((sum, revenue) => sum + revenue, 0);
 
-        // Calculate TJM for each month (CAVA / total days from mission_consultants)
-        const monthlyTJM = monthlyCAVA.map((revenue, index) => {
-          // Sum all days for this month from mission_consultants, exactly matching SQL query approach
-          const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-          
-          const totalDays = missionsData.reduce((total, mission) => {
-            const monthlyDays = typeof mission.monthly_days === 'string' 
-              ? JSON.parse(mission.monthly_days) 
-              : mission.monthly_days;
-
-            // Sum all days for this specific month, matching SQL's unnest approach
-            const daysForMonth = monthlyDays
-              ?.filter(md => md.month === monthStr)
-              ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0;
-
-            return total + daysForMonth;
-          }, 0);
-
-          // Debug log for January totals
-          if (index === 0) {
-            console.log('January TJM calculation:', {
-              revenue,
-              totalDays,
-              missionsCount: missionsData.length,
-              calculatedTJM: revenue / totalDays,
-              roundedTJM: Math.floor(revenue / totalDays)
-            });
-          }
-
-          // With 565 days and 492111 revenue, this should give us 871
-          return totalDays > 0 ? Math.floor(revenue / totalDays) : 0;
-        });
-
-        // Calculate yearly TJM
-        const yearlyTotalDays = missionsData.reduce((total, mission) => {
-          const monthlyDays = typeof mission.monthly_days === 'string' 
-            ? JSON.parse(mission.monthly_days) 
-            : mission.monthly_days;
-
-          // Sum all days for this year
-          const yearDays = monthlyDays
-            ?.filter(md => md.month.startsWith(year.toString()))
-            ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0;
-
-          return total + yearDays;
-        }, 0);
-
-        // Calculate yearly TJM using total CAVA and total days
-        const yearlyTJM = yearlyTotalDays > 0 
-          ? Math.floor(CAVAYearTotal / yearlyTotalDays)
-          : 0;
-
-        // Debug log
-        console.log('Yearly TJM calculation:', {
-          CAVAYearTotal,
-          yearlyTotalDays,
-          yearlyTJM
-        });
-
-        // Calculate working days for each month
+        // First calculate working days
         const monthlyWorkingDays = Array.from({ length: 12 }, (_, monthIndex) => 
           getWorkingDaysInMonth(year, monthIndex)
         );
         const yearlyWorkingDays = monthlyWorkingDays.reduce((sum, days) => sum + days, 0);
 
-        // Calculate CA Cible (target revenue)
+        // Calculate CA Cible (keep this exactly as is)
         const monthlyCACible = year === 2024 
           ? [
               527250,  // January
@@ -471,7 +412,7 @@ export function useKPIData(teamId: string | null, year: number) {
 
         const CACibleYearTotal = monthlyCACible.reduce((sum, revenue) => sum + revenue, 0);
 
-        // Calculate rates for each month and yearly totals
+        // Then calculate rates
         const monthlyRates = monthlyWorkingDays.map((workingDays, index) => {
           const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
           
@@ -534,6 +475,39 @@ export function useKPIData(teamId: string | null, year: number) {
             });
           }
 
+          // Inside the monthlyRates.map function, for December (index === 11)
+          if (index === 11) {
+            console.log('December 2024 Rate Calculations:', {
+              workingDays,
+              consultants: monthlyConsultants[index],
+              nbCRHA,
+              absenceDays,
+              totalPossibleDays,
+              billableDaysWithoutPipe,
+              missionsBreakdown: missionsData
+                .filter(mission => 
+                  mission.mission?.type !== 'internal' && 
+                  mission.mission?.status !== 'pipeline'
+                )
+                .map(mission => ({
+                  missionId: mission.mission_id,
+                  missionType: mission.mission?.type,
+                  missionStatus: mission.mission?.status,
+                  monthlyDays: mission.monthly_days
+                    ?.filter(md => md.month === '2024-12')
+                    .map(md => ({
+                      days: parseFloat(String(md.days)),
+                      tjm: md.tjm
+                    }))
+                })),
+              absencesBreakdown: absences?.map(absence => ({
+                dates: absence.dates_list.filter(date => new Date(date).getMonth() === 11),
+                daysCount: getAbsenceDaysForMonth(absence, 11)
+              })),
+              tauxFacturationHorsPipe: `${billableDaysWithoutPipe} / ${totalPossibleDays} * 100`
+            });
+          }
+
           return {
             withoutPipe: Math.round((billableDaysWithoutPipe / totalPossibleDays) * 100),
             withPipe: Math.round((billableDaysWithPipe / totalPossibleDays) * 100),
@@ -541,54 +515,46 @@ export function useKPIData(teamId: string | null, year: number) {
           };
         });
 
-        // Calculate yearly totals using the same logic as monthly
-        const yearlyBillableDaysWithoutPipe = missionsData.reduce((total, mission) => {
-          if (mission.mission?.type === 'internal' || mission.mission?.status === 'pipeline') {
-            return total;
-          }
-          const monthlyDays = typeof mission.monthly_days === 'string' 
-            ? JSON.parse(mission.monthly_days) 
-            : mission.monthly_days;
-          return total + (monthlyDays
-            ?.filter(md => md.month.startsWith(year.toString()))
-            ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
-        }, 0);
+        // Then calculate TJM using billable days (excluding internal missions)
+        const monthlyTJM = monthlyCAVA.map((revenue, index) => {
+          const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+          
+          // Sum billable days (excluding internal missions)
+          const billableDays = missionsData.reduce((total, mission) => {
+            if (mission.mission?.type === 'internal') {
+              return total;
+            }
+            const monthlyDays = typeof mission.monthly_days === 'string' 
+              ? JSON.parse(mission.monthly_days) 
+              : mission.monthly_days;
+            return total + (monthlyDays
+              ?.filter(md => md.month === monthStr)
+              ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
+          }, 0);
 
-        const yearlyBillableDaysWithPipe = missionsData.reduce((total, mission) => {
+          return billableDays > 0 ? Math.round(revenue / billableDays) : 0;
+        });
+
+        // Similarly for yearly TJM
+        const yearlyBillableDays = missionsData.reduce((total, mission) => {
           if (mission.mission?.type === 'internal') {
             return total;
           }
           const monthlyDays = typeof mission.monthly_days === 'string' 
             ? JSON.parse(mission.monthly_days) 
             : mission.monthly_days;
-          return total + (monthlyDays
+
+          // Sum all days for this year (excluding internal missions)
+          const yearDays = monthlyDays
             ?.filter(md => md.month.startsWith(year.toString()))
-            ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
+            ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0;
+
+          return total + yearDays;
         }, 0);
 
-        const yearlyAllDays = missionsData.reduce((total, mission) => {
-          const monthlyDays = typeof mission.monthly_days === 'string' 
-            ? JSON.parse(mission.monthly_days) 
-            : mission.monthly_days;
-          return total + (monthlyDays
-            ?.filter(md => md.month.startsWith(year.toString()))
-            ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
-        }, 0);
-
-        // Calculate yearly absence days
-        const yearlyAbsenceDays = absences
-          ?.reduce((total, absence) => total + absence.days_count, 0) || 0;
-
-        // Calculate yearly total possible days using CR HA
-        const yearlyNbCRHA = Math.max(0, consultantYearTotal - 3);
-        const yearlyTotalPossibleDays = (yearlyWorkingDays * yearlyNbCRHA) - yearlyAbsenceDays;
-
-        // Calculate yearly rates
-        const yearlyRates = {
-          withoutPipe: Math.round((yearlyBillableDaysWithoutPipe / yearlyTotalPossibleDays) * 100),
-          withPipe: Math.round((yearlyBillableDaysWithPipe / yearlyTotalPossibleDays) * 100),
-          prod: Math.round((yearlyAllDays / yearlyTotalPossibleDays) * 100)
-        };
+        const yearlyTJM = yearlyBillableDays > 0 
+          ? Math.round(CAVAYearTotal / yearlyBillableDays)
+          : 0;
 
         // At the start of the calculation
         console.log('Full mission data example:', missionsData[0]);
@@ -611,12 +577,42 @@ export function useKPIData(teamId: string | null, year: number) {
 
         // Yearly average calculation with absence adjustment
         const yearlyRevenuePerConsultant = consultantYearTotal > 3 
-          ? Math.round(CAVAYearTotal / (consultantYearTotal - 3 - (yearlyAbsenceDays / yearlyWorkingDays)))
+          ? Math.round(CAVAYearTotal / (consultantYearTotal - 3 - (yearlyWorkingDays / yearlyWorkingDays)))
           : 0;
 
         const yearlyRevenuePerConsultantNew = consultantYearTotal > 3 
-          ? Math.round(CAVAYearTotal / (consultantYearTotal - 3 - (yearlyAbsenceDays / yearlyWorkingDays)))
+          ? Math.round(CAVAYearTotal / (consultantYearTotal - 3 - (yearlyWorkingDays / yearlyWorkingDays)))
           : 0;
+
+        // For January 2024 specifically
+        if (year === 2024) {
+          const januaryIndex = 0; // January is index 0
+          
+          // Log billable days without pipe
+          console.log('January 2024 - Taux de facturation hors pipe:');
+          console.log('Numerator (billable days without pipe):', monthlyRates[januaryIndex].withoutPipe);
+          console.log('Denominator (total possible days):', monthlyWorkingDays[januaryIndex]);
+          console.log('Rate:', Math.round((monthlyRates[januaryIndex].withoutPipe / monthlyWorkingDays[januaryIndex]) * 100));
+
+          // Log billable days with pipe
+          console.log('\nJanuary 2024 - Taux de facturation avec pipe:');
+          console.log('Numerator (billable days with pipe):', monthlyRates[januaryIndex].withPipe);
+          console.log('Denominator (total possible days):', monthlyWorkingDays[januaryIndex]);
+          console.log('Rate:', Math.round((monthlyRates[januaryIndex].withPipe / monthlyWorkingDays[januaryIndex]) * 100));
+
+          // Log production rate
+          console.log('\nJanuary 2024 - Taux de prod:');
+          console.log('Numerator (all days - billable + internal):', monthlyRates[januaryIndex].prod);
+          console.log('Denominator (total possible days):', monthlyWorkingDays[januaryIndex]);
+          console.log('Rate:', Math.round((monthlyRates[januaryIndex].prod / monthlyWorkingDays[januaryIndex]) * 100));
+        }
+
+        // Calculate yearly rates before the return statement
+        const yearlyRates = {
+          withoutPipe: monthlyRates.reduce((sum, rate) => sum + rate.withoutPipe, 0) / monthlyRates.length,
+          withPipe: monthlyRates.reduce((sum, rate) => sum + rate.withPipe, 0) / monthlyRates.length,
+          prod: monthlyRates.reduce((sum, rate) => sum + rate.prod, 0) / monthlyRates.length
+        };
 
         return {
           nbCollabCible: [...monthlyTotals.slice(0, 12), calculateAverage(monthlyTotals)],

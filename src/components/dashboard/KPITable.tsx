@@ -78,7 +78,11 @@ interface KPIData {
   tauxProd: number[];
   missions: Array<{
     mission_consultants: Array<{
-      monthly_days: Array<{ month: string; days: number }>;
+      monthly_days: Array<{ 
+        month: string; 
+        days: number;
+        tjm?: number;
+      }>;
       daily_rate: number;
     }>;
   }>;
@@ -253,58 +257,38 @@ export function KPITable({ teamId, year }: KPITableProps) {
   };
 
   const calculateKPIs = (missions) => {
-    let jan2024Revenue = 0;
-    let jan2024Days = 0;
+    const monthlyTotals = new Map<string, { revenue: number; days: number }>();
 
     missions.forEach(mission => {
       mission.mission_consultants?.forEach(mc => {
         mc.monthly_days?.forEach(md => {
-          if (md.month === '2024-01') {
-            const days = parseFloat(String(md.days).replace(',', '.'));
-            const revenue = days * mc.daily_rate;
-            
-            console.log(`Consultant with rate ${mc.daily_rate}€:`);
-            console.log(`  Days: ${days}`);
-            console.log(`  Revenue: ${revenue}€`);
-            
-            jan2024Days += days;
-            jan2024Revenue += revenue;
-            
-            console.log(`Running totals - Days: ${jan2024Days}, Revenue: ${jan2024Revenue}`);
-            console.log(`Current TJM: ${Math.round(jan2024Revenue / jan2024Days)}€`);
-            console.log('---');
-          }
+          // Get the month-specific TJM from the monthly_days array
+          const tjm = md.tjm ?? mc.daily_rate;
+          const days = parseFloat(String(md.days).replace(',', '.'));
+          const revenue = days * tjm;
+          
+          const monthKey = md.month;
+          const current = monthlyTotals.get(monthKey) || { revenue: 0, days: 0 };
+          
+          console.log(`Month ${monthKey}:`, {
+            consultant_tjm: mc.daily_rate,
+            month_specific_tjm: md.tjm,
+            used_tjm: tjm,
+            days,
+            revenue
+          });
+
+          monthlyTotals.set(monthKey, {
+            revenue: current.revenue + revenue,
+            days: current.days + days
+          });
         });
       });
     });
 
-    console.log('\nJanuary 2024 Final Totals:');
-    console.log(`Total Days: ${jan2024Days}`);
-    console.log(`Total Revenue: ${jan2024Revenue}€`);
-    console.log(`Calculated TJM: ${Math.round(jan2024Revenue / jan2024Days)}€`);
-
-    // Log monthly totals and TJM calculation
-    const monthlyTotals = new Map<string, { revenue: number; days: number }>();
-    monthlyTotals.set('January', { revenue: jan2024Revenue, days: jan2024Days });
-
-    // Calculate overall totals
-    let totalRevenue = 0;
-    let totalDays = 0;
-    monthlyTotals.forEach(value => {
-      totalRevenue += value.revenue;
-      totalDays += value.days;
-    });
-
-    const overallTJM = totalDays > 0 ? Math.round(totalRevenue / totalDays) : 0;
-    console.log('Overall:');
-    console.log(`- Total Days: ${totalDays}`);
-    console.log(`- Total Revenue: ${totalRevenue}`);
-    console.log(`- Average TJM: ${overallTJM}€`);
-
     return {
-      revenue: totalRevenue,
-      days: totalDays,
-      tjm: overallTJM
+      revenue: Array.from(monthlyTotals.values()).reduce((sum, v) => sum + v.revenue, 0),
+      days: Array.from(monthlyTotals.values()).reduce((sum, v) => sum + v.days, 0)
     };
   };
 
