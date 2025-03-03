@@ -18,9 +18,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { CRADialog } from "@/components/activities/CRADialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import Absences from "@/components/activities/Absences";
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, useQuery } from '@tanstack/react-query';
 import { AbsenceForm } from "@/components/activities/AbsenceForm";
 import { useAbsences } from "@/hooks/useAbsences";
+import { CloseMonthDialog } from "@/components/activities/CloseMonthDialog";
 
 interface Mission {
   id: string;  // mission_consultant id
@@ -39,7 +40,7 @@ const currentMonth = new Date().getMonth() + 1;
 
 export default function Activities() {
   const [selectedYear, setSelectedYear] = useState(currentYear);
-  const [selectedMonth, setSelectedMonth] = useState(currentMonth);
+  const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedType, setSelectedType] = useState<string>("all");
   const { userMissions, activities, refetch } = useActivitiesData(selectedYear, selectedMonth);
   const [date, setDate] = useState<Date>(new Date());
@@ -50,6 +51,57 @@ export default function Activities() {
   const [selectedMission, setSelectedMission] = useState<{ id: string; label: string } | null>(null);
   const queryClient = useQueryClient();
   const { balances } = useAbsences();
+  const [isCloseMonthDialogOpen, setIsCloseMonthDialogOpen] = useState(false);
+
+  // Add this derived value at the top level
+  const monthStr = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`;
+
+  // Update the query and add logging
+  const { data: missions, isLoading } = useQuery({
+    queryKey: ['activities', monthStr],
+    queryFn: async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return [];
+      
+      console.log('Fetching missions for:', {
+        monthStr,
+        selectedMonth,
+        selectedYear
+      });
+      
+      const { data, error } = await supabase
+        .from('missions')
+        .select(`
+          id,
+          label,
+          client:clients (name),
+          type,
+          cra:cra!inner (
+            days_count,
+            days_values,
+            month
+          )
+        `)
+        .eq('cra.user_id', user.id)
+        .eq('cra.month', `${monthStr}-01`);
+
+      console.log('Query results:', {
+        data,
+        error,
+        monthFilter: `${monthStr}-01`
+      });
+
+      if (error) throw error;
+      return data;
+    }
+  });
+
+  // Also log when missions change
+  console.log('Current missions:', {
+    monthStr,
+    missionsCount: missions?.length,
+    missions
+  });
 
   const handleMonthChange = (month: Date) => {
     setSelectedMonth(month.getMonth() + 1);
@@ -61,7 +113,7 @@ export default function Activities() {
     const newDate = new Date(date);
     newDate.setMonth(newMonth - 1);
     setDate(newDate);
-    setSelectedMonth(newMonth);
+    setSelectedMonth(newDate.getMonth() + 1);
   };
 
   const handleDropdownYearChange = (newYear: number) => {
@@ -168,16 +220,25 @@ export default function Activities() {
       </div>
 
       <Tabs defaultValue="cra" className="w-full">
-        <TabsList>
-          <TabsTrigger value="cra" className="flex items-center gap-2">
-            <FileText className="h-4 w-4" />
-            CRA
-          </TabsTrigger>
-          <TabsTrigger value="absence" className="flex items-center gap-2">
-            <CalendarIcon className="h-4 w-4" />
-            Absence
-          </TabsTrigger>
-        </TabsList>
+        <div className="flex justify-between items-center">
+          <TabsList>
+            <TabsTrigger value="cra" className="flex items-center gap-2">
+              <FileText className="h-4 w-4" />
+              CRA
+            </TabsTrigger>
+            <TabsTrigger value="absence" className="flex items-center gap-2">
+              <CalendarIcon className="h-4 w-4" />
+              Absence
+            </TabsTrigger>
+          </TabsList>
+          
+          <Button 
+            variant="default"
+            onClick={() => setIsCloseMonthDialogOpen(true)}
+          >
+            Clôturer mois
+          </Button>
+        </div>
 
         <TabsContent value="cra" className="space-y-8">
           <ActivityFilters
@@ -193,7 +254,10 @@ export default function Activities() {
 
         <TabsContent value="absence">
           <div className="space-y-6">
-            <Absences />
+            <Absences 
+              year={selectedYear}
+              month={selectedMonth}
+            />
           </div>
         </TabsContent>
       </Tabs>
@@ -217,6 +281,13 @@ export default function Activities() {
           selectedMonth={selectedMonthFromFilter}
         />
       )}
+
+      <CloseMonthDialog
+        open={isCloseMonthDialogOpen}
+        onOpenChange={setIsCloseMonthDialogOpen}
+        year={selectedYear}
+        month={selectedMonth}
+      />
     </div>
   );
 }

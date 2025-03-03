@@ -3,6 +3,7 @@ import { EmptyState } from "./EmptyState";
 import { useState } from "react";
 import TableSkeleton from "./TableSkeleton";
 import React from "react";
+import { useAbsences } from "@/hooks/useAbsences";
 
 interface Mission {
   id: string;
@@ -11,6 +12,18 @@ interface Mission {
   client: {
     name: string;
   };
+}
+
+interface Absence {
+  id: string;
+  user_id: string;
+  type: string;
+  start_date: string;
+  end_date: string;
+  half_day?: string;
+  days_count: number;
+  status: string;
+  dates_list: string[];
 }
 
 interface ForecastViewProps {
@@ -31,18 +44,55 @@ interface AllForecastViewProps extends ForecastViewProps {
 }
 
 function MissionTable({ missions, year }: { missions: MissionConsultant[], year: number }) {
-  console.log('MissionTable props:', { missions, year });
-
   const months = [
     "Janv.", "Fév.", "Mars", "Avril", "Mai", "Juin",
     "Juillet", "Aout", "Sept.", "Oct.", "Nov.", "Dec."
   ];
 
+  // Get user_id from the consultant data
+  const { data: absences } = useAbsences(year, undefined);
+
+  // Calculate absence days per month
+  const absenceDays = months.map((_, index) => {
+    const month = index + 1;
+    const monthStr = `${year}-${String(month).padStart(2, '0')}`;
+
+    return absences?.reduce((total, absence) => {
+      // Generate dates list between start and end date
+      const dates = [];
+      const currentDate = new Date(absence.start_date);
+      const endDate = new Date(absence.end_date);
+      
+      while (currentDate <= endDate) {
+        dates.push(currentDate.toISOString().split('T')[0]);
+        currentDate.setDate(currentDate.getDate() + 1);
+      }
+
+      // Count days in this month
+      const daysInMonth = dates.filter(date => 
+        date.startsWith(monthStr)
+      ).length;
+
+      if (daysInMonth > 0) {
+        // If this is the last date and it's a half day
+        const isLastDayInMonth = dates
+          .filter(date => date.startsWith(monthStr))
+          .includes(dates[dates.length - 1]);
+
+        if (isLastDayInMonth && absence.half_day) {
+          return total + daysInMonth - 0.5;
+        }
+        return total + daysInMonth;
+      }
+      return total;
+    }, 0) || 0;
+  });
+
   return (
     <table className="w-full">
       <thead>
         <tr className="border-b">
-          <th className="text-left p-4">Missions</th>
+          <th className="text-left p-4">Missions / Absences</th>
           <th className="text-right p-4">TJM</th>
           {months.map(month => (
             <th key={month} className="text-right p-4">{month}</th>
@@ -50,6 +100,16 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
         </tr>
       </thead>
       <tbody>
+          {/* Add Absences row */}
+          <tr className="border-b bg-gray-50">
+          <td className="p-4 font-medium">Absences</td>
+          <td className="text-right p-4">-</td>
+          {absenceDays.map((days, index) => (
+            <td key={index} className="text-right p-4">
+              {days > 0 ? days : '-'}
+            </td>
+          ))}
+        </tr>
         {missions.map(mission => {
           console.log('Processing mission:', mission);
           return (

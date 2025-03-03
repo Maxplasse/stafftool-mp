@@ -36,52 +36,61 @@ export default function Approbation() {
   const [selectedYear, setSelectedYear] = useState(currentYear);
 
   const { data: managedConsultants, error } = useQuery({
-    queryKey: ["managed-consultants"],
+    queryKey: ["managed-consultants", selectedYear],
     queryFn: async () => {
       try {
         const { data: { user } } = await supabase.auth.getUser();
-        console.log('Current user:', user);
-
-        // First get the current user's profile to see their managed list
+        
+        // Get managed consultants
         const { data: currentUserProfile } = await supabase
           .from('profiles')
           .select('managed')
           .eq('id', user.id)
           .single();
 
-        console.log('Current user managed list:', currentUserProfile?.managed);
-
-        // Get profiles where current user's ID is in their managed array
         const { data: profiles, error: profilesError } = await supabase
           .from('profiles')
           .select('id, full_name')
           .in('id', currentUserProfile?.managed || []);
 
-        console.log('Profiles query error:', profilesError);
-        console.log('Found profiles:', profiles);
+        // For each consultant, get their CRAs for the year
+        const consultantsWithStatus = await Promise.all(profiles?.map(async (consultant) => {
+          const { data: cras } = await supabase
+            .from('cra')
+            .select('status, days_values')
+            .eq('user_id', consultant.id);
 
-        // If we have profiles, get their CRA validations
-        if (profiles?.length > 0) {
-          const { data: validations } = await supabase
-            .from('cra_validations')
-            .select('*')
-            .in('consultant_id', profiles.map(p => p.id))
-            .gte('month', `${selectedYear}-01-01`)
-            .lte('month', `${selectedYear}-12-31`);
+          // Create a status map for each month
+          const statuses = {};
+          for (let month = 1; month <= 12; month++) {
+            const monthStr = `${selectedYear}-${String(month).padStart(2, '0')}`;
+            
+            // Filter CRAs for this month
+            const monthCRAs = cras?.filter(cra => {
+              const daysInMonth = Object.entries(cra.days_values || {})
+                .filter(([date]) => date.startsWith(monthStr))
+                .reduce((sum, [_, value]) => sum + Number(value), 0);
+              return daysInMonth > 0;
+            });
 
-          // Combine the data
-          return profiles.map(consultant => ({
+            if (!monthCRAs?.length) {
+              statuses[month - 1] = null;
+            } else if (monthCRAs.some(cra => cra.status === 'valide')) {
+              statuses[month - 1] = 'valide';
+            } else if (monthCRAs.some(cra => cra.status === 'soumis')) {
+              statuses[month - 1] = 'soumis';
+            } else {
+              statuses[month - 1] = 'en_attente';
+            }
+          }
+
+          return {
             ...consultant,
-            statuses: validations
-              ?.filter(v => v.consultant_id === consultant.id)
-              .reduce((acc, v) => ({
-                ...acc,
-                [new Date(v.month).getMonth()]: v.status
-              }), {})
-          }));
-        }
+            statuses
+          };
+        }) || []);
 
-        return [];
+        return consultantsWithStatus;
       } catch (err) {
         console.error('Error:', err);
         throw err;
@@ -159,10 +168,10 @@ export default function Approbation() {
                             variant="secondary"
                             className={cn(
                               "cursor-pointer",
-                              consultant.statuses?.[index] === 'validated' 
+                              consultant.statuses?.[index] === 'valide' 
                                 ? "bg-green-100 text-green-800 hover:bg-green-200"
-                                : consultant.statuses?.[index] === 'en_attente'
-                                ? "bg-yellow-100 text-yellow-800 hover:bg-yellow-200"
+                                : consultant.statuses?.[index] === 'soumis'
+                                ? "bg-blue-100 text-blue-800 hover:bg-blue-200"
                                 : "hover:bg-secondary"
                             )}
                             onClick={() => {
@@ -170,11 +179,13 @@ export default function Approbation() {
                               setSelectedMonth(`${selectedYear}-${String(index + 1).padStart(2, '0')}`);
                             }}
                           >
-                            {consultant.statuses?.[index] === 'validated' 
+                            {consultant.statuses?.[index] === 'valide' 
                               ? 'Validé' 
+                              : consultant.statuses?.[index] === 'soumis'
+                              ? 'Soumis'
                               : consultant.statuses?.[index] === 'en_attente'
                               ? 'En attente'
-                              : 'À remplir'}
+                              : ''}
                           </Badge>
                         </TableCell>
                       ))}
@@ -188,7 +199,7 @@ export default function Approbation() {
 
         <TabsContent value="absence">
           <div className="border rounded-lg">
-            <AbsenceApprobation />
+            <AbsenceApprobation selectedYear={selectedYear} />
           </div>
         </TabsContent>
       </Tabs>

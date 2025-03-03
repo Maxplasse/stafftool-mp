@@ -19,9 +19,14 @@ import { cn } from '@/lib/utils';
 import { Icons } from '@/components/icons';
 import { useQueryClient } from '@tanstack/react-query';
 
-export default function Absences() {
+interface AbsencesProps {
+  year: number;
+  month: number;
+}
+
+export default function Absences({ year, month }: AbsencesProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const { data: absences, balances, isLoading } = useAbsences();
+  const { data: absences, balances, isLoading } = useAbsences(year, month);
   const [date, setDate] = useState<Date>(new Date());
   const [selectedDates, setSelectedDates] = useState<Date[]>([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -55,8 +60,8 @@ export default function Absences() {
 
   const handleAbsenceSuccess = () => {
     setIsOpen(false);
-    queryClient.invalidateQueries(['absences']);
-    queryClient.invalidateQueries(['absence-balances']);
+    queryClient.invalidateQueries({ queryKey: ['absences'] });
+    queryClient.invalidateQueries({ queryKey: ['absence-balances'] });
   };
 
   if (isLoading) {
@@ -140,7 +145,7 @@ export default function Absences() {
           weekStartsOn={1}
           disabled={(date) => date.getDay() === 0 || date.getDay() === 6}
           components={{
-            Day: ({ date, ...props }) => {
+            Day: ({ date, displayMonth, ...props }) => {
               const dateStr = date.toISOString().split('T')[0];
               const hasAbsence = isAbsenceDay(date);
 

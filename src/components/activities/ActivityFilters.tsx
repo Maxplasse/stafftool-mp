@@ -15,7 +15,7 @@ interface ActivityFiltersProps {
 
 export function ActivityFilters({ selectedType, onTypeChange }: ActivityFiltersProps) {
   return (
-    <div className="flex justify-end items-center gap-2">
+    <div className="mt-6 flex justify-end items-center gap-2">
       <Filter className="h-4 w-4 text-muted-foreground" />
       <span className="text-sm text-muted-foreground">Filtrer par type:</span>
       <Select value={selectedType} onValueChange={onTypeChange}>
