@@ -350,20 +350,32 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
         }
       }
 
+      // After successful save, update the cache directly
+      queryClient.setQueryData(
+        ['user-missions', selectedMonth.getFullYear(), selectedMonth.getMonth() + 1],
+        (oldData: any) => {
+          if (!oldData) return oldData;
+          
+          // Calculate total days for this mission in this month
+          const totalDays = Object.values(selectedDays).reduce((sum, days) => sum + days, 0);
+
+          // Update the mission's reported days in the cached data
+          return oldData.map((missionData: any) => {
+            if (missionData.mission.id === mission.id) {
+              return {
+                ...missionData,
+                reported_days: totalDays
+              };
+            }
+            return missionData;
+          });
+        }
+      );
+
       toast({
         title: "Succès",
         description: "CRAs enregistrés avec succès",
       });
-
-      // Invalidate both the activities and CRA queries
-      await Promise.all([
-        queryClient.invalidateQueries({ 
-          queryKey: ['activities', monthStr] 
-        }),
-        queryClient.invalidateQueries({
-          queryKey: ['cra', mission.id, monthStr]
-        })
-      ]);
 
       onOpenChange(false);
     } catch (error) {

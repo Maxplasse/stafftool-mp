@@ -248,7 +248,9 @@ export default function Activities() {
 
           <MissionsList 
             missions={filteredMissions} 
-            onMissionClick={(mission) => setSelectedMission(mission)} 
+            onMissionClick={(mission) => setSelectedMission(mission)}
+            selectedMonth={selectedMonth}
+            selectedYear={selectedYear}
           />
         </TabsContent>
 
