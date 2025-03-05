@@ -147,34 +147,120 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
   };
 
   const handleDayClick = (date: Date) => {
-    const holiday = isHoliday(date);
-    if (holiday.isFullDay) return; // Prevent clicks on full holiday days
-    
     const dateStr = date.toISOString().split('T')[0];
+    const otherMissionCRAs = getOtherMissionCRAs(date);
+    const holiday = isHoliday(date);
     const currentValue = selectedDays[dateStr] || 0;
-    let newValue: number;
-
-    // If it's a half-day holiday, only allow 0.5 day max
-    if (holiday.isHalfDay) {
-      newValue = currentValue === 0.5 ? 0 : 0.5;
-    } else {
-      if (currentValue === 0) newValue = 0.5;
-      else if (currentValue === 0.5) newValue = 1;
-      else newValue = 0;
+    
+    // If it's a holiday, do nothing
+    if (holiday.isFullDay || holiday.isHalfDay) {
+      return;
     }
 
-    setSelectedDays(prev => ({
-      ...prev,
-      [dateStr]: newValue
-    }));
+    // If we have 1 full day from another mission, do nothing
+    const otherMissionHasFullDay = otherMissionCRAs.some(cra => 
+      cra.days_values[dateStr] === 1 && cra.missions.id !== mission.id
+    );
+    if (otherMissionHasFullDay) {
+      return;
+    }
+
+    // If we have 1 full day for current mission, allow toggling only this mission
+    if (currentValue === 1) {
+      setSelectedDays(prev => ({
+        ...prev,
+        [dateStr]: 0
+      }));
+      return;
+    }
+
+    // If other mission has 0.5 days, toggle between 0 and 0.5
+    if (otherMissionCRAs.some(cra => 
+      cra.days_values[dateStr] === 0.5 && cra.missions.id !== mission.id
+    )) {
+      setSelectedDays(prev => ({
+        ...prev,
+        [dateStr]: prev[dateStr] === 0.5 ? 0 : 0.5
+      }));
+      return;
+    }
+
+    // Normal progression for days with no other missions: 0 -> 0.5 -> 1 -> 0
+    setSelectedDays(prev => {
+      if (currentValue === 0) return { ...prev, [dateStr]: 0.5 };
+      if (currentValue === 0.5) return { ...prev, [dateStr]: 1 };
+      return { ...prev, [dateStr]: 0 };
+    });
   };
 
   // Helper to check if day has other CRAs
-  const getOtherMissionCRA = (date: Date) => {
+  const getOtherMissionCRAs = (date: Date) => {
     const dateStr = date.toISOString().split('T')[0];
-    return otherCRAs?.find(cra => 
+    return otherCRAs?.filter(cra => 
       cra.days_values?.[dateStr]
+    ) || [];
+  };
+
+  // Helper to get total days for a date across all missions
+  const getTotalDaysForDate = (date: Date, otherMissionCRAs: any[]) => {
+    const dateStr = date.toISOString().split('T')[0];
+    const currentMissionDays = selectedDays[dateStr] || 0;
+    const otherMissionsDays = otherMissionCRAs.reduce((sum, cra) => 
+      sum + (cra.days_values[dateStr] || 0), 0
     );
+    return currentMissionDays + otherMissionsDays;
+  };
+
+  // Helper to check if current mission has days on this date
+  const hasCurrentMissionDays = (date: Date) => {
+    const dateStr = date.toISOString().split('T')[0];
+    return (selectedDays[dateStr] || 0) > 0;
+  };
+
+  // Helper function to split text into two lines with smarter truncation
+  const splitIntoTwoLines = (text: string, maxLength: number) => {
+    // If text fits in one line, return just one line
+    if (text.length <= maxLength) return [text];
+    
+    // If text is longer than 2 lines worth, we'll need to truncate the second line
+    const totalMaxLength = maxLength * 2;
+    const needsTruncation = text.length > totalMaxLength;
+    
+    // Find the best split point near the middle
+    const midPoint = Math.floor(maxLength);
+    const firstSpaceAfterMid = text.indexOf(' ', midPoint);
+    const lastSpaceBeforeMid = text.lastIndexOf(' ', midPoint);
+    
+    let splitPoint;
+    if (firstSpaceAfterMid === -1 && lastSpaceBeforeMid === -1) {
+      // No spaces found, force split at midPoint
+      splitPoint = midPoint;
+    } else if (firstSpaceAfterMid === -1) {
+      splitPoint = lastSpaceBeforeMid;
+    } else if (lastSpaceBeforeMid === -1) {
+      splitPoint = firstSpaceAfterMid;
+    } else {
+      // Use the closest space to the midpoint
+      splitPoint = (midPoint - lastSpaceBeforeMid < firstSpaceAfterMid - midPoint)
+        ? lastSpaceBeforeMid
+        : firstSpaceAfterMid;
+    }
+    
+    const firstLine = text.slice(0, splitPoint).trim();
+    let secondLine = text.slice(splitPoint).trim();
+    
+    // Only truncate second line if total text is too long
+    if (needsTruncation && secondLine.length > maxLength) {
+      secondLine = secondLine.slice(0, maxLength - 3) + '...';
+    }
+    
+    return [firstLine, secondLine];
+  };
+
+  // Helper to truncate text with ellipsis
+  const truncateText = (text: string, limit: number) => {
+    if (text.length <= limit) return text;
+    return text.slice(0, limit) + '...';
   };
 
   // Save handler
@@ -292,7 +378,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl">
+      <DialogContent className="max-w-3xl">
         <DialogHeader>
           <DialogTitle>Déclarer mes CRA pour "{mission.label}"</DialogTitle>
           <DialogDescription>
@@ -328,47 +414,120 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
               const dateStr = date.toISOString().split('T')[0];
               const value = selectedDays[dateStr];
               const holiday = isHoliday(date);
-              const otherMissionCRA = getOtherMissionCRA(date);
+              const otherMissionCRAs = getOtherMissionCRAs(date);
               
               return (
                 <button 
                   type="button"
                   onClick={() => handleDayClick(date)}
-                  disabled={holiday.isFullDay || holiday.isHalfDay || otherMissionCRA}
-                  title={otherMissionCRA ? `CRA déclaré pour: ${otherMissionCRA.missions.label}` : undefined}
+                  disabled={
+                    holiday.isFullDay || 
+                    holiday.isHalfDay || 
+                    (getTotalDaysForDate(date, otherMissionCRAs) >= 1 && !hasCurrentMissionDays(date))
+                  }
+                  title={otherMissionCRAs.length ? 
+                    otherMissionCRAs.map(cra => `${cra.missions.label} (${cra.days_values[dateStr]}j)`).join('\n') 
+                    : undefined}
                   className={cn(
                     "relative flex flex-col items-center justify-between",
-                    "h-12 w-12 p-1",
+                    "h-20 w-20 p-1",
                     "rounded-md",
                     (holiday.isFullDay || holiday.isHalfDay) && "bg-blue-100 text-blue-600 cursor-not-allowed",
-                    otherMissionCRA && "bg-gray-100 text-gray-600 cursor-not-allowed",
-                    !holiday.isFullDay && !holiday.isHalfDay && !otherMissionCRA && "cursor-pointer hover:bg-accent",
+                    getTotalDaysForDate(date, otherMissionCRAs) >= 1 && !hasCurrentMissionDays(date) && "bg-gray-100 text-gray-600 cursor-not-allowed",
+                    otherMissionCRAs.some(cra => cra.days_values[dateStr] === 0.5) && "bg-gray-100/50 text-gray-600",
+                    !holiday.isFullDay && !holiday.isHalfDay && (getTotalDaysForDate(date, otherMissionCRAs) < 1 || hasCurrentMissionDays(date)) && 
+                      "cursor-pointer hover:bg-accent group",
                     value === 0.5 && "bg-primary/50",
-                    value === 1 && "bg-primary"
+                    value === 1 && "bg-primary text-white"
                   )}
                 >
                   <div className="relative w-full">
-                    <time dateTime={dateStr} className="font-normal">
+                    <time dateTime={dateStr} className={cn(
+                      "font-normal group-hover:text-black",
+                      value === 1 && "text-white"
+                    )}>
                       {date.getDate()}
                     </time>
                     {(holiday.isFullDay || holiday.isHalfDay) && (
                       <Icons.holiday className="h-3 w-3 absolute top-0 right-0 text-blue-500" />
                     )}
                   </div>
-                  {otherMissionCRA ? (
-                    <span className="text-[8px] leading-tight font-medium truncate w-full text-center px-0.5">
-                      {otherMissionCRA.missions.label
-                        .split(' ')
-                        .slice(0, 2)  // Take first 2 words
-                        .join(' ')
-                        .substring(0, 12)  // Limit to 12 characters
-                        + (otherMissionCRA.missions.label.length > 12 ? '...' : '')}
-                    </span>
-                  ) : value ? (
-                    <span className="text-xs font-medium">
-                      {value}j
-                    </span>
-                  ) : null}
+                  {/* First show other missions */}
+                  {otherMissionCRAs.length > 0 && (
+                    <div className={cn(
+                      "leading-tight font-medium w-full h-full flex flex-col justify-center gap-1 px-1",
+                      value === 1 && "text-white",
+                      "group-hover:text-black"
+                    )}>
+                      {otherMissionCRAs.map((cra, index) => (
+                        <div key={index} className="flex flex-col w-full">
+                          <span className="flex justify-center items-center gap-0.5 flex-shrink-0">
+                            <span className={cn(
+                              "text-[2px]",
+                              value === 1 && "text-white",
+                              "group-hover:text-black"
+                            )}>•</span>
+                            <span className={cn(
+                              "font-medium whitespace-nowrap",
+                              otherMissionCRAs.length > 1 ? "text-[8px]" : "text-[10px]",
+                              value === 1 && "text-white",
+                              "group-hover:text-black"
+                            )}>
+                              {cra.days_values[dateStr]}j
+                            </span>
+                          </span>
+                          <div className="flex flex-col">
+                            <span className={cn(
+                              "block text-center",
+                              otherMissionCRAs.length > 1 ? "text-[7px]" : "text-[9px]",
+                              value === 1 && "text-white",
+                              "group-hover:text-black"
+                            )}>
+                              {truncateText(cra.missions.label, 10)}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                      {value > 0 && (
+                        <div className="flex flex-col w-full">
+                          <span className="flex justify-center items-center gap-0.5 flex-shrink-0">
+                            <span className="text-[2px]">•</span>
+                            <span className="text-[8px] font-medium whitespace-nowrap">
+                              {value}j
+                            </span>
+                          </span>
+                          <div className="flex flex-col">
+                            <span className="block text-[8px] text-center">
+                              {truncateText(mission.label, 10)}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {/* Show current mission alone if no other missions */}
+                  {value > 0 && otherMissionCRAs.length === 0 && (
+                    <div className={cn(
+                      "flex flex-col items-center justify-center h-full px-1",
+                      value === 1 && "text-white",
+                      "group-hover:text-black"
+                    )}>
+                      <span className={cn(
+                        "text-xs font-medium",
+                        value === 1 && "text-white",
+                        "group-hover:text-black"
+                      )}>
+                        {value}j
+                      </span>
+                      <span className={cn(
+                        "text-[9px] text-center",
+                        value === 1 && "text-white",
+                        "group-hover:text-black"
+                      )}>
+                        {truncateText(mission.label, 10)}
+                      </span>
+                    </div>
+                  )}
                 </button>
               );
             }

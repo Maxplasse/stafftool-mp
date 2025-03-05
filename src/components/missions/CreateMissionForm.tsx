@@ -11,6 +11,7 @@ import { MissionDates } from "./MissionDates";
 import { MissionConsultants } from "./MissionConsultants";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/components/ui/use-toast";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const monthlyDaysSchema = z.object({
   month: z.string(),
@@ -71,6 +72,34 @@ interface Mission {
 const calculateRevenue = (days: any[], tjm: number) => {
   return days.reduce((sum, month) => sum + (month.days || 0), 0) * tjm;
 };
+
+function generateMonthOptions() {
+  const currentYear = new Date().getFullYear();
+  const months = [
+    'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
+    'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'
+  ];
+  
+  const options = [];
+  
+  // Current year months
+  months.forEach((month, index) => {
+    options.push({
+      label: `${month} ${currentYear}`,
+      value: `${currentYear}-${String(index + 1).padStart(2, '0')}`
+    });
+  });
+  
+  // Next year months
+  months.forEach((month, index) => {
+    options.push({
+      label: `${month} ${currentYear + 1}`,
+      value: `${currentYear + 1}-${String(index + 1).padStart(2, '0')}`
+    });
+  });
+  
+  return options;
+}
 
 export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
   const queryClient = useQueryClient();
@@ -234,7 +263,11 @@ export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
         <MissionTypeStatus form={form} />
         <MissionClientManager form={form} />
         <MissionDates form={form} />
-        <MissionConsultants form={form} />
+        
+        {/* Only show consultants section if both dates are filled */}
+        {form.watch('start_date') && form.watch('end_date') && (
+          <MissionConsultants form={form} />
+        )}
 
         <div className="flex justify-end gap-4 pt-4">
           <Button type="button" variant="outline" onClick={onClose}>

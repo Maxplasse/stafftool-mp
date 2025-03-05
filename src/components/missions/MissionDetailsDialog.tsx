@@ -152,6 +152,29 @@ export function MissionDetailsDialog({
     tjm: number;
   }>>([]);
 
+  const { data: userProfile } = useQuery({
+    queryKey: ['user-profile'],
+    queryFn: async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return null;
+
+      const { data } = await supabase
+        .from('profiles')
+        .select(`
+          id,
+          user_roles!inner (
+            role
+          )
+        `)
+        .eq('id', session.user.id)
+        .single();
+      
+      return data?.user_roles?.[0] || null;
+    }
+  });
+
+  const canEdit = userProfile?.role === 'admin' || userProfile?.role === 'manager';
+
   useEffect(() => {
     const fetchClients = async () => {
       const { data } = await supabase
@@ -834,7 +857,7 @@ export function MissionDetailsDialog({
           {mission.label}
         </DialogTitle>
         <DialogDescription>
-          Gérer les détails de la mission
+          {canEdit ? 'Gérer les détails de la mission' : 'Consulter les détails de la mission'}
         </DialogDescription>
 
         <div className="flex-1 min-h-0 overflow-hidden">
@@ -856,10 +879,10 @@ export function MissionDetailsDialog({
 
             <TabsContent value="general" className="space-y-6">
               <div className="border rounded-lg p-4 space-y-4">
-
                 <div className="space-y-2">
                   <Label>Nom de la mission</Label>
                   <Input
+                    disabled={!canEdit}
                     value={formData.label}
                     onChange={(e) => setFormData(prev => ({
                       ...prev,
@@ -871,6 +894,7 @@ export function MissionDetailsDialog({
                 <div className="space-y-2">
                   <Label>Client</Label>
                   <Select
+                    disabled={!canEdit}
                     value={formData.client}
                     onValueChange={(value) => setFormData(prev => ({
                       ...prev,
@@ -893,6 +917,7 @@ export function MissionDetailsDialog({
                 <div className="space-y-2">
                   <Label>Type</Label>
                   <Select
+                    disabled={!canEdit}
                     value={formData.type}
                     onValueChange={(value) => setFormData(prev => ({
                       ...prev,
@@ -915,6 +940,7 @@ export function MissionDetailsDialog({
                 <div className="space-y-2">
                   <Label>Statut</Label>
                   <Select
+                    disabled={!canEdit}
                     value={formData.status}
                     onValueChange={(value: MissionStatus) => setFormData(prev => ({
                       ...prev,
@@ -933,9 +959,11 @@ export function MissionDetailsDialog({
                 </div>
               </div>
 
-              <Button onClick={handleUpdate} className="w-full" variant="default">
-                Mettre à jour
-              </Button>
+              {canEdit && (
+                <Button onClick={handleUpdate} className="w-full" variant="default">
+                  Mettre à jour
+                </Button>
+              )}
             </TabsContent>
 
             <TabsContent value="financial">
@@ -943,6 +971,7 @@ export function MissionDetailsDialog({
                 <div className="space-y-2">
                   <Label>Budget consultant pipe (€)</Label>
                   <Input
+                    disabled={!canEdit}
                     type="number"
                     value={formData.pipeline_budget}
                     onChange={(e) => setFormData(prev => ({
@@ -954,6 +983,7 @@ export function MissionDetailsDialog({
                 <div className="space-y-2">
                   <Label>Budget consultant signé (€)</Label>
                   <Input
+                    disabled={!canEdit}
                     type="number"
                     value={formData.signed_budget}
                     onChange={(e) => setFormData(prev => ({
@@ -965,6 +995,7 @@ export function MissionDetailsDialog({
                 <div className="space-y-2">
                   <Label>Budget coûts refacturables (€)</Label>
                   <Input
+                    disabled={!canEdit}
                     type="number"
                     value={formData.margin_revenue}
                     onChange={(e) => setFormData(prev => ({
@@ -976,6 +1007,7 @@ export function MissionDetailsDialog({
                 <div className="space-y-2">
                   <Label>Budget Total (€)</Label>
                   <Input
+                    disabled={!canEdit}
                     type="number"
                     value={formData.total_budget}
                     onChange={(e) => setFormData(prev => ({
@@ -985,12 +1017,14 @@ export function MissionDetailsDialog({
                   />
                 </div>
 
-                <Button
-                  onClick={handleUpdate}
-                  className="mt-4"
-                >
-                  Mettre à jour
-                </Button>
+                {canEdit && (
+                  <Button
+                    onClick={handleUpdate}
+                    className="mt-4"
+                  >
+                    Mettre à jour
+                  </Button>
+                )}
               </div>
             </TabsContent>
 

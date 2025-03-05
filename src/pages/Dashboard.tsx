@@ -9,10 +9,32 @@ import { TeamFilter } from "@/components/dashboard/TeamFilter";
 import { useState } from "react";
 import { useKPIData } from "@/hooks/useKPIData";
 import { YearFilter } from "@/components/dashboard/YearFilter";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AnalysesTable } from "@/components/dashboard/AnalysesTable";
+import { Input } from "@/components/ui/input";
+
+const months = [
+  { value: "all", label: "Tous les mois" },
+  { value: "0", label: "Janvier" },
+  { value: "1", label: "Février" },
+  { value: "2", label: "Mars" },
+  { value: "3", label: "Avril" },
+  { value: "4", label: "Mai" },
+  { value: "5", label: "Juin" },
+  { value: "6", label: "Juillet" },
+  { value: "7", label: "Août" },
+  { value: "8", label: "Sept." },
+  { value: "9", label: "Oct." },
+  { value: "10", label: "Nov." },
+  { value: "11", label: "Déc." }
+];
 
 export default function Dashboard() {
   const [selectedTeam, setSelectedTeam] = useState<string | null>(null);
-  const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
+  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
+  const [activeTab, setActiveTab] = useState("kpi");
+  const [searchQuery, setSearchQuery] = useState("");
   const { data: kpiData } = useKPIData(selectedTeam, selectedYear);
 
   return (
@@ -21,10 +43,10 @@ export default function Dashboard() {
         <div className="animate-fade-in space-y-8 p-6">
           <div className="flex items-center justify-between">
             <h1 className="text-2xl font-bold">Tableau de bord</h1>
-            <CreateGraph />
+            {activeTab === "kpi" && <CreateGraph />}
           </div>
 
-          <Tabs defaultValue="kpi" className="w-full">
+          <Tabs defaultValue="kpi" className="w-full" onValueChange={setActiveTab}>
             <div className="flex items-center justify-between mb-4">
               <TabsList>
                 <TabsTrigger value="kpi" className="flex items-center gap-2">
@@ -38,10 +60,43 @@ export default function Dashboard() {
               </TabsList>
 
               <div className="flex items-center gap-4">
-                <YearFilter 
-                  selectedYear={selectedYear} 
-                  onYearChange={setSelectedYear} 
-                />
+                {activeTab === "analysis" && (
+                  <>
+                    <Input
+                      placeholder="Rechercher une mission"
+                      className="w-[300px]"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                    <Select 
+                      value={selectedMonth === null ? "all" : selectedMonth.toString()} 
+                      onValueChange={(v) => setSelectedMonth(v === "all" ? null : Number(v))}
+                    >
+                      <SelectTrigger className="w-[180px]">
+                        <SelectValue placeholder="Mois" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {months.map((month) => (
+                          <SelectItem key={month.value} value={month.value}>
+                            {month.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </>
+                )}
+                <Select value={selectedYear.toString()} onValueChange={(v) => setSelectedYear(Number(v))}>
+                  <SelectTrigger className="w-[180px]">
+                    <SelectValue placeholder="Année" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {[2023, 2024, 2025].map((year) => (
+                      <SelectItem key={year} value={year.toString()}>
+                        {year}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <TeamFilter 
                   selectedTeam={selectedTeam} 
                   onTeamChange={setSelectedTeam}
@@ -141,9 +196,12 @@ export default function Dashboard() {
             </TabsContent>
 
             <TabsContent value="analysis">
-              <div className="text-center text-muted-foreground py-8">
-                Les analyses seront implémentées prochainement.
-              </div>
+              <AnalysesTable 
+                selectedYear={selectedYear} 
+                selectedMonth={selectedMonth} 
+                selectedTeam={selectedTeam}
+                searchQuery={searchQuery}
+              />
             </TabsContent>
           </Tabs>
         </div>
