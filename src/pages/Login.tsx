@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -8,6 +7,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { z } from "zod";
 
 const Login = () => {
   const [email, setEmail] = useState("");
@@ -21,7 +21,7 @@ const Login = () => {
     setIsLoading(true);
 
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
+      const { data: { session }, error } = await supabase.auth.signInWithPassword({
         email,
         password,
       });
@@ -43,12 +43,27 @@ const Login = () => {
         return;
       }
 
-      if (data.session) {
+      if (session) {
         toast({
           title: "Connexion réussie",
           description: "Bienvenue sur StaffTool",
         });
-        navigate("/dashboard");
+        const { data: userRole } = await supabase
+          .from('profiles')
+          .select(`
+            id,
+            user_roles!inner (
+              role
+            )
+          `)
+          .eq('id', session.user.id)
+          .single();
+
+        if (userRole?.user_roles?.[0]?.role === 'admin' || userRole?.user_roles?.[0]?.role === 'manager') {
+          navigate("/dashboard");
+        } else {
+          navigate("/activities");
+        }
       }
     } catch (error) {
       toast({
@@ -132,10 +147,6 @@ const Login = () => {
             </CardDescription>
           </CardHeader>
           <Tabs defaultValue="login" className="w-full">
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="login">Connexion</TabsTrigger>
-              <TabsTrigger value="signup">Inscription</TabsTrigger>
-            </TabsList>
             <TabsContent value="login">
               <form onSubmit={handleLogin}>
                 <CardContent className="space-y-4">

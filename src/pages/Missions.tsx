@@ -28,7 +28,6 @@ import { Button } from "@/components/ui/button";
 import { Plus, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { Layout } from "@/components/layout/Layout";
 import { useMissionsData } from "@/hooks/useMissionsData";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { TableSkeleton } from "@/components/missions/TableSkeleton";
 
 interface Mission {
@@ -59,6 +58,27 @@ export default function Missions() {
   // Generate years (current year, previous year, and year before)
   const currentYear = new Date().getFullYear();
   const years = [currentYear - 2, currentYear - 1, currentYear];
+
+  const { data: userProfile } = useQuery({
+    queryKey: ['user-profile'],
+    queryFn: async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return null;
+
+      const { data } = await supabase
+        .from('profiles')
+        .select(`
+          id,
+          user_roles!inner (
+            role
+          )
+        `)
+        .eq('id', session.user.id)
+        .single();
+      
+      return data?.user_roles?.[0] || null;
+    }
+  });
 
   const { data, isLoading } = useQuery({
     queryKey: ["missions", page, selectedYear, searchQuery],
@@ -162,7 +182,9 @@ export default function Missions() {
       <div className="animate-fade-in space-y-8 p-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <h1 className="text-2xl font-bold">Nos missions</h1>
+            <h1 className="text-2xl font-bold">
+              {userProfile?.role === 'consultant' ? 'Mes missions' : 'Nos missions'}
+            </h1>
             <Select
               value={selectedYear}
               onValueChange={setSelectedYear}
@@ -179,24 +201,42 @@ export default function Missions() {
                 ))}
               </SelectContent>
             </Select>
+
+            {!(userProfile?.role === 'admin' || userProfile?.role === 'manager') && (
+              <div className="w-[300px]">
+                <div className="relative">
+                  <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    placeholder="Rechercher une mission, un client"
+                    className="pl-8"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
-          <div className="flex-1 max-w-3xl mx-12 px-4">
-            <div className="relative">
-              <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Rechercher une mission, un client"
-                className="pl-8"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
+          {(userProfile?.role === 'admin' || userProfile?.role === 'manager') && (
+            <div className="flex-1 max-w-3xl mx-12 px-4">
+              <div className="relative">
+                <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Rechercher une mission, un client"
+                  className="pl-8"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
             </div>
-          </div>
+          )}
 
-          <Button onClick={() => setIsDialogOpen(true)}>
-            <Plus className="h-4 w-4 mr-2" />
-            Nouvelle mission
-          </Button>
+          {(userProfile?.role === 'admin' || userProfile?.role === 'manager') && (
+            <Button onClick={() => setIsDialogOpen(true)}>
+              <Plus className="h-4 w-4 mr-2" />
+              Nouvelle mission
+            </Button>
+          )}
         </div>
 
         {/* Add mission count */}
@@ -285,14 +325,17 @@ export default function Missions() {
           />
         )}
 
-        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-          <DialogContent className="max-w-4xl">
+        <Sheet open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <SheetContent side="right" className="w-[600px] sm:w-[540px] overflow-y-auto">
+            <SheetHeader>
+              <SheetTitle>Créer une nouvelle mission</SheetTitle>
+            </SheetHeader>
             <CreateMissionForm
               onSuccess={() => setIsDialogOpen(false)}
               onClose={() => setIsDialogOpen(false)}
             />
-          </DialogContent>
-        </Dialog>
+          </SheetContent>
+        </Sheet>
       </div>
     </Layout>
   );

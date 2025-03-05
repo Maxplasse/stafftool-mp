@@ -32,8 +32,8 @@ export function TeamFilter({ selectedTeam, onTeamChange }: TeamFilterProps) {
       value={selectedTeam || "all"}
       onValueChange={(value) => onTeamChange(value === "all" ? null : value)}
     >
-      <SelectTrigger className="w-[200px]">
-        <SelectValue placeholder="Filtrer par équipe" />
+      <SelectTrigger className="w-[180px]">
+        <SelectValue placeholder="Toutes les équipes" />
       </SelectTrigger>
       <SelectContent>
         <SelectItem value="all">Toutes les équipes</SelectItem>

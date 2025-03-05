@@ -49,6 +49,28 @@ export default function Clients() {
     },
   });
 
+  // Add the role check query
+  const { data: userProfile } = useQuery({
+    queryKey: ['user-profile'],
+    queryFn: async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return null;
+
+      const { data } = await supabase
+        .from('profiles')
+        .select(`
+          id,
+          user_roles!inner (
+            role
+          )
+        `)
+        .eq('id', session.user.id)
+        .single();
+      
+      return data?.user_roles?.[0] || null;
+    }
+  });
+
   // Fixed search functionality
   const filteredClients = (data?.clients || []).filter((client) => {
     const searchTerm = searchQuery.toLowerCase();
@@ -105,35 +127,39 @@ export default function Clients() {
 
   return (
     <div className="p-6">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center gap-4 mb-6">
         <h1 className="text-2xl font-bold">Nos clients</h1>
         
-        <div className="relative w-[400px]">
-          <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Rechercher un client, un secteur, une typologie"
-            className="pl-8"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
+        <div className="flex-1 flex justify-center">
+          <div className="relative w-[400px]">
+            <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Rechercher un client, un secteur, une typologie"
+              className="pl-8"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
         </div>
 
-        <Sheet open={isOpen} onOpenChange={setIsOpen}>
-          <SheetTrigger asChild>
-            <Button onClick={() => setSelectedClient(null)}>
-              <Plus className="mr-2 h-4 w-4" />
-              Ajouter un client
-            </Button>
-          </SheetTrigger>
-          <SheetContent>
-            <SheetHeader>
-              <SheetTitle>
-                {selectedClient ? "Modifier le client" : "Ajouter un client"}
-              </SheetTitle>
-            </SheetHeader>
-            <ClientForm onSuccess={handleClose} client={selectedClient} />
-          </SheetContent>
-        </Sheet>
+        {userProfile?.role !== 'consultant' && (
+          <Sheet open={isOpen} onOpenChange={setIsOpen}>
+            <SheetTrigger asChild>
+              <Button onClick={() => setSelectedClient(null)}>
+                <Plus className="mr-2 h-4 w-4" />
+                Ajouter un client
+              </Button>
+            </SheetTrigger>
+            <SheetContent>
+              <SheetHeader>
+                <SheetTitle>
+                  {selectedClient ? "Modifier le client" : "Ajouter un client"}
+                </SheetTitle>
+              </SheetHeader>
+              <ClientForm onSuccess={handleClose} client={selectedClient} />
+            </SheetContent>
+          </Sheet>
+        )}
       </div>
 
       {/* Update client count to use filteredClients */}
