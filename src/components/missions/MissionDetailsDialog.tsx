@@ -1200,59 +1200,42 @@ export function MissionDetailsDialog({
   const calculateActualBudgetConsultant = async (consultants: MissionConsultantData[] | null, month: string) => {
     if (!consultants) return 0;
     
-    console.log('Calculating actual budget for:', { month, consultants });
+    // Get mission_consultants data for TJM lookup
+    const { data: missionConsultants } = await supabase
+      .from('mission_consultants')
+      .select(`
+        consultant_id,
+        monthly_days,
+        daily_rate
+      `)
+      .eq('mission_id', mission.id);
 
-    // Fix the query structure
-    let query = supabase
+    // Get CRAs for this mission
+    const { data: cras } = await supabase
       .from('cra')
-      .select('consultant_id, date, days_count');
+      .select('*')
+      .eq('mission_id', mission.id);
 
-    // Add mission filter
-    query = query.eq('mission_id', mission.id);
+    if (!cras || !missionConsultants) return 0;
 
-    // Add date filters only if specific month selected
-    if (month !== 'all') {
-      const startDate = `${month}-01`;
-      const endDate = new Date(parseInt(month.slice(0, 4)), parseInt(month.slice(5, 7)), 0)
-        .toISOString().slice(0, 10);
+    // Calculate total budget
+    return cras.reduce((total, cra) => {
+      // Find corresponding mission_consultant
+      const missionConsultant = missionConsultants.find(mc => 
+        mc.consultant_id === cra.user_id
+      );
+
+      if (!missionConsultant) return total;
+
+      // Find TJM for the specific month in monthly_days
+      const monthlyData = missionConsultant.monthly_days?.find(md => 
+        md.month === cra.date.substring(0, 7)  // Compare YYYY-MM
+      );
+
+      const tjm = monthlyData?.tjm || missionConsultant.daily_rate || 0;
       
-      query = query
-        .gte('date', startDate)
-        .lte('date', endDate);
-    }
-
-    const { data: craData, error } = await query;
-    
-    console.log('CRA data fetched:', { craData, error });
-    
-    if (!craData) return 0;
-
-    // Group CRA entries by consultant
-    const consultantCRA = craData.reduce((acc, entry) => {
-      if (!acc[entry.consultant_id]) {
-        acc[entry.consultant_id] = 0;
-      }
-      acc[entry.consultant_id] += entry.days_count;
-      return acc;
-    }, {} as Record<string, number>);
-
-    console.log('Grouped CRA data by consultant:', consultantCRA);
-
-    // Calculate total using the same TJM as previsionnel
-    const total = consultants.reduce((total, mc) => {
-      const consultantDays = consultantCRA[mc.consultant_id] || 0;
-      const amount = consultantDays * mc.daily_rate;
-      console.log('Calculating for consultant:', {
-        consultantId: mc.consultant_id,
-        days: consultantDays,
-        daily_rate: mc.daily_rate,
-        amount
-      });
-      return total + amount;
+      return total + (cra.days_count * tjm);
     }, 0);
-
-    console.log('Final total:', total);
-    return total;
   };
 
   // Add this component to handle the async calculation
