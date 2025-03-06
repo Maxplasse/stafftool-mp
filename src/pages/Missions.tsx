@@ -336,6 +336,7 @@ export default function Missions() {
           <MissionDetailsDialog
             mission={selectedMission}
             open={detailsOpen}
+            queryParams={{ page, selectedYear, searchQuery, viewFilter }}
             onOpenChange={(open) => {
               setDetailsOpen(open);
               if (!open) setSelectedMission(null);

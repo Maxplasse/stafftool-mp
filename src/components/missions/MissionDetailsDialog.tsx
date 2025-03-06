@@ -55,6 +55,12 @@ interface MissionDetailsDialogProps {
   };
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  queryParams: {
+    page: number;
+    selectedYear: string;
+    searchQuery: string;
+    viewFilter: 'all' | 'mine';
+  };
 }
 
 type MissionStatus = "pipeline" | "signed" | "completed";
@@ -84,12 +90,13 @@ interface MonthlyAllocationsProps {
   monthlyDays: MonthlyAllocation[];
   daily_rate: number;
   onUpdate: () => void;
+  missionId: string;
 }
 
 interface MonthlyAllocation {
   month: string;
   days: number;
-  tjm: number;
+  tjm?: number;
 }
 
 // Add this new component for TJM input
@@ -131,7 +138,8 @@ const ConsultantTJMDialog = ({
 export function MissionDetailsDialog({ 
   open, 
   onOpenChange,
-  mission 
+  mission,
+  queryParams
 }: MissionDetailsDialogProps) {
   const [formData, setFormData] = useState({
     label: mission.label,
@@ -293,7 +301,10 @@ export function MissionDetailsDialog({
         description: "Les informations ont été mises à jour",
       });
 
-      queryClient.invalidateQueries({ queryKey: ['missions'] });
+      queryClient.invalidateQueries({
+        queryKey: ['missions', queryParams.page, queryParams.selectedYear, queryParams.searchQuery, queryParams.viewFilter],
+        exact: false
+      });
     } catch (error) {
       console.error('Error updating mission:', error);
       toast({
@@ -396,7 +407,30 @@ export function MissionDetailsDialog({
     }
   };
 
-  const MonthlyAllocations = ({ consultantId, monthlyDays, daily_rate, onUpdate }: MonthlyAllocationsProps) => {
+  const MonthlyAllocations = ({ consultantId, monthlyDays, daily_rate, onUpdate, missionId }: MonthlyAllocationsProps & { missionId: string }) => {
+    const updateMissionBudgets = async (revenue: number, status: 'pipeline' | 'signed') => {
+      const { data: currentBudgets } = await supabase
+        .from('missions')
+        .select('pipeline_budget, signed_budget, total_budget')
+        .eq('id', missionId)
+        .single();
+
+      if (!currentBudgets) return;
+
+      const { error } = await supabase
+        .from('missions')
+        .update({
+          pipeline_budget: status === 'pipeline' ? (currentBudgets.pipeline_budget || 0) + revenue : currentBudgets.pipeline_budget,
+          signed_budget: status === 'signed' ? (currentBudgets.signed_budget || 0) + revenue : currentBudgets.signed_budget,
+          total_budget: (currentBudgets.total_budget || 0) + revenue
+        })
+        .eq('id', missionId);
+
+      if (error) {
+        console.error('Error updating mission budgets:', error);
+      }
+    };
+
     const handleUpdateMonth = async (oldMonth: string, newMonth: string) => {
       const updatedDays = monthlyDays.map(md => 
         md.month === oldMonth ? { ...md, month: newMonth } : md
@@ -418,29 +452,45 @@ export function MissionDetailsDialog({
       if (!error) onUpdate();
     };
 
-    const handleUpdateDays = async (month: string, days: number) => {
+    const handleDaysChange = async (month: string, days: number) => {
       // Validate days input
       if (days < 0.5) days = 0.5;
-      if (days % 0.5 !== 0) days = Math.round(days * 2) / 2; // Round to nearest 0.5
+      if (days % 0.5 !== 0) days = Math.round(days * 2) / 2;
 
       const updatedDays = monthlyDays.map(md => 
         md.month === month ? { ...md, days } : md
       );
 
-      // Calculate new revenue
-      const totalDays = updatedDays.reduce((sum, m) => sum + (m.days || 0), 0);
-      const revenue = totalDays * daily_rate;
+      // Calculate revenue difference
+      const oldRevenue = monthlyDays.find(m => m.month === month)?.days || 0;
+      const revenueDiff = (days - oldRevenue) * daily_rate;
+
+      const { data: consultant } = await supabase
+        .from('mission_consultants')
+        .select('status')
+        .eq('id', consultantId)
+        .single();
+
+      if (consultant && revenueDiff !== 0) {
+        await updateMissionBudgets(revenueDiff, consultant.status);
+      }
 
       const { error } = await supabase
         .from('mission_consultants')
         .update({ 
           monthly_days: updatedDays,
-          revenue: revenue,
+          revenue: updatedDays.reduce((sum, m) => sum + (m.days * daily_rate), 0),
           validated: false
         })
         .eq('id', consultantId);
 
-      if (!error) onUpdate();
+      if (!error) {
+        await onUpdate();
+        const updatedConsultants = await queryClient.getQueryData(['mission-consultants', missionId]);
+        if (updatedConsultants) {
+          await updateMissionBudgets(revenueDiff, consultant.status);
+        }
+      }
     };
 
     // Get available future months excluding already selected ones
@@ -584,7 +634,7 @@ export function MissionDetailsDialog({
               min="0.5"
               step="0.5"
               value={monthData.days}
-              onChange={(e) => handleUpdateDays(monthData.month, parseFloat(e.target.value) || 0)}
+              onChange={(e) => handleDaysChange(monthData.month, parseFloat(e.target.value) || 0)}
               className="w-[100px] text-right"
             />
             <Button
@@ -611,7 +661,58 @@ export function MissionDetailsDialog({
     );
   };
 
-  const ConsultantsTab = ({ mission }) => {
+  const ConsultantsTab = ({ mission, setFormData }) => {
+    const calculateRevenue = (mc: MissionConsultantData) => {
+      const totalDays = mc.monthly_days?.reduce((sum, m) => sum + (m.days || 0), 0) || 0;
+      return mc.daily_rate * totalDays;
+    };
+
+    const updateMissionBudgets = async () => {
+      // Get fresh data
+      const { data: consultants } = await supabase
+        .from('mission_consultants')
+        .select('*')
+        .eq('mission_id', mission.id);
+
+      if (!consultants) return;
+
+      const pipelineRevenue = consultants
+        .filter(mc => mc.status === 'pipeline')
+        .reduce((sum, mc) => {
+          const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
+          return sum + (totalDays * mc.daily_rate);
+        }, 0);
+
+      const signedRevenue = consultants
+        .filter(mc => mc.status === 'signed')
+        .reduce((sum, mc) => {
+          const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
+          return sum + (totalDays * mc.daily_rate);
+        }, 0);
+
+      const totalRevenue = pipelineRevenue + signedRevenue;
+
+      // Update mission budgets
+      const { error } = await supabase
+        .from('missions')
+        .update({
+          pipeline_budget: pipelineRevenue,
+          signed_budget: signedRevenue,
+          total_budget: totalRevenue + mission.margin_revenue
+        })
+        .eq('id', mission.id);
+
+      if (!error) {
+        // Update form data
+        setFormData(prev => ({
+          ...prev,
+          pipeline_budget: pipelineRevenue,
+          signed_budget: signedRevenue,
+          total_budget: totalRevenue + mission.margin_revenue
+        }));
+      }
+    };
+
     const { data: missionConsultants, error, refetch } = useQuery<MissionConsultantData[]>({
       queryKey: ['mission-consultants', mission.id],
       queryFn: async () => {
@@ -643,6 +744,66 @@ export function MissionDetailsDialog({
         })) as MissionConsultantData[];
       }
     });
+
+    const handleStatusChange = async (mcId: string, value: 'pipeline' | 'signed') => {
+      // First update the consultant status
+      const { error: statusError } = await supabase
+        .from('mission_consultants')
+        .update({ status: value })
+        .eq('id', mcId);
+
+      if (statusError) {
+        console.error('Error updating status:', statusError);
+        return;
+      }
+
+      // Then get all consultants to calculate new budgets
+      const { data: consultants } = await supabase
+        .from('mission_consultants')
+        .select('*')
+        .eq('mission_id', mission.id);
+
+      if (!consultants) return;
+
+      // Calculate new budgets
+      const pipelineRevenue = consultants
+        .filter(mc => mc.status === 'pipeline')
+        .reduce((sum, mc) => {
+          const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
+          return sum + (totalDays * mc.daily_rate);
+        }, 0);
+
+      const signedRevenue = consultants
+        .filter(mc => mc.status === 'signed')
+        .reduce((sum, mc) => {
+          const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
+          return sum + (totalDays * mc.daily_rate);
+        }, 0);
+
+      // Update mission budgets in database
+      const { error: updateError } = await supabase
+        .from('missions')
+        .update({
+          pipeline_budget: pipelineRevenue,
+          signed_budget: signedRevenue,
+          total_budget: pipelineRevenue + signedRevenue + mission.margin_revenue
+        })
+        .eq('id', mission.id);
+
+      if (!updateError) {
+        // Update form data
+        setFormData(prev => ({
+          ...prev,
+          pipeline_budget: pipelineRevenue,
+          signed_budget: signedRevenue,
+          total_budget: pipelineRevenue + signedRevenue + mission.margin_revenue
+        }));
+        
+        // Refetch data
+        await refetch();
+        queryClient.invalidateQueries({ queryKey: ['missions'] });
+      }
+    };
 
     const [selectedConsultant, setSelectedConsultant] = useState<{
       id: string;
@@ -720,6 +881,7 @@ export function MissionDetailsDialog({
     }
 
     const handleRemoveConsultant = async (consultantId: string) => {
+      // First delete the consultant
       const { error } = await supabase
         .from('mission_consultants')
         .delete()
@@ -734,12 +896,47 @@ export function MissionDetailsDialog({
         return;
       }
 
-      refetch();
-    };
+      // Then get remaining consultants to recalculate budgets
+      const { data: consultants } = await supabase
+        .from('mission_consultants')
+        .select('*')
+        .eq('mission_id', mission.id);
 
-    const calculateRevenue = (mc: MissionConsultantData) => {
-      const totalDays = mc.monthly_days?.reduce((sum, m) => sum + (m.days || 0), 0) || 0;
-      return mc.daily_rate * totalDays;
+      // Calculate new budgets
+      const pipelineRevenue = consultants
+        ?.filter(mc => mc.status === 'pipeline')
+        .reduce((sum, mc) => {
+          const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
+          return sum + (totalDays * mc.daily_rate);
+        }, 0) || 0;
+
+      const signedRevenue = consultants
+        ?.filter(mc => mc.status === 'signed')
+        .reduce((sum, mc) => {
+          const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
+          return sum + (totalDays * mc.daily_rate);
+        }, 0) || 0;
+
+      // Update mission budgets
+      await supabase
+        .from('missions')
+        .update({
+          pipeline_budget: pipelineRevenue,
+          signed_budget: signedRevenue,
+          total_budget: pipelineRevenue + signedRevenue + mission.margin_revenue
+        })
+        .eq('id', mission.id);
+
+      // Update form data
+      setFormData(prev => ({
+        ...prev,
+        pipeline_budget: pipelineRevenue,
+        signed_budget: signedRevenue,
+        total_budget: pipelineRevenue + signedRevenue + mission.margin_revenue
+      }));
+
+      await refetch();
+      queryClient.invalidateQueries({ queryKey: ['missions'] });
     };
 
     return (
@@ -783,9 +980,12 @@ export function MissionDetailsDialog({
               <TableBody>
                 {missionConsultants?.map((mc) => (
                   <React.Fragment key={mc.id}>
-                    <TableRow className="cursor-pointer group">
-                      <TableCell>
-                        <div className="flex items-center gap-2" onClick={() => toggleRow(mc.id)}>
+                    <TableRow className="group hover:bg-muted/50 transition-colors">
+                      <TableCell className="cursor-pointer" onClick={(e) => {
+                        e.stopPropagation();
+                        toggleRow(mc.id);
+                      }}>
+                        <div className="flex items-center gap-2">
                           {expandedRows.includes(mc.id) ? (
                             <ChevronDown className="h-4 w-4" />
                           ) : (
@@ -801,25 +1001,10 @@ export function MissionDetailsDialog({
                       <TableCell className="text-right">
                         {calculateRevenue(mc).toLocaleString()}€
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right" onClick={e => e.stopPropagation()}>
                         <Select
                           value={mc.status}
-                          onValueChange={async (value) => {
-                            const { error } = await supabase
-                              .from('mission_consultants')
-                              .update({ status: value })
-                              .eq('id', mc.id);
-                            
-                            if (error) {
-                              toast({
-                                title: "Erreur",
-                                description: "Impossible de mettre à jour le statut",
-                                variant: "destructive",
-                              });
-                            } else {
-                              refetch();
-                            }
-                          }}
+                          onValueChange={(value: 'pipeline' | 'signed') => handleStatusChange(mc.id, value)}
                         >
                           <SelectTrigger className="w-[100px] ml-auto">
                             <SelectValue />
@@ -830,11 +1015,11 @@ export function MissionDetailsDialog({
                           </SelectContent>
                         </Select>
                       </TableCell>
-                      <TableCell>
+                      <TableCell onClick={e => e.stopPropagation()}>
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="opacity-0 group-hover:opacity-100 text-destructive"
+                          className="invisible group-hover:visible text-destructive transition-opacity"
                           onClick={() => handleRemoveConsultant(mc.id)}
                         >
                           <Trash2 className="h-4 w-4" />
@@ -843,17 +1028,21 @@ export function MissionDetailsDialog({
                     </TableRow>
                     {expandedRows.includes(mc.id) && (
                       <TableRow>
-                        <TableCell colSpan={5} className="p-0">
+                        <TableCell colSpan={6} className="p-0">
                           <div className="py-4">
                             <MonthlyAllocations 
                               consultantId={mc.id}
                               monthlyDays={mc.monthly_days?.map(m => ({
                                 month: m.month,
                                 days: m.days,
-                                tjm: m.tjm ?? mc.daily_rate // Use month's specific TJM if it exists, otherwise use consultant's daily_rate
+                                tjm: m.tjm || mc.daily_rate
                               })) || []}
                               daily_rate={mc.daily_rate}
-                              onUpdate={refetch}
+                              onUpdate={async () => {
+                                await refetch();
+                                await updateMissionBudgets();
+                              }}
+                              missionId={mission.id}
                             />
                           </div>
                         </TableCell>
@@ -1006,27 +1195,15 @@ export function MissionDetailsDialog({
               <div className="grid gap-4">
                 <div className="space-y-2">
                   <Label>Budget consultant pipe (€)</Label>
-                  <Input
-                    disabled={!canEdit}
-                    type="number"
-                    value={formData.pipeline_budget}
-                    onChange={(e) => setFormData(prev => ({
-                      ...prev,
-                      pipeline_budget: e.target.valueAsNumber || 0
-                    }))}
-                  />
+                  <div className="p-2 border rounded-md bg-muted">
+                    {formData.pipeline_budget.toLocaleString()}€
+                  </div>
                 </div>
                 <div className="space-y-2">
                   <Label>Budget consultant signé (€)</Label>
-                  <Input
-                    disabled={!canEdit}
-                    type="number"
-                    value={formData.signed_budget}
-                    onChange={(e) => setFormData(prev => ({
-                      ...prev,
-                      signed_budget: e.target.valueAsNumber || 0
-                    }))}
-                  />
+                  <div className="p-2 border rounded-md bg-muted">
+                    {formData.signed_budget.toLocaleString()}€
+                  </div>
                 </div>
                 <div className="space-y-2">
                   <Label>Budget coûts refacturables (€)</Label>
@@ -1042,22 +1219,13 @@ export function MissionDetailsDialog({
                 </div>
                 <div className="space-y-2">
                   <Label>Budget Total (€)</Label>
-                  <Input
-                    disabled={!canEdit}
-                    type="number"
-                    value={formData.total_budget}
-                    onChange={(e) => setFormData(prev => ({
-                      ...prev,
-                      total_budget: e.target.valueAsNumber || 0
-                    }))}
-                  />
+                  <div className="p-2 border rounded-md bg-muted">
+                    {formData.total_budget.toLocaleString()}€
+                  </div>
                 </div>
 
                 {canEdit && (
-                  <Button
-                    onClick={handleUpdate}
-                    className="mt-4"
-                  >
+                  <Button onClick={handleUpdate} className="mt-4">
                     Mettre à jour
                   </Button>
                 )}
@@ -1065,7 +1233,7 @@ export function MissionDetailsDialog({
             </TabsContent>
 
             <TabsContent value="consultants" className="flex-1 overflow-auto">
-              <ConsultantsTab mission={mission} />
+              <ConsultantsTab mission={mission} setFormData={setFormData} />
             </TabsContent>
 
             <TabsContent value="profitability" className="flex-1 overflow-auto">
