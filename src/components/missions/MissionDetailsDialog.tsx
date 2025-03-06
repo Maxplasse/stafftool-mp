@@ -1110,6 +1110,53 @@ export function MissionDetailsDialog({
     );
   };
 
+  // Add separate query for profitability calculations
+  const { data: profitabilityData } = useQuery<MissionConsultantData[]>({
+    queryKey: ['mission-consultants-profitability', mission.id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('mission_consultants')
+        .select(`
+          id,
+          mission_id,
+          consultant_id,
+          monthly_days,
+          daily_rate,
+          status,
+          consultant:profiles!consultant_id (
+            id,
+            full_name,
+            email
+          )
+        `)
+        .eq('mission_id', mission.id);
+
+      return (data || []).map(item => ({
+        ...item,
+        consultant: item.consultant || { id: '', full_name: '', email: '' }
+      })) as MissionConsultantData[];
+    }
+  });
+
+  // Add these functions for profitability calculations
+  const getAvailableMonths = (consultants: MissionConsultantData[] | null) => {
+    if (!consultants) return [];
+    const months = new Set<string>();
+    consultants.forEach(mc => {
+      mc.monthly_days?.forEach(m => months.add(m.month));
+    });
+    return Array.from(months).sort();
+  };
+
+  const calculateBudgetConsultant = (consultants: MissionConsultantData[] | null, month: string) => {
+    if (!consultants) return 0;
+    return consultants.reduce((total, mc) => {
+      const monthData = mc.monthly_days?.find(m => m.month === month);
+      if (!monthData) return total;
+      return total + (monthData.days * (monthData.tjm || mc.daily_rate));
+    }, 0);
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
@@ -1275,114 +1322,35 @@ export function MissionDetailsDialog({
               <ConsultantsTab mission={mission} setFormData={setFormData} />
             </TabsContent>
 
-            <TabsContent value="profitability" className="flex-1 overflow-auto">
-              <div className="space-y-4 mt-6">
-
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-[300px]">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium">Mois :</span>
-                          <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-                            <SelectTrigger className="w-[150px]">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {Array.from({ length: 12 }, (_, i) => {
-                                const date = new Date(2024, i, 1);
-                                return (
-                                  <SelectItem 
-                                    key={i} 
-                                    value={date.toISOString().slice(0, 7)}
-                                  >
-                                    {date.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}
-                                  </SelectItem>
-                                );
-                              })}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      </TableHead>
-                      <TableHead className="text-right">Prévisionnel</TableHead>
-                      <TableHead className="text-right">Réel</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    <TableRow>
-                      <TableCell className="font-medium flex items-center gap-2">
-                        Budget consultant
-                        <Info className="h-4 w-4 text-muted-foreground" />
-                      </TableCell>
-                      <TableCell className="text-right">€2,075</TableCell>
-                      <TableCell className="text-right">€2,075</TableCell>
-                    </TableRow>
-
-                    <TableRow>
-                      <TableCell className="font-medium flex items-center gap-2">
-                        Coûts consultant
-                        <Info className="h-4 w-4 text-muted-foreground" />
-                      </TableCell>
-                      <TableCell className="text-right">€1,190</TableCell>
-                      <TableCell className="text-right">-</TableCell>
-                    </TableRow>
-
-                    <TableRow>
-                      <TableCell className="font-medium flex items-center gap-2">
-                        Rentabilité consultant
-                        <Info className="h-4 w-4 text-muted-foreground" />
-                      </TableCell>
-                      <TableCell className="text-right">43%</TableCell>
-                      <TableCell className="text-right">100%</TableCell>
-                    </TableRow>
-
-                    <TableRow>
-                      <TableCell className="font-medium flex items-center gap-2">
-                        Coûts outils, ads, prestas
-                        <Info className="h-4 w-4 text-muted-foreground" />
-                      </TableCell>
-                      <TableCell className="text-right">€0</TableCell>
-                      <TableCell className="text-right">€0</TableCell>
-                    </TableRow>
-
-                    <TableRow>
-                      <TableCell className="font-medium flex items-center gap-2">
-                        Montant refacturable
-                        <Info className="h-4 w-4 text-muted-foreground" />
-                      </TableCell>
-                      <TableCell className="text-right">€0</TableCell>
-                      <TableCell className="text-right">€0</TableCell>
-                    </TableRow>
-
-                    <TableRow>
-                      <TableCell className="font-medium flex items-center gap-2">
-                        Rentabilité refacturables
-                        <Info className="h-4 w-4 text-muted-foreground" />
-                      </TableCell>
-                      <TableCell className="text-right">€0</TableCell>
-                      <TableCell className="text-right">€0</TableCell>
-                    </TableRow>
-
-                    <TableRow>
-                      <TableCell className="font-medium flex items-center gap-2">
-                        Rentabilité nette
-                        <Info className="h-4 w-4 text-muted-foreground" />
-                      </TableCell>
-                      <TableCell className="text-right">€885</TableCell>
-                      <TableCell className="text-right">€2,075</TableCell>
-                    </TableRow>
-
-                    <TableRow>
-                      <TableCell className="font-medium flex items-center gap-2">
-                        Taux de rentabilité
-                        <Info className="h-4 w-4 text-muted-foreground" />
-                      </TableCell>
-                      <TableCell className="text-right">43%</TableCell>
-                      <TableCell className="text-right">100%</TableCell>
-                    </TableRow>
-                  </TableBody>
-                </Table>
-              </div>
+            <TabsContent value="profitability">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-[300px]">
+                    <Select value={selectedMonth} onValueChange={setSelectedMonth}>
+                      <SelectTrigger className="w-[150px]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {getAvailableMonths(profitabilityData).map(month => {
+                          const date = new Date(month);
+                          return (
+                            <SelectItem key={month} value={month}>
+                              {date.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}
+                            </SelectItem>
+                          );
+                        })}
+                      </SelectContent>
+                    </Select>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableRow>
+                <TableCell className="font-medium">Budget consultant</TableCell>
+                <TableCell className="text-right">
+                  €{calculateBudgetConsultant(profitabilityData, selectedMonth).toLocaleString()}
+                </TableCell>
+                <TableCell className="text-right">-</TableCell>
+              </TableRow>
             </TabsContent>
           </Tabs>
         </div>
