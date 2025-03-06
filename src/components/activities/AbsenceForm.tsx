@@ -100,9 +100,10 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
       }
 
       const daysCount = calculateDaysCount();
-      const balance = balances.find(b => b.type === type)?.balance;
-
-      if (!balance || daysCount > balance) {
+      
+      // Only check balance for types that have balance
+      const selectedBalance = balances.find(b => b.type === type);
+      if (selectedBalance?.has_balance && (!selectedBalance.balance || daysCount > selectedBalance.balance)) {
         toast({
           title: "Erreur",
           description: "Solde insuffisant",
@@ -159,7 +160,10 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
           {balances.map((balance) => (
             <div key={balance.type} className="flex items-center space-x-2">
               <RadioGroupItem value={balance.type} id={balance.type} />
-              <Label htmlFor={balance.type}>{balance.label} ({balance.balance} jours)</Label>
+              <Label htmlFor={balance.type}>
+                {balance.label}
+                {balance.has_balance && ` (${balance.balance} jours)`}
+              </Label>
             </div>
           ))}
         </RadioGroup>

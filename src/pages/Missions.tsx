@@ -43,6 +43,9 @@ interface Mission {
   }[];
 }
 
+// Add type definition
+type ViewFilter = 'all' | 'mine';
+
 export default function Missions() {
   useAuthCheck();
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear().toString());
@@ -54,6 +57,7 @@ export default function Missions() {
   const [selectedMission, setSelectedMission] = useState<any>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [viewFilter, setViewFilter] = useState<'all' | 'mine'>('all');
 
   // Generate years (current year, previous year, and year before)
   const currentYear = new Date().getFullYear();
@@ -69,20 +73,23 @@ export default function Missions() {
         .from('profiles')
         .select(`
           id,
-          user_roles!inner (
+          user_roles!user_id(
             role
           )
         `)
         .eq('id', session.user.id)
         .single();
       
-      return data?.user_roles?.[0] || null;
+      return data;
     }
   });
 
   const { data, isLoading } = useQuery({
-    queryKey: ["missions", page, selectedYear, searchQuery],
+    queryKey: ["missions", page, selectedYear, searchQuery, viewFilter],
     queryFn: async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error("No session");
+
       let query = supabase
         .from("missions")
         .select(`
@@ -108,6 +115,22 @@ export default function Missions() {
         const yearStart = `${selectedYear}-01-01`;
         const yearEnd = `${selectedYear}-12-31`;
         query = query.gte('start_date', yearStart).lte('start_date', yearEnd);
+      }
+
+      // Add "Mes missions" filter
+      if (viewFilter === 'mine') {
+        // First get missions where user is a consultant
+        const { data: consultantMissions } = await supabase
+          .from('mission_consultants')
+          .select('mission_id')
+          .eq('consultant_id', session.user.id);
+
+        const consultantMissionIds = consultantMissions?.map(m => m.mission_id) || [];
+
+        // Then combine with missions where user is manager
+        query = query.or(
+          `id.in.(${consultantMissionIds.join(',')}),manager_id.eq.${session.user.id}`
+        );
       }
 
       // Add search filter if searchQuery exists
@@ -182,19 +205,16 @@ export default function Missions() {
       <div className="animate-fade-in space-y-8 p-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <h1 className="text-2xl font-bold">
-              {userProfile?.role === 'consultant' ? 'Mes missions' : 'Nos missions'}
-            </h1>
+            <h1 className="text-2xl font-bold">Nos missions</h1>
             <Select
               value={selectedYear}
               onValueChange={setSelectedYear}
             >
-              <SelectTrigger className="w-[180px]">
-                <SelectValue placeholder="Filtrer par année" />
+              <SelectTrigger className="w-[100px]">
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Toutes les années</SelectItem>
-                {years.map(year => (
+                {years.map((year) => (
                   <SelectItem key={year} value={year.toString()}>
                     {year}
                   </SelectItem>
@@ -202,23 +222,23 @@ export default function Missions() {
               </SelectContent>
             </Select>
 
-            {!(userProfile?.role === 'admin' || userProfile?.role === 'manager') && (
-              <div className="w-[300px]">
-                <div className="relative">
-                  <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Rechercher une mission, un client"
-                    className="pl-8"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                  />
-                </div>
-              </div>
+            {(userProfile?.user_roles?.[0]?.role === 'admin' || 
+              userProfile?.user_roles?.[0]?.role === 'manager') && (
+              <Select
+                value={viewFilter}
+                onValueChange={(value: ViewFilter) => setViewFilter(value)}
+              >
+                <SelectTrigger className="w-[140px]">
+                  <SelectValue placeholder="Toutes les missions" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Toutes les missions</SelectItem>
+                  <SelectItem value="mine">Mes missions</SelectItem>
+                </SelectContent>
+              </Select>
             )}
-          </div>
 
-          {(userProfile?.role === 'admin' || userProfile?.role === 'manager') && (
-            <div className="flex-1 max-w-3xl mx-12 px-4">
+            <div className="flex-1 max-w-3xl">
               <div className="relative">
                 <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
@@ -229,14 +249,12 @@ export default function Missions() {
                 />
               </div>
             </div>
-          )}
+          </div>
 
-          {(userProfile?.role === 'admin' || userProfile?.role === 'manager') && (
-            <Button onClick={() => setIsDialogOpen(true)}>
-              <Plus className="h-4 w-4 mr-2" />
-              Nouvelle mission
-            </Button>
-          )}
+          <Button onClick={() => setIsDialogOpen(true)}>
+            <Plus className="h-4 w-4 mr-2" />
+            Nouvelle mission
+          </Button>
         </div>
 
         {/* Add mission count */}
@@ -318,6 +336,7 @@ export default function Missions() {
           <MissionDetailsDialog
             mission={selectedMission}
             open={detailsOpen}
+            queryParams={{ page, selectedYear, searchQuery, viewFilter }}
             onOpenChange={(open) => {
               setDetailsOpen(open);
               if (!open) setSelectedMission(null);

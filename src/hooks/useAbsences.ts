@@ -2,6 +2,36 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Absence, AbsenceBalance } from '@/lib/types/absence';
 
+const ABSENCE_TYPES = {
+  rtt: {
+    label: 'RTT',
+    has_balance: true,
+    expiry_date: '2026-01-31'
+  },
+  holidays_current_year: {
+    label: 'CP 2024',
+    has_balance: true,
+    expiry_date: '2026-02-28'
+  },
+  holidays_previous_year: {
+    label: 'CP 2023',
+    has_balance: true,
+    expiry_date: '2025-02-28'
+  },
+  sick_leave: {
+    label: 'Arrêt maladie',
+    has_balance: false
+  },
+  exceptional_leave: {
+    label: 'Congé exceptionnel',
+    has_balance: false
+  },
+  unpaid_leave: {
+    label: 'Congé sans solde',
+    has_balance: false
+  }
+} as const;
+
 export function useAbsences(year?: number, month?: number) {
   const absencesQuery = useQuery<Absence[]>({
     queryKey: ['absences', year, month],
@@ -46,26 +76,14 @@ export function useAbsences(year?: number, month?: number) {
 
       if (error) throw error;
 
-      return [
-        {
-          type: 'rtt',
-          label: 'RTT',
-          balance: data.rtt,
-          expiry_date: '2026-01-31'
-        },
-        {
-          type: 'holidays_current_year',
-          label: 'CP 2024',
-          balance: data.holidays_current_year,
-          expiry_date: '2026-02-28'
-        },
-        {
-          type: 'holidays_previous_year',
-          label: 'CP 2023',
-          balance: data.holidays_previous_year,
-          expiry_date: '2025-02-28'
-        }
-      ];
+      // Create array of all absence types
+      return Object.entries(ABSENCE_TYPES).map(([type, config]) => ({
+        type: type as AbsenceType,
+        label: config.label,
+        balance: config.has_balance ? data[type] || 0 : 0,
+        expiry_date: config.expiry_date || '',
+        has_balance: config.has_balance
+      }));
     }
   });
 
