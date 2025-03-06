@@ -8,7 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Info, DollarSign, Users, ChevronDown, ChevronRight, Plus, X, Trash2 } from "lucide-react";
+import { Info, DollarSign, Users, ChevronDown, ChevronRight, Plus, X, Trash2, TrendingUp } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -71,6 +71,7 @@ interface MissionConsultantData {
   consultant_id: string;
   monthly_days: { month: string; days: number; tjm?: number }[];
   daily_rate: number;
+  status: 'pipeline' | 'signed';
   consultant: {
     id: string;
     full_name: string;
@@ -622,6 +623,7 @@ export function MissionDetailsDialog({
             consultant_id,
             monthly_days,
             daily_rate,
+            status,
             revenue,
             validated,
             consultant:profiles!consultant_id (
@@ -774,6 +776,7 @@ export function MissionDetailsDialog({
                   <TableHead className="text-right">TJM</TableHead>
                   <TableHead className="text-right">Nb jours</TableHead>
                   <TableHead className="text-right">CA</TableHead>
+                  <TableHead className="text-right">Statut</TableHead>
                   <TableHead></TableHead>
                 </TableRow>
               </TableHeader>
@@ -797,6 +800,35 @@ export function MissionDetailsDialog({
                       </TableCell>
                       <TableCell className="text-right">
                         {calculateRevenue(mc).toLocaleString()}€
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Select
+                          value={mc.status}
+                          onValueChange={async (value) => {
+                            const { error } = await supabase
+                              .from('mission_consultants')
+                              .update({ status: value })
+                              .eq('id', mc.id);
+                            
+                            if (error) {
+                              toast({
+                                title: "Erreur",
+                                description: "Impossible de mettre à jour le statut",
+                                variant: "destructive",
+                              });
+                            } else {
+                              refetch();
+                            }
+                          }}
+                        >
+                          <SelectTrigger className="w-[100px] ml-auto">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="pipeline">Pipeline</SelectItem>
+                            <SelectItem value="signed">Signé</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </TableCell>
                       <TableCell>
                         <Button
@@ -862,7 +894,7 @@ export function MissionDetailsDialog({
 
         <div className="flex-1 min-h-0 overflow-hidden">
           <Tabs defaultValue="general" className="h-full flex flex-col">
-            <TabsList className="w-full grid grid-cols-3 bg-muted/50">
+            <TabsList className="w-full grid grid-cols-4 bg-muted/50">
               <TabsTrigger value="general" className="flex items-center gap-2">
                 <Info className="h-4 w-4" />
                 Infos Générales
@@ -874,6 +906,10 @@ export function MissionDetailsDialog({
               <TabsTrigger value="consultants" className="flex items-center gap-2">
                 <Users className="h-4 w-4" />
                 Consultants
+              </TabsTrigger>
+              <TabsTrigger value="profitability" className="flex items-center gap-2">
+                <TrendingUp className="h-4 w-4" />
+                Rentabilité
               </TabsTrigger>
             </TabsList>
 
@@ -1030,6 +1066,12 @@ export function MissionDetailsDialog({
 
             <TabsContent value="consultants" className="flex-1 overflow-auto">
               <ConsultantsTab mission={mission} />
+            </TabsContent>
+
+            <TabsContent value="profitability" className="flex-1 overflow-auto">
+              <div className="space-y-6">
+                {/* We'll add the profitability content here later */}
+              </div>
             </TabsContent>
           </Tabs>
         </div>

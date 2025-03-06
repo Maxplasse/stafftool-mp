@@ -71,7 +71,7 @@ export default function Absences({ year, month }: AbsencesProps) {
   return (
     <div className="space-y-6">
       <div className="flex gap-4 mt-6">
-        {balances?.map((balance) => (
+        {balances?.filter(balance => balance.has_balance).map((balance) => (
           <div key={balance.type} className="p-4 bg-card rounded-lg border flex-1">
             <h3 className="font-medium">{balance.label}</h3>
             <p className="text-2xl font-bold">{balance.balance}</p>

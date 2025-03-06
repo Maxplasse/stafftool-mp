@@ -1,10 +1,17 @@
-export type AbsenceType = 'rtt' | 'holidays_current_year' | 'holidays_previous_year';
+export type AbsenceType = 
+  | 'rtt' 
+  | 'holidays_current_year' 
+  | 'holidays_previous_year'
+  | 'sick_leave'
+  | 'exceptional_leave' 
+  | 'unpaid_leave';
 
 export interface AbsenceBalance {
   type: AbsenceType;
   label: string;
   balance: number;
   expiry_date: string;
+  has_balance: boolean;
 }
 
 export interface Absence {
