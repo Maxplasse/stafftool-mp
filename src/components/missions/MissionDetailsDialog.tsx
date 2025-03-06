@@ -82,6 +82,7 @@ interface MissionConsultantData {
     id: string;
     full_name: string;
     email: string;
+    cjm?: number;
   };
 }
 
@@ -141,7 +142,7 @@ export function MissionDetailsDialog({
   mission,
   queryParams
 }: MissionDetailsDialogProps) {
-  const [selectedMonth, setSelectedMonth] = useState<string>(new Date().toISOString().slice(0, 7));
+  const [selectedMonth, setSelectedMonth] = useState<string>("all");
   const [formData, setFormData] = useState({
     label: mission.label,
     client: mission.client_id,
@@ -1126,14 +1127,15 @@ export function MissionDetailsDialog({
           consultant:profiles!consultant_id (
             id,
             full_name,
-            email
+            email,
+            cjm
           )
         `)
         .eq('mission_id', mission.id);
 
       return (data || []).map(item => ({
         ...item,
-        consultant: item.consultant || { id: '', full_name: '', email: '' }
+        consultant: item.consultant || { id: '', full_name: '', email: '', cjm: 0 }
       })) as MissionConsultantData[];
     }
   });
@@ -1150,12 +1152,119 @@ export function MissionDetailsDialog({
 
   const calculateBudgetConsultant = (consultants: MissionConsultantData[] | null, month: string) => {
     if (!consultants) return 0;
+    
     return consultants.reduce((total, mc) => {
+      if (month === "all") {
+        // Sum up all months
+        return total + (mc.monthly_days?.reduce((monthTotal, m) => 
+          monthTotal + (m.days * (m.tjm || mc.daily_rate)), 0) || 0);
+      }
+      
+      // Original single month calculation
       const monthData = mc.monthly_days?.find(m => m.month === month);
       if (!monthData) return total;
       return total + (monthData.days * (monthData.tjm || mc.daily_rate));
     }, 0);
   };
+
+  // Add this function with the other calculation functions
+  const calculateConsultantCosts = (consultants: MissionConsultantData[] | null, month: string) => {
+    if (!consultants) return 0;
+    
+    return consultants.reduce((total, mc) => {
+      if (month === "all") {
+        // Sum up all months using CJM (default to 0 if not set)
+        return total + (mc.monthly_days?.reduce((monthTotal, m) => 
+          monthTotal + (m.days * (mc.consultant.cjm || 0)), 0) || 0);
+      }
+      
+      // Single month calculation
+      const monthData = mc.monthly_days?.find(m => m.month === month);
+      if (!monthData) return total;
+      return total + (monthData.days * (mc.consultant.cjm || 0));
+    }, 0);
+  };
+
+  // Add this function with the other calculation functions
+  const calculateConsultantProfitability = (consultants: MissionConsultantData[] | null, month: string) => {
+    if (!consultants) return 0;
+    
+    const budget = calculateBudgetConsultant(consultants, month);
+    const costs = calculateConsultantCosts(consultants, month);
+    
+    if (budget === 0) return 0;
+    return (1 - costs / budget);
+  };
+
+  // Add this function with the other calculation functions
+  const calculateActualBudgetConsultant = async (consultants: MissionConsultantData[] | null, month: string) => {
+    if (!consultants) return 0;
+    
+    console.log('Calculating actual budget for:', { month, consultants });
+
+    // Fix the query structure
+    let query = supabase
+      .from('cra')
+      .select('consultant_id, date, days_count');
+
+    // Add mission filter
+    query = query.eq('mission_id', mission.id);
+
+    // Add date filters only if specific month selected
+    if (month !== 'all') {
+      const startDate = `${month}-01`;
+      const endDate = new Date(parseInt(month.slice(0, 4)), parseInt(month.slice(5, 7)), 0)
+        .toISOString().slice(0, 10);
+      
+      query = query
+        .gte('date', startDate)
+        .lte('date', endDate);
+    }
+
+    const { data: craData, error } = await query;
+    
+    console.log('CRA data fetched:', { craData, error });
+    
+    if (!craData) return 0;
+
+    // Group CRA entries by consultant
+    const consultantCRA = craData.reduce((acc, entry) => {
+      if (!acc[entry.consultant_id]) {
+        acc[entry.consultant_id] = 0;
+      }
+      acc[entry.consultant_id] += entry.days_count;
+      return acc;
+    }, {} as Record<string, number>);
+
+    console.log('Grouped CRA data by consultant:', consultantCRA);
+
+    // Calculate total using the same TJM as previsionnel
+    const total = consultants.reduce((total, mc) => {
+      const consultantDays = consultantCRA[mc.consultant_id] || 0;
+      const amount = consultantDays * mc.daily_rate;
+      console.log('Calculating for consultant:', {
+        consultantId: mc.consultant_id,
+        days: consultantDays,
+        daily_rate: mc.daily_rate,
+        amount
+      });
+      return total + amount;
+    }, 0);
+
+    console.log('Final total:', total);
+    return total;
+  };
+
+  // Add this component to handle the async calculation
+  function ActualBudget({ consultants, month }: { consultants: MissionConsultantData[] | null, month: string }) {
+    const [actualBudget, setActualBudget] = useState<number>(0);
+
+    useEffect(() => {
+      calculateActualBudgetConsultant(consultants, month).then(setActualBudget);
+    }, [consultants, month]);
+
+    return `€${actualBudget.toLocaleString()}`;
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -1322,35 +1431,124 @@ export function MissionDetailsDialog({
               <ConsultantsTab mission={mission} setFormData={setFormData} />
             </TabsContent>
 
-            <TabsContent value="profitability">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-[300px]">
-                    <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-                      <SelectTrigger className="w-[150px]">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {getAvailableMonths(profitabilityData).map(month => {
-                          const date = new Date(month);
-                          return (
-                            <SelectItem key={month} value={month}>
-                              {date.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}
-                            </SelectItem>
-                          );
-                        })}
-                      </SelectContent>
-                    </Select>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableRow>
-                <TableCell className="font-medium">Budget consultant</TableCell>
-                <TableCell className="text-right">
-                  €{calculateBudgetConsultant(profitabilityData, selectedMonth).toLocaleString()}
-                </TableCell>
-                <TableCell className="text-right">-</TableCell>
-              </TableRow>
+            <TabsContent value="profitability" className="flex-1 overflow-auto">
+              <div className="space-y-4 mt-6">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-[300px]">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-medium">Mois :</span>
+                          <Select value={selectedMonth} onValueChange={setSelectedMonth}>
+                            <SelectTrigger className="w-[150px]">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem key="all" value="all">
+                                Tous les mois
+                              </SelectItem>
+                              {getAvailableMonths(profitabilityData).map(month => {
+                                const date = new Date(month);
+                                return (
+                                  <SelectItem key={month} value={month}>
+                                    {date.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}
+                                  </SelectItem>
+                                );
+                              })}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </TableHead>
+                      <TableHead className="text-right">Prévisionnel</TableHead>
+                      <TableHead className="text-right">Réel</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    <TableRow>
+                      <TableCell className="font-medium flex items-center gap-2">
+                        Budget consultant
+                        <Info className="h-4 w-4 text-muted-foreground" />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        €{calculateBudgetConsultant(profitabilityData, selectedMonth).toLocaleString()}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <ActualBudget 
+                          consultants={profitabilityData} 
+                          month={selectedMonth} 
+                        />
+                      </TableCell>
+                    </TableRow>
+
+                    <TableRow>
+                      <TableCell className="font-medium flex items-center gap-2">
+                        Coûts consultant
+                        <Info className="h-4 w-4 text-muted-foreground" />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        €{calculateConsultantCosts(profitabilityData, selectedMonth).toLocaleString()}
+                      </TableCell>
+                      <TableCell className="text-right">-</TableCell>
+                    </TableRow>
+
+                    <TableRow>
+                      <TableCell className="font-medium flex items-center gap-2">
+                        Rentabilité consultant
+                        <Info className="h-4 w-4 text-muted-foreground" />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {(calculateConsultantProfitability(profitabilityData, selectedMonth) * 100).toFixed(0)}%
+                      </TableCell>
+                      <TableCell className="text-right">-</TableCell>
+                    </TableRow>
+
+                    <TableRow>
+                      <TableCell className="font-medium flex items-center gap-2">
+                        Coûts outils, ads, prestas
+                        <Info className="h-4 w-4 text-muted-foreground" />
+                      </TableCell>
+                      <TableCell className="text-right">€0</TableCell>
+                      <TableCell className="text-right">€0</TableCell>
+                    </TableRow>
+
+                    <TableRow>
+                      <TableCell className="font-medium flex items-center gap-2">
+                        Montant refacturable
+                        <Info className="h-4 w-4 text-muted-foreground" />
+                      </TableCell>
+                      <TableCell className="text-right">€0</TableCell>
+                      <TableCell className="text-right">€0</TableCell>
+                    </TableRow>
+
+                    <TableRow>
+                      <TableCell className="font-medium flex items-center gap-2">
+                        Rentabilité refacturables
+                        <Info className="h-4 w-4 text-muted-foreground" />
+                      </TableCell>
+                      <TableCell className="text-right">€0</TableCell>
+                      <TableCell className="text-right">€0</TableCell>
+                    </TableRow>
+
+                    <TableRow>
+                      <TableCell className="font-medium flex items-center gap-2">
+                        Rentabilité nette
+                        <Info className="h-4 w-4 text-muted-foreground" />
+                      </TableCell>
+                      <TableCell className="text-right">€885</TableCell>
+                      <TableCell className="text-right">€2,075</TableCell>
+                    </TableRow>
+
+                    <TableRow>
+                      <TableCell className="font-medium flex items-center gap-2">
+                        Taux de rentabilité
+                        <Info className="h-4 w-4 text-muted-foreground" />
+                      </TableCell>
+                      <TableCell className="text-right">43%</TableCell>
+                      <TableCell className="text-right">100%</TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </div>
             </TabsContent>
           </Tabs>
         </div>
