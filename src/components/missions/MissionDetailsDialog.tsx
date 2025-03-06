@@ -141,6 +141,7 @@ export function MissionDetailsDialog({
   mission,
   queryParams
 }: MissionDetailsDialogProps) {
+  const [selectedMonth, setSelectedMonth] = useState<string>(new Date().toISOString().slice(0, 7));
   const [formData, setFormData] = useState({
     label: mission.label,
     client: mission.client_id,
@@ -1275,8 +1276,112 @@ export function MissionDetailsDialog({
             </TabsContent>
 
             <TabsContent value="profitability" className="flex-1 overflow-auto">
-              <div className="space-y-6">
-                {/* We'll add the profitability content here later */}
+              <div className="space-y-4 mt-6">
+
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-[300px]">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-medium">Mois :</span>
+                          <Select value={selectedMonth} onValueChange={setSelectedMonth}>
+                            <SelectTrigger className="w-[150px]">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {Array.from({ length: 12 }, (_, i) => {
+                                const date = new Date(2024, i, 1);
+                                return (
+                                  <SelectItem 
+                                    key={i} 
+                                    value={date.toISOString().slice(0, 7)}
+                                  >
+                                    {date.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}
+                                  </SelectItem>
+                                );
+                              })}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </TableHead>
+                      <TableHead className="text-right">Prévisionnel</TableHead>
+                      <TableHead className="text-right">Réel</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    <TableRow>
+                      <TableCell className="font-medium flex items-center gap-2">
+                        Budget consultant
+                        <Info className="h-4 w-4 text-muted-foreground" />
+                      </TableCell>
+                      <TableCell className="text-right">€2,075</TableCell>
+                      <TableCell className="text-right">€2,075</TableCell>
+                    </TableRow>
+
+                    <TableRow>
+                      <TableCell className="font-medium flex items-center gap-2">
+                        Coûts consultant
+                        <Info className="h-4 w-4 text-muted-foreground" />
+                      </TableCell>
+                      <TableCell className="text-right">€1,190</TableCell>
+                      <TableCell className="text-right">-</TableCell>
+                    </TableRow>
+
+                    <TableRow>
+                      <TableCell className="font-medium flex items-center gap-2">
+                        Rentabilité consultant
+                        <Info className="h-4 w-4 text-muted-foreground" />
+                      </TableCell>
+                      <TableCell className="text-right">43%</TableCell>
+                      <TableCell className="text-right">100%</TableCell>
+                    </TableRow>
+
+                    <TableRow>
+                      <TableCell className="font-medium flex items-center gap-2">
+                        Coûts outils, ads, prestas
+                        <Info className="h-4 w-4 text-muted-foreground" />
+                      </TableCell>
+                      <TableCell className="text-right">€0</TableCell>
+                      <TableCell className="text-right">€0</TableCell>
+                    </TableRow>
+
+                    <TableRow>
+                      <TableCell className="font-medium flex items-center gap-2">
+                        Montant refacturable
+                        <Info className="h-4 w-4 text-muted-foreground" />
+                      </TableCell>
+                      <TableCell className="text-right">€0</TableCell>
+                      <TableCell className="text-right">€0</TableCell>
+                    </TableRow>
+
+                    <TableRow>
+                      <TableCell className="font-medium flex items-center gap-2">
+                        Rentabilité refacturables
+                        <Info className="h-4 w-4 text-muted-foreground" />
+                      </TableCell>
+                      <TableCell className="text-right">€0</TableCell>
+                      <TableCell className="text-right">€0</TableCell>
+                    </TableRow>
+
+                    <TableRow>
+                      <TableCell className="font-medium flex items-center gap-2">
+                        Rentabilité nette
+                        <Info className="h-4 w-4 text-muted-foreground" />
+                      </TableCell>
+                      <TableCell className="text-right">€885</TableCell>
+                      <TableCell className="text-right">€2,075</TableCell>
+                    </TableRow>
+
+                    <TableRow>
+                      <TableCell className="font-medium flex items-center gap-2">
+                        Taux de rentabilité
+                        <Info className="h-4 w-4 text-muted-foreground" />
+                      </TableCell>
+                      <TableCell className="text-right">43%</TableCell>
+                      <TableCell className="text-right">100%</TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
               </div>
             </TabsContent>
           </Tabs>
