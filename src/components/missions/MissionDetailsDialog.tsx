@@ -454,7 +454,7 @@ export function MissionDetailsDialog({
 
     const handleDaysChange = async (month: string, days: number) => {
       // Validate days input
-      if (days < 0.5) days = 0.5;
+      if (days < 0) days = 0;
       if (days % 0.5 !== 0) days = Math.round(days * 2) / 2;
 
       const updatedDays = monthlyDays.map(md => 
@@ -462,20 +462,20 @@ export function MissionDetailsDialog({
       );
 
       // Calculate revenue difference
-      const oldRevenue = monthlyDays.find(m => m.month === month)?.days || 0;
-      const revenueDiff = (days - oldRevenue) * daily_rate;
+      const oldDays = monthlyDays.find(m => m.month === month)?.days || 0;
+      const revenueDiff = (days - oldDays) * daily_rate;
 
+      // Get consultant status
       const { data: consultant } = await supabase
         .from('mission_consultants')
         .select('status')
         .eq('id', consultantId)
         .single();
 
-      if (consultant && revenueDiff !== 0) {
-        await updateMissionBudgets(revenueDiff, consultant.status);
-      }
+      if (!consultant) return;
 
-      const { error } = await supabase
+      // Update mission_consultants
+      const { error: updateError } = await supabase
         .from('mission_consultants')
         .update({ 
           monthly_days: updatedDays,
@@ -484,13 +484,16 @@ export function MissionDetailsDialog({
         })
         .eq('id', consultantId);
 
-      if (!error) {
-        await onUpdate();
-        const updatedConsultants = await queryClient.getQueryData(['mission-consultants', missionId]);
-        if (updatedConsultants) {
-          await updateMissionBudgets(revenueDiff, consultant.status);
-        }
+      if (updateError) {
+        console.error('Error updating days:', updateError);
+        return;
       }
+
+      // Update mission budgets
+      await updateMissionBudgets(revenueDiff, consultant.status);
+      
+      // Trigger refetch to update UI
+      onUpdate();
     };
 
     // Get available future months excluding already selected ones
@@ -663,8 +666,13 @@ export function MissionDetailsDialog({
 
   const ConsultantsTab = ({ mission, setFormData }) => {
     const calculateRevenue = (mc: MissionConsultantData) => {
-      const totalDays = mc.monthly_days?.reduce((sum, m) => sum + (m.days || 0), 0) || 0;
-      return mc.daily_rate * totalDays;
+      // Ensure we only count exact days, no rounding or defaults
+      const totalDays = mc.monthly_days?.reduce((sum, m) => {
+        const days = m.days || 0; // Default to 0 if days is undefined
+        return sum + days;
+      }, 0) || 0;
+      
+      return totalDays * mc.daily_rate;
     };
 
     const updateMissionBudgets = async () => {
