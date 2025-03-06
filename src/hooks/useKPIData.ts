@@ -330,35 +330,45 @@ export function useKPIData(teamId: string | null, year: number) {
         let january2024Days = 0;
 
         // Simple calculation: sum of (days * daily_rate) for each month
-        missionsData.forEach((mission) => {
-          const monthlyDays = typeof mission.monthly_days === 'string' 
-            ? JSON.parse(mission.monthly_days) 
-            : mission.monthly_days;
-
-          monthlyDays?.forEach((monthData: { month: string; days: number; tjm?: number }) => {
-            const monthDate = new Date(monthData.month);
-            if (monthDate.getFullYear() === year) {
-              const monthIndex = monthDate.getMonth();
-              // Convert comma to dot and parse as float, then round to 2 decimals
-              const days = Math.round(parseFloat(String(monthData.days).replace(',', '.')) * 100) / 100;
-              // Use month-specific TJM if available, otherwise fallback to daily_rate
-              const tjm = monthData.tjm ?? mission.daily_rate;
-              const revenue = Math.round(days * tjm);
-              monthlyCAVA[monthIndex] += revenue;
-
-              // Track January details for the current year
-              if (monthIndex === 0) {
-                januaryDetails.push({
-                  missionId: mission.mission?.status || null,
-                  days: days,
-                  rate: tjm,  // Use the actual TJM used
-                  revenue: revenue
-                });
-                january2024Days += days;
-              }
+        missionsData
+          .filter(mission => {
+            // Skip if not the right team
+            if (teamName && mission.consultant?.team !== teamName) {
+              return false;
             }
+            // Skip internal missions and pipeline
+            if (mission.mission?.type === 'internal' || mission.mission?.status === 'pipeline') {
+              return false;
+            }
+            return true;
+          })
+          .forEach((mission) => {
+            const monthlyDays = typeof mission.monthly_days === 'string' 
+              ? JSON.parse(mission.monthly_days) 
+              : mission.monthly_days;
+
+            monthlyDays?.forEach((monthData: { month: string; days: number; tjm?: number }) => {
+              const monthDate = new Date(monthData.month);
+              if (monthDate.getFullYear() === year) {
+                const monthIndex = monthDate.getMonth();
+                const days = Math.round(parseFloat(String(monthData.days).replace(',', '.')) * 100) / 100;
+                const tjm = monthData.tjm ?? mission.daily_rate;
+                const revenue = Math.round(days * tjm);
+                monthlyCAVA[monthIndex] += revenue;
+
+                // Track January details for the current year
+                if (monthIndex === 0) {
+                  januaryDetails.push({
+                    missionId: mission.mission?.status || null,
+                    days: days,
+                    rate: tjm,
+                    revenue: revenue
+                  });
+                  january2024Days += days;
+                }
+              }
+            });
           });
-        });
 
         // Log January details for verification
         console.log(`January ${year} Revenue Details:`, januaryDetails);
@@ -424,40 +434,66 @@ export function useKPIData(teamId: string | null, year: number) {
           const nbCRHA = Math.max(0, monthlyConsultants[index] - 3);
 
           // Calculate billable days (excluding internal missions and pipeline)
-          const billableDaysWithoutPipe = missionsData.reduce((total, mission) => {
-            if (mission.mission?.type === 'internal' || mission.mission?.status === 'pipeline') {
-              return total;
-            }
-            const monthlyDays = typeof mission.monthly_days === 'string' 
-              ? JSON.parse(mission.monthly_days) 
-              : mission.monthly_days;
-            return total + (monthlyDays
-              ?.filter(md => md.month === monthStr)
-              ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
-          }, 0);
+          const billableDaysWithoutPipe = missionsData
+            .filter(mission => {
+              // Skip if not the right team
+              if (teamName && mission.consultant?.team !== teamName) {
+                return false;
+              }
+              // Skip internal missions and pipeline
+              if (mission.mission?.type === 'internal' || mission.mission?.status === 'pipeline') {
+                return false;
+              }
+              return true;
+            })
+            .reduce((total, mission) => {
+              const monthlyDays = typeof mission.monthly_days === 'string' 
+                ? JSON.parse(mission.monthly_days) 
+                : mission.monthly_days;
+              return total + (monthlyDays
+                ?.filter(md => md.month === monthStr)
+                ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
+            }, 0);
 
           // Calculate billable days (excluding only internal missions)
-          const billableDaysWithPipe = missionsData.reduce((total, mission) => {
-            if (mission.mission?.type === 'internal') {
-              return total;
-            }
-            const monthlyDays = typeof mission.monthly_days === 'string' 
-              ? JSON.parse(mission.monthly_days) 
-              : mission.monthly_days;
-            return total + (monthlyDays
-              ?.filter(md => md.month === monthStr)
-              ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
-          }, 0);
+          const billableDaysWithPipe = missionsData
+            .filter(mission => {
+              // Skip if not the right team
+              if (teamName && mission.consultant?.team !== teamName) {
+                return false;
+              }
+              // Skip internal missions
+              if (mission.mission?.type === 'internal') {
+                return false;
+              }
+              return true;
+            })
+            .reduce((total, mission) => {
+              const monthlyDays = typeof mission.monthly_days === 'string' 
+                ? JSON.parse(mission.monthly_days) 
+                : mission.monthly_days;
+              return total + (monthlyDays
+                ?.filter(md => md.month === monthStr)
+                ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
+            }, 0);
 
           // Calculate all days (including internal missions)
-          const allDays = missionsData.reduce((total, mission) => {
-            const monthlyDays = typeof mission.monthly_days === 'string' 
-              ? JSON.parse(mission.monthly_days) 
-              : mission.monthly_days;
-            return total + (monthlyDays
-              ?.filter(md => md.month === monthStr)
-              ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
-          }, 0);
+          const allDays = missionsData
+            .filter(mission => {
+              // Skip if not the right team
+              if (teamName && mission.consultant?.team !== teamName) {
+                return false;
+              }
+              return true;
+            })
+            .reduce((total, mission) => {
+              const monthlyDays = typeof mission.monthly_days === 'string' 
+                ? JSON.parse(mission.monthly_days) 
+                : mission.monthly_days;
+              return total + (monthlyDays
+                ?.filter(md => md.month === monthStr)
+                ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
+            }, 0);
 
           // Calculate total possible days (working days * CR HA) - absences
           const totalPossibleDays = (workingDays * nbCRHA) - absenceDays;
@@ -520,37 +556,55 @@ export function useKPIData(teamId: string | null, year: number) {
           const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
           
           // Sum billable days (excluding internal missions)
-          const billableDays = missionsData.reduce((total, mission) => {
-            if (mission.mission?.type === 'internal') {
-              return total;
-            }
-            const monthlyDays = typeof mission.monthly_days === 'string' 
-              ? JSON.parse(mission.monthly_days) 
-              : mission.monthly_days;
-            return total + (monthlyDays
-              ?.filter(md => md.month === monthStr)
-              ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
-          }, 0);
+          const billableDays = missionsData
+            .filter(mission => {
+              // Skip if not the right team
+              if (teamName && mission.consultant?.team !== teamName) {
+                return false;
+              }
+              // Skip internal missions
+              if (mission.mission?.type === 'internal') {
+                return false;
+              }
+              return true;
+            })
+            .reduce((total, mission) => {
+              const monthlyDays = typeof mission.monthly_days === 'string' 
+                ? JSON.parse(mission.monthly_days) 
+                : mission.monthly_days;
+              return total + (monthlyDays
+                ?.filter(md => md.month === monthStr)
+                ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
+            }, 0);
 
           return billableDays > 0 ? Math.round(revenue / billableDays) : 0;
         });
 
         // Similarly for yearly TJM
-        const yearlyBillableDays = missionsData.reduce((total, mission) => {
-          if (mission.mission?.type === 'internal') {
-            return total;
-          }
-          const monthlyDays = typeof mission.monthly_days === 'string' 
-            ? JSON.parse(mission.monthly_days) 
-            : mission.monthly_days;
+        const yearlyBillableDays = missionsData
+          .filter(mission => {
+            // Skip if not the right team
+            if (teamName && mission.consultant?.team !== teamName) {
+              return false;
+            }
+            // Skip internal missions
+            if (mission.mission?.type === 'internal') {
+              return false;
+            }
+            return true;
+          })
+          .reduce((total, mission) => {
+            const monthlyDays = typeof mission.monthly_days === 'string' 
+              ? JSON.parse(mission.monthly_days) 
+              : mission.monthly_days;
 
-          // Sum all days for this year (excluding internal missions)
-          const yearDays = monthlyDays
-            ?.filter(md => md.month.startsWith(year.toString()))
-            ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0;
+            // Sum all days for this year
+            const yearDays = monthlyDays
+              ?.filter(md => md.month.startsWith(year.toString()))
+              ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0;
 
-          return total + yearDays;
-        }, 0);
+            return total + yearDays;
+          }, 0);
 
         const yearlyTJM = yearlyBillableDays > 0 
           ? Math.round(CAVAYearTotal / yearlyBillableDays)
