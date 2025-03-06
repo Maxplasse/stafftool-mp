@@ -668,16 +668,25 @@ export function MissionDetailsDialog({
     };
 
     const updateMissionBudgets = async () => {
-      // Get fresh data
       const { data: consultants } = await supabase
         .from('mission_consultants')
-        .select('*')
+        .select(`
+          id,
+          monthly_days,
+          daily_rate,
+          status,
+          consultant:profiles!consultant_id (
+            id,
+            cjm
+          )
+        `)
         .eq('mission_id', mission.id);
 
       if (!consultants) return;
 
+      // Ensure each consultant has a status, defaulting to 'pipeline'
       const pipelineRevenue = consultants
-        .filter(mc => mc.status === 'pipeline')
+        .filter(mc => (mc.status || 'pipeline') === 'pipeline')
         .reduce((sum, mc) => {
           const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
           return sum + (totalDays * mc.daily_rate);
@@ -690,25 +699,31 @@ export function MissionDetailsDialog({
           return sum + (totalDays * mc.daily_rate);
         }, 0);
 
-      const totalRevenue = pipelineRevenue + signedRevenue;
+      // Calculate consultant cost
+      const consultantCost = consultants.reduce((sum, mc) => {
+        const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
+        const consultant = Array.isArray(mc.consultant) ? mc.consultant[0] : mc.consultant;
+        return sum + (totalDays * (consultant?.cjm || 0));
+      }, 0);
 
-      // Update mission budgets
+      // Update mission with both budgets and cost
       const { error } = await supabase
         .from('missions')
         .update({
           pipeline_budget: pipelineRevenue,
           signed_budget: signedRevenue,
-          total_budget: totalRevenue + mission.margin_revenue
+          total_budget: pipelineRevenue + signedRevenue + mission.margin_revenue,
+          consultant_cost: consultantCost
         })
         .eq('id', mission.id);
 
       if (!error) {
-        // Update form data
         setFormData(prev => ({
           ...prev,
           pipeline_budget: pipelineRevenue,
           signed_budget: signedRevenue,
-          total_budget: totalRevenue + mission.margin_revenue
+          total_budget: pipelineRevenue + signedRevenue + mission.margin_revenue,
+          consultant_cost: consultantCost
         }));
       }
     };
@@ -896,43 +911,58 @@ export function MissionDetailsDialog({
         return;
       }
 
-      // Then get remaining consultants to recalculate budgets
+      // Get remaining consultants with their profiles to recalculate costs
       const { data: consultants } = await supabase
         .from('mission_consultants')
-        .select('*')
+        .select(`
+          id,
+          monthly_days,
+          daily_rate,
+          status,
+          consultant:profiles!consultant_id (
+            id,
+            cjm
+          )
+        `)
         .eq('mission_id', mission.id);
 
-      // Calculate new budgets
-      const pipelineRevenue = consultants
-        ?.filter(mc => mc.status === 'pipeline')
+      // Calculate new budgets and consultant cost
+      const pipelineRevenue = consultants?.filter(mc => mc.status === 'pipeline')
         .reduce((sum, mc) => {
           const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
           return sum + (totalDays * mc.daily_rate);
         }, 0) || 0;
 
-      const signedRevenue = consultants
-        ?.filter(mc => mc.status === 'signed')
+      const signedRevenue = consultants?.filter(mc => mc.status === 'signed')
         .reduce((sum, mc) => {
           const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
           return sum + (totalDays * mc.daily_rate);
         }, 0) || 0;
 
-      // Update mission budgets
+      // Calculate consultant cost
+      const consultantCost = consultants?.reduce((sum, mc) => {
+        const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
+        const consultant = Array.isArray(mc.consultant) ? mc.consultant[0] : mc.consultant;
+        return sum + (totalDays * (consultant?.cjm || 0));
+      }, 0) || 0;
+
+      // Update mission with new budgets and cost
       await supabase
         .from('missions')
         .update({
           pipeline_budget: pipelineRevenue,
           signed_budget: signedRevenue,
-          total_budget: pipelineRevenue + signedRevenue + mission.margin_revenue
+          total_budget: pipelineRevenue + signedRevenue + mission.margin_revenue,
+          consultant_cost: consultantCost
         })
         .eq('id', mission.id);
 
-      // Update form data
       setFormData(prev => ({
         ...prev,
         pipeline_budget: pipelineRevenue,
         signed_budget: signedRevenue,
-        total_budget: pipelineRevenue + signedRevenue + mission.margin_revenue
+        total_budget: pipelineRevenue + signedRevenue + mission.margin_revenue,
+        consultant_cost: consultantCost
       }));
 
       await refetch();
