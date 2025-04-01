@@ -237,9 +237,8 @@ export function useKPIData(teamId: string | null, year: number) {
                   type,
                   status
                 ),
-                consultant:profiles (
-                  team,
-                  user_roles (role)
+                profiles!mission_consultants_consultant_id_fkey (
+                  team
                 )
               `);
 
@@ -333,7 +332,7 @@ export function useKPIData(teamId: string | null, year: number) {
         missionsData
           .filter(mission => {
             // Skip if not the right team
-            if (teamName && mission.consultant?.team !== teamName) {
+            if (teamName && mission.profiles?.team !== teamName) {
               return false;
             }
             // Skip internal missions and pipeline
@@ -437,7 +436,7 @@ export function useKPIData(teamId: string | null, year: number) {
           const billableDaysWithoutPipe = missionsData
             .filter(mission => {
               // Skip if not the right team
-              if (teamName && mission.consultant?.team !== teamName) {
+              if (teamName && mission.profiles?.team !== teamName) {
                 return false;
               }
               // Skip internal missions and pipeline
@@ -459,7 +458,7 @@ export function useKPIData(teamId: string | null, year: number) {
           const billableDaysWithPipe = missionsData
             .filter(mission => {
               // Skip if not the right team
-              if (teamName && mission.consultant?.team !== teamName) {
+              if (teamName && mission.profiles?.team !== teamName) {
                 return false;
               }
               // Skip internal missions
@@ -481,7 +480,7 @@ export function useKPIData(teamId: string | null, year: number) {
           const allDays = missionsData
             .filter(mission => {
               // Skip if not the right team
-              if (teamName && mission.consultant?.team !== teamName) {
+              if (teamName && mission.profiles?.team !== teamName) {
                 return false;
               }
               return true;
@@ -559,7 +558,7 @@ export function useKPIData(teamId: string | null, year: number) {
           const billableDays = missionsData
             .filter(mission => {
               // Skip if not the right team
-              if (teamName && mission.consultant?.team !== teamName) {
+              if (teamName && mission.profiles?.team !== teamName) {
                 return false;
               }
               // Skip internal missions
@@ -584,7 +583,7 @@ export function useKPIData(teamId: string | null, year: number) {
         const yearlyBillableDays = missionsData
           .filter(mission => {
             // Skip if not the right team
-            if (teamName && mission.consultant?.team !== teamName) {
+            if (teamName && mission.profiles?.team !== teamName) {
               return false;
             }
             // Skip internal missions
