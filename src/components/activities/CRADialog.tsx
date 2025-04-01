@@ -9,6 +9,8 @@ import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useAbsences } from "@/hooks/useAbsences";
 import { Icons } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import { AlertCircle } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 interface CRADialogProps {
   mission: {
@@ -31,6 +33,39 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
 
   const monthStr = `${selectedMonth.getFullYear()}-${String(selectedMonth.getMonth() + 1).padStart(2, '0')}`;
 
+  // Add a query to check if CRAs for this month are already submitted or validated
+  const { data: monthStatus } = useQuery({
+    queryKey: ['cra-status', monthStr],
+    queryFn: async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return null;
+
+      const year = selectedMonth.getFullYear();
+      const month = selectedMonth.getMonth() + 1;
+      
+      // Get all CRAs for this month
+      const { data, error } = await supabase
+        .from('cra')
+        .select('status')
+        .eq('user_id', session.user.id)
+        .gte('date', `${year}-${String(month).padStart(2, '0')}-01`)
+        .lt('date', `${year}-${String(month+1).padStart(2, '0')}-01`);
+
+      if (error) {
+        console.error('Error checking CRA status:', error);
+        return null;
+      }
+
+      // If any CRA is validated, the month is validated
+      if (data?.some(cra => cra.status === 'valide')) return 'valide';
+      // If any CRA is submitted, the month is submitted
+      if (data?.some(cra => cra.status === 'soumis')) return 'soumis';
+      
+      return 'en_cours';
+    },
+    enabled: open
+  });
+
   // Use React Query for CRA data
   const { data: craData } = useQuery({
     queryKey: ['cra', mission.id, monthStr],
@@ -51,7 +86,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
       // Query similar to useActivitiesData
       const { data, error } = await supabase
         .from('cra')
-        .select('days_values, date')  // Include date field
+        .select('days_values, date, status')  // Also select status
         .eq('mission_id', mission.id)
         .eq('user_id', session.user.id)
         .gte('date', `${year}-${String(month).padStart(2, '0')}-01`)  // Use date range instead
@@ -64,6 +99,9 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
     },
     enabled: open
   });
+
+  // Determine if month is locked (submitted or validated)
+  const isMonthLocked = monthStatus === 'soumis' || monthStatus === 'valide';
 
   // Add a query for other missions' CRAs
   const { data: otherCRAs } = useQuery({
@@ -147,6 +185,9 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
   };
 
   const handleDayClick = (date: Date) => {
+    // If month is locked, do nothing
+    if (isMonthLocked) return;
+
     const dateStr = date.toISOString().split('T')[0];
     const otherMissionCRAs = getOtherMissionCRAs(date);
     const holiday = isHoliday(date);
@@ -265,6 +306,16 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
 
   // Save handler
   const handleSave = async () => {
+    // If month is locked, don't allow saving
+    if (isMonthLocked) {
+      toast({
+        title: "Action non autorisée",
+        description: "Ce mois a déjà été clôturé et ne peut plus être modifié.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.user) {
@@ -326,13 +377,23 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
         // First check if CRA exists for this date range
         const { data: existingCra } = await supabase
           .from('cra')
-          .select('id')
+          .select('id, status')
           .eq('mission_id', cra.mission_id)
           .eq('user_id', cra.user_id)
           .eq('date', cra.date)
           .single();
 
         if (existingCra) {
+          // Don't update if the CRA is already submitted or validated
+          if (existingCra.status === 'soumis' || existingCra.status === 'valide') {
+            toast({
+              title: "Action non autorisée",
+              description: "Ce CRA a déjà été soumis et ne peut plus être modifié.",
+              variant: "destructive",
+            });
+            continue;
+          }
+          
           // Update existing CRA
           const { error: updateError } = await supabase
             .from('cra')
@@ -398,6 +459,15 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
           </DialogDescription>
         </DialogHeader>
         
+        {isMonthLocked && (
+          <Alert className="mb-4">
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription>
+              Ce mois a déjà été {monthStatus === 'soumis' ? 'soumis' : 'validé'} et ne peut plus être modifié.
+            </AlertDescription>
+          </Alert>
+        )}
+        
         <Calendar
           mode="single"
           selected={undefined}
@@ -420,7 +490,12 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
             fullDay: "bg-primary",
           }}
           className="rounded-md border [&_.rdp-row]:mt-6"
-          disabled={(date) => date.getDay() === 0 || date.getDay() === 6}
+          disabled={(date) => {
+            // Disable the calendar if the month is locked
+            if (isMonthLocked) return true;
+            // Otherwise, just disable weekends
+            return date.getDay() === 0 || date.getDay() === 6;
+          }}
           components={{
             Day: ({ date, displayMonth, ...props }) => {
               const dateStr = date.toISOString().split('T')[0];
@@ -433,6 +508,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
                   type="button"
                   onClick={() => handleDayClick(date)}
                   disabled={
+                    isMonthLocked ||
                     holiday.isFullDay || 
                     holiday.isHalfDay || 
                     (getTotalDaysForDate(date, otherMissionCRAs) >= 1 && !hasCurrentMissionDays(date))
@@ -444,10 +520,11 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
                     "relative flex flex-col items-center justify-between",
                     "h-20 w-20 p-1",
                     "rounded-md",
+                    isMonthLocked && "opacity-75 cursor-not-allowed",
                     (holiday.isFullDay || holiday.isHalfDay) && "bg-blue-100 text-blue-600 cursor-not-allowed",
                     getTotalDaysForDate(date, otherMissionCRAs) >= 1 && !hasCurrentMissionDays(date) && "bg-gray-100 text-gray-600 cursor-not-allowed",
                     otherMissionCRAs.some(cra => cra.days_values[dateStr] === 0.5) && "bg-gray-100/50 text-gray-600",
-                    !holiday.isFullDay && !holiday.isHalfDay && (getTotalDaysForDate(date, otherMissionCRAs) < 1 || hasCurrentMissionDays(date)) && 
+                    !isMonthLocked && !holiday.isFullDay && !holiday.isHalfDay && (getTotalDaysForDate(date, otherMissionCRAs) < 1 || hasCurrentMissionDays(date)) && 
                       "cursor-pointer hover:bg-accent group",
                     value === 0.5 && "bg-primary/50",
                     value === 1 && "bg-primary text-white"
@@ -547,7 +624,11 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
           ISOWeek
         />
 
-        <Button onClick={handleSave} className="mt-4">
+        <Button 
+          onClick={handleSave} 
+          className="mt-4"
+          disabled={isMonthLocked}
+        >
           Enregistrer
         </Button>
       </DialogContent>

@@ -3,12 +3,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Info, DollarSign, Users, ChevronDown, ChevronRight, Plus, X, Trash2, TrendingUp } from "lucide-react";
+import { Info, DollarSign, Users, ChevronDown, ChevronRight, Plus, X, Trash2, TrendingUp, MessageSquare, Star, Loader2, FileIcon, ExternalLink, Paperclip } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -27,6 +27,8 @@ import {
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import React from "react";
+import { Textarea } from "@/components/ui/textarea";
+import { sendFeedbackToAssistant } from "@/integrations/openai/client";
 
 interface MissionConsultant {
   consultant: {
@@ -136,6 +138,29 @@ const ConsultantTJMDialog = ({
   );
 };
 
+// Add REX feedback interface
+interface MissionFeedback {
+  id: string;
+  mission_id: string;
+  created_at: string;
+  updated_at: string;
+  user_id: string;
+  content: string;
+  attachments: string[] | null;
+  rating: number;
+  status: 'draft' | 'published';
+  user: {
+    full_name: string;
+  };
+}
+
+// Add interface for file uploads
+interface FileUpload {
+  file: File;
+  id: string;
+  progress: number;
+}
+
 export function MissionDetailsDialog({ 
   open, 
   onOpenChange,
@@ -153,6 +178,10 @@ export function MissionDetailsDialog({
     margin_revenue: mission.margin_revenue,
     total_budget: mission.total_budget,
   });
+  // Add state for REX feedback
+  const [feedbackContent, setFeedbackContent] = useState("");
+  const [fileUploads, setFileUploads] = useState<FileUpload[]>([]);
+  const [feedbackRating, setFeedbackRating] = useState(5);
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [expandedRows, setExpandedRows] = useState<string[]>([]);
@@ -162,6 +191,12 @@ export function MissionDetailsDialog({
     full_name: string;
     tjm: number;
   }>>([]);
+  const [isSendingFeedback, setIsSendingFeedback] = useState(false);
+  const [aiResponse, setAiResponse] = useState<{
+    threadId: string;
+    response: any;
+  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { data: userProfile } = useQuery({
     queryKey: ['user-profile'],
@@ -1249,6 +1284,260 @@ export function MissionDetailsDialog({
     return `€${actualBudget.toLocaleString()}`;
   }
 
+  // Function to handle file selection
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = Array.from(e.target.files || []);
+    
+    const newUploads = selectedFiles.map(file => ({
+      file,
+      id: crypto.randomUUID(),
+      progress: 0
+    }));
+    
+    setFileUploads(prev => [...prev, ...newUploads]);
+    
+    // Reset input to allow selecting the same file again
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
+
+  // Function to remove a file from the upload list
+  const handleRemoveFile = (id: string) => {
+    setFileUploads(prev => prev.filter(upload => upload.id !== id));
+  };
+
+  // Add mission feedback query
+  const { data: missionFeedbacks, refetch: refetchFeedbacks } = useQuery<MissionFeedback[]>({
+    queryKey: ['mission-feedbacks', mission.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('mission_feedbacks')
+        .select(`
+          id,
+          mission_id,
+          created_at,
+          updated_at,
+          user_id,
+          content,
+          attachments,
+          rating,
+          status,
+          user:profiles!user_id (
+            full_name
+          )
+        `)
+        .eq('mission_id', mission.id)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      
+      // Transform the data to match our interface
+      return (data || []).map(item => ({
+        ...item,
+        user: {
+          full_name: item.user?.[0]?.full_name || 'Utilisateur'
+        }
+      })) as MissionFeedback[];
+    }
+  });
+
+  // Function to upload files to Supabase storage
+  const uploadFiles = async () => {
+    if (fileUploads.length === 0) return [];
+    
+    try {
+      // Use the "rexfiles" bucket that was created specifically for this purpose
+      const bucketToUse = 'rexfiles';
+      console.log(`Using bucket: ${bucketToUse}`);
+      
+      const uploadPromises = fileUploads.map(async (fileUpload) => {
+        const { file } = fileUpload;
+        const fileExt = file.name.split('.').pop();
+        const fileName = `${crypto.randomUUID()}.${fileExt}`;
+        const filePath = `${mission.id}/${fileName}`;
+        
+        try {
+          const { data, error } = await supabase.storage
+            .from(bucketToUse)
+            .upload(filePath, file);
+          
+          if (error) {
+            console.error('Error uploading file:', error);
+            throw error;
+          }
+          
+          // Get the public URL
+          const { data: { publicUrl } } = supabase.storage
+            .from(bucketToUse)
+            .getPublicUrl(filePath);
+          
+          return publicUrl;
+        } catch (error) {
+          console.error(`Failed to upload ${file.name}:`, error);
+          throw error;
+        }
+      });
+      
+      // Wait for all uploads to complete
+      return Promise.all(uploadPromises);
+    } catch (error) {
+      console.error('File upload failed:', error);
+      toast({
+        title: "Erreur d'upload",
+        description: "Les fichiers n'ont pas pu être téléchargés. Le REX sera envoyé sans pièces jointes.",
+        variant: "destructive",
+      });
+      return []; // Return empty array to allow continuing without attachments
+    }
+  };
+
+  // Function to handle submitting new feedback
+  const handleSubmitFeedback = async () => {
+    try {
+      setIsSendingFeedback(true);
+      
+      // 1. Check user authentication
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        toast({
+          title: "Erreur",
+          description: "Vous devez être connecté pour soumettre un feedback",
+          variant: "destructive",
+        });
+        setIsSendingFeedback(false);
+        return;
+      }
+
+      // Record if we encounter any errors
+      let hasErrors = false;
+      
+      // 2. Upload files
+      let attachmentUrls: string[] = [];
+      try {
+        if (fileUploads.length > 0) {
+          console.log('Starting file uploads...');
+          attachmentUrls = await uploadFiles();
+          console.log('File uploads completed:', attachmentUrls);
+        }
+      } catch (uploadError) {
+        console.error('Upload error caught in submission:', uploadError);
+        hasErrors = true;
+        toast({
+          title: "Avertissement",
+          description: "Impossible de télécharger les fichiers. Le REX sera envoyé sans pièces jointes.",
+          variant: "default",
+        });
+        // Continue with empty attachments
+      }
+
+      // 3. Send to OpenAI Assistant
+      let aiResponseData = null;
+      try {
+        console.log('Sending feedback to OpenAI Assistant...');
+        const assistantResponse = await sendFeedbackToAssistant({
+          missionName: mission.label,
+          attachments: attachmentUrls,
+          feedbackContent: feedbackContent,
+          rating: feedbackRating
+        });
+
+        aiResponseData = assistantResponse;
+        
+        if (assistantResponse.success) {
+          console.log('Successfully received AI response');
+          setAiResponse({
+            threadId: assistantResponse.threadId,
+            response: assistantResponse.response
+          });
+          
+          toast({
+            title: "Réponse reçue",
+            description: "Votre REX a été généré avec succès par l'assistant",
+          });
+        } else {
+          console.log('AI response received but not successful:', assistantResponse);
+          setAiResponse({
+            threadId: assistantResponse.threadId,
+            response: assistantResponse.response
+          });
+          
+          hasErrors = true;
+          // Don't show a toast here as the error message will be displayed in the UI
+        }
+      } catch (aiError) {
+        console.error('Error sending feedback to OpenAI Assistant:', aiError);
+        hasErrors = true;
+        toast({
+          title: "Avertissement",
+          description: "Impossible de contacter l'assistant IA, mais votre REX sera enregistré",
+          variant: "default",
+        });
+        // Continue with saving to database even if AI fails
+      }
+
+      // 4. Save to database
+      try {
+        console.log('Saving feedback to database...');
+        const { error } = await supabase
+          .from('mission_feedbacks')
+          .insert({
+            mission_id: mission.id,
+            user_id: session.user.id,
+            content: feedbackContent,
+            attachments: attachmentUrls.length > 0 ? attachmentUrls : null,
+            rating: feedbackRating,
+            status: 'published'
+          });
+
+        if (error) {
+          console.error('Error saving feedback to database:', error);
+          hasErrors = true;
+          throw error;
+        }
+        
+        console.log('Feedback saved to database successfully');
+        toast({
+          title: "Feedback soumis",
+          description: hasErrors 
+            ? "Votre REX a été enregistré avec quelques avertissements" 
+            : "Votre REX a été enregistré avec succès",
+        });
+
+        // Reset form only if saving to the database was successful
+        setFileUploads([]);
+        setFeedbackRating(5);
+        
+        // Refresh data
+        refetchFeedbacks();
+      } catch (dbError) {
+        console.error('Database error:', dbError);
+        toast({
+          title: "Erreur",
+          description: "Une erreur est survenue lors de l'enregistrement du feedback",
+          variant: "destructive",
+        });
+        
+        // If we have an AI response, still show it even if DB save failed
+        if (aiResponseData) {
+          setAiResponse({
+            threadId: aiResponseData.threadId,
+            response: aiResponseData.response + "\n\nNote: Votre feedback n'a pas pu être enregistré en base de données."
+          });
+        }
+      }
+    } catch (error) {
+      console.error('Error submitting feedback:', error);
+      toast({
+        title: "Erreur",
+        description: "Une erreur est survenue lors de la soumission du feedback",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSendingFeedback(false);
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
@@ -1261,7 +1550,7 @@ export function MissionDetailsDialog({
 
         <div className="flex-1 min-h-0 overflow-hidden">
           <Tabs defaultValue="general" className="h-full flex flex-col">
-            <TabsList className="w-full grid grid-cols-4 bg-muted/50">
+            <TabsList className="w-full grid grid-cols-5 bg-muted/50">
               <TabsTrigger value="general" className="flex items-center gap-2">
                 <Info className="h-4 w-4" />
                 Infos Générales
@@ -1277,6 +1566,10 @@ export function MissionDetailsDialog({
               <TabsTrigger value="profitability" className="flex items-center gap-2">
                 <TrendingUp className="h-4 w-4" />
                 Rentabilité
+              </TabsTrigger>
+              <TabsTrigger value="rex" className="flex items-center gap-2">
+                <MessageSquare className="h-4 w-4" />
+                REX
               </TabsTrigger>
             </TabsList>
 
@@ -1363,9 +1656,9 @@ export function MissionDetailsDialog({
               </div>
 
               {canEdit && (
-                <Button onClick={handleUpdate} className="w-full" variant="default">
-                  Mettre à jour
-                </Button>
+              <Button onClick={handleUpdate} className="w-full" variant="default">
+                Mettre à jour
+              </Button>
               )}
             </TabsContent>
 
@@ -1404,8 +1697,8 @@ export function MissionDetailsDialog({
 
                 {canEdit && (
                   <Button onClick={handleUpdate} className="mt-4">
-                    Mettre à jour
-                  </Button>
+                  Mettre à jour
+                </Button>
                 )}
               </div>
             </TabsContent>
@@ -1531,6 +1824,110 @@ export function MissionDetailsDialog({
                     </TableRow>
                   </TableBody>
                 </Table>
+              </div>
+            </TabsContent>
+
+            <TabsContent value="rex" className="flex-1 overflow-auto">
+              <div className="space-y-6 p-4">
+                <div className="border rounded-lg p-4 space-y-4">
+                  <h3 className="text-lg font-medium">Ajouter un retour d'expérience</h3>
+                  
+                  <div className="space-y-2">
+                    <Label htmlFor="attachments">Pièces jointes</Label>
+                    <div className="grid gap-2">
+                      <div 
+                        className="border-2 border-dashed rounded-md p-6 cursor-pointer hover:bg-muted/50 transition-colors"
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        <div className="flex flex-col items-center gap-1 text-center">
+                          <Paperclip className="h-6 w-6 text-muted-foreground" />
+                          <p className="text-sm font-medium">
+                            Cliquez pour sélectionner des fichiers
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            Google Slides, tableaux blancs, PDF, images...
+                          </p>
+                        </div>
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          id="attachments"
+                          multiple
+                          className="hidden"
+                          onChange={handleFileSelect}
+                        />
+                      </div>
+                      
+                      {fileUploads.length > 0 && (
+                        <div className="grid gap-2 mt-2">
+                          {fileUploads.map(upload => (
+                            <div key={upload.id} className="flex items-center gap-2 p-2 border rounded-md bg-background">
+                              <FileIcon className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+                              <span className="text-sm truncate flex-1">{upload.file.name}</span>
+                              <Button 
+                                type="button" 
+                                variant="ghost" 
+                                size="icon" 
+                                className="h-6 w-6"
+                                onClick={() => handleRemoveFile(upload.id)}
+                              >
+                                <X className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  
+                  <div className="space-y-2">
+                    <Label htmlFor="feedback-content">Votre retour d'expérience</Label>
+                    <Textarea
+                      id="feedback-content"
+                      placeholder="Partagez votre expérience sur cette mission (résultats significatifs, difficultés rencontrées, les assets identifiés, etc.)"
+                      value={feedbackContent}
+                      onChange={(e) => setFeedbackContent(e.target.value)}
+                      rows={5}
+                    />
+                  </div>
+                  
+                  
+                  <Button 
+                    onClick={handleSubmitFeedback}
+                    disabled={!feedbackContent.trim() || isSendingFeedback}
+                    className="w-full"
+                  >
+                    {isSendingFeedback ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        <span>Envoi en cours...</span>
+                      </>
+                    ) : (
+                      <span>Soumettre le REX</span>
+                    )}
+                  </Button>
+
+                  {aiResponse && aiResponse.response && (
+                    <div className="mt-4 p-4 bg-muted/70 rounded-md border">
+                      <div className="flex items-center justify-between mb-2">
+                        <h4 className="text-sm font-medium">Réponse de l'Assistant IA</h4>
+                        <Button 
+                          variant="ghost" 
+                          size="sm" 
+                          className="h-6 px-2 text-xs"
+                          onClick={() => setAiResponse(null)}
+                        >
+                          <X className="h-3 w-3 mr-1" />
+                          Fermer
+                        </Button>
+                      </div>
+                      <div className="text-sm prose max-w-none prose-sm whitespace-pre-line">
+                        {aiResponse.response}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
               </div>
             </TabsContent>
           </Tabs>

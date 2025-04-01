@@ -1,6 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { Absence, AbsenceBalance } from '@/lib/types/absence';
+import { Absence, AbsenceBalance, AbsenceType } from '@/lib/types/absence';
+
+// Get current year for dynamic CP labels
+const currentYear = new Date().getFullYear();
+const previousYear = currentYear - 1;
+const currentMonth = new Date().getMonth(); // 0-11
+const MONTHLY_ACCRUAL_RATE = 2.08333;
 
 const ABSENCE_TYPES = {
   rtt: {
@@ -9,26 +15,29 @@ const ABSENCE_TYPES = {
     expiry_date: '2026-01-31'
   },
   holidays_current_year: {
-    label: 'CP 2024',
+    label: `CP ${currentYear}`,
     has_balance: true,
-    expiry_date: '2026-02-28'
+    expiry_date: `${currentYear + 1}-02-28`
   },
   holidays_previous_year: {
-    label: 'CP 2023',
+    label: `CP ${previousYear}`,
     has_balance: true,
-    expiry_date: '2025-02-28'
+    expiry_date: `${currentYear}-02-28`
   },
   sick_leave: {
     label: 'Arrêt maladie',
-    has_balance: false
+    has_balance: false,
+    expiry_date: ''
   },
   exceptional_leave: {
     label: 'Congé exceptionnel',
-    has_balance: false
+    has_balance: false,
+    expiry_date: ''
   },
   unpaid_leave: {
     label: 'Congé sans solde',
-    has_balance: false
+    has_balance: false,
+    expiry_date: ''
   }
 } as const;
 
@@ -76,14 +85,28 @@ export function useAbsences(year?: number, month?: number) {
 
       if (error) throw error;
 
+      // Calculate accrued days for the current year (2.08333 days per month)
+      const accruedDays = parseFloat(((currentMonth + 1) * MONTHLY_ACCRUAL_RATE).toFixed(2));
+
       // Create array of all absence types
-      return Object.entries(ABSENCE_TYPES).map(([type, config]) => ({
-        type: type as AbsenceType,
-        label: config.label,
-        balance: config.has_balance ? data[type] || 0 : 0,
-        expiry_date: config.expiry_date || '',
-        has_balance: config.has_balance
-      }));
+      return Object.entries(ABSENCE_TYPES).map(([type, config]) => {
+        // For holidays_current_year, add accrued days
+        const balance = config.has_balance ? data[type] || 0 : 0;
+        let adjustedBalance = balance;
+        
+        // Only add accrual to the current year's CP
+        if (type === 'holidays_current_year') {
+          adjustedBalance = balance + accruedDays;
+        }
+        
+        return {
+          type: type as AbsenceType,
+          label: config.label,
+          balance: adjustedBalance,
+          expiry_date: config.expiry_date || '',
+          has_balance: config.has_balance
+        };
+      });
     }
   });
 

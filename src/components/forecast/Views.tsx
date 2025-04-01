@@ -249,9 +249,11 @@ export function TeamForecastView({ data, year, isLoading, error, expandedConsult
             }, 0);
           });
 
-          // Calculate average TJM
-          const avgTjm = consultant.missions.reduce((sum, m) => sum + m.mission.tjm, 0) / 
-            (consultant.missions.length || 1);
+          // Calculate average TJM - exclude missions with TJM = 0
+          const missionsWithTjm = consultant.missions.filter(m => m.mission.tjm > 0);
+          const avgTjm = missionsWithTjm.length > 0 
+            ? missionsWithTjm.reduce((sum, m) => sum + m.mission.tjm, 0) / missionsWithTjm.length
+            : 0;
 
           return (
             <>
