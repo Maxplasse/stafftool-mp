@@ -31,7 +31,7 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
   const [halfDayPeriod, setHalfDayPeriod] = useState<'morning' | 'afternoon'>('morning');
   const { toast } = useToast();
 
-  const calculateDaysCount = () => {
+  const calculateDaysCount = (): number => {
     switch (durationType) {
       case 'half_day':
         return 0.5;
@@ -53,8 +53,8 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
     }
   };
 
-  const generateDatesList = (startDate: Date, endDate: Date): string[] => {
-    const dates: string[] = [];
+  const generateDatesWithValues = (startDate: Date, endDate: Date): { date: string; days: number }[] => {
+    const datesWithValues: { date: string; days: number }[] = [];
     const currentDate = new Date(startDate);
     currentDate.setHours(12);
     const finalDate = new Date(endDate);
@@ -63,11 +63,20 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
     while (currentDate <= finalDate) {
       if (isWorkingDay(currentDate)) {
         const formattedDate = currentDate.toISOString().split('T')[0];
-        dates.push(formattedDate);
+        // For half-day absences, only the specific date will have 0.5 days
+        const dayValue = durationType === 'half_day' && 
+                        currentDate.getDate() === startDate.getDate() && 
+                        currentDate.getMonth() === startDate.getMonth() && 
+                        currentDate.getFullYear() === startDate.getFullYear() 
+                        ? 0.5 : 1;
+        datesWithValues.push({ 
+          date: formattedDate, 
+          days: dayValue 
+        });
       }
       currentDate.setDate(currentDate.getDate() + 1);
     }
-    return dates;
+    return datesWithValues;
   };
 
   const handleSubmit = async () => {
@@ -103,14 +112,10 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
       
       // Only check balance for types that have balance
       const selectedBalance = balances.find(b => b.type === type);
-      if (selectedBalance?.has_balance && (!selectedBalance.balance || daysCount > selectedBalance.balance)) {
-        toast({
-          title: "Erreur",
-          description: "Solde insuffisant",
-          variant: "destructive"
-        });
-        return;
-      }
+      
+      // Skip the balance check to let the server handle it accurately
+      // The server has the most up-to-date balance information in the profile
+      // This avoids issues with accrued days calculation differences between client and server
 
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('No user found');
@@ -121,9 +126,12 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
         return date.toISOString();
       };
 
-      const dates_list = durationType === 'multiple_days' 
-        ? generateDatesList(dateRange!.from, dateRange!.to)
-        : generateDatesList(date!, date!);
+      const dates_with_values = durationType === 'multiple_days' 
+        ? generateDatesWithValues(dateRange!.from, dateRange!.to)
+        : generateDatesWithValues(date!, date!);
+
+      // Create legacy dates_list for backwards compatibility
+      const dates_list = dates_with_values.map(item => item.date);
 
       const { error: rpcError } = await supabase.rpc('create_absence', {
         p_user_id: user.id,
@@ -132,10 +140,30 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
         p_end_date: durationType === 'multiple_days' ? fixDate(dateRange!.to) : fixDate(date!),
         p_half_day: durationType === 'half_day' ? halfDayPeriod : null,
         p_days_count: daysCount,
-        p_dates_list: dates_list
+        p_dates_list: dates_list,
+        p_dates_with_values: dates_with_values
       });
 
-      if (rpcError) throw rpcError;
+      if (rpcError) {
+        // Show a more descriptive error message when the balance is insufficient
+        if (rpcError.message.includes('Insufficient balance')) {
+          toast({
+            title: "Solde insuffisant",
+            description: `Vous n'avez pas assez de jours disponibles pour ce type d'absence.`,
+            variant: "destructive"
+          });
+          return;
+        }
+        
+        // Display the specific error message from the database
+        console.error('RPC Error:', rpcError);
+        toast({
+          title: "Erreur",
+          description: rpcError.message || "Une erreur s'est produite lors de l'enregistrement de l'absence",
+          variant: "destructive"
+        });
+        return;
+      }
 
       toast({
         title: "Succès",

@@ -48,6 +48,7 @@ export const kpiGroups: KPIGroup[] = [
     metrics: [
       { name: "TJM", values: [866, 884, 868, 877, 871, 869, 887, 891, 885, 892, 918, 909, 878], highlight: true },
       { name: "Jours travaillables", values: [22, 20, 21, 21, 20, 20, 22, 20, 22, 23, 19, 22, 252] },
+      { name: "Nb congés", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
     ],
   },
   {
@@ -71,6 +72,7 @@ interface KPIData {
   revenueCLT: number[];
   tjm: number[];
   workingDays: number[];
+  absenceDays: number[];
   cava: any[];
   caCible: number[];
   tauxFacturationHorsPipe: number[];
@@ -161,6 +163,9 @@ export function KPITable({ teamId, year }: KPITableProps) {
             if (metric.name === "Jours travaillables") {
               return { ...metric, values: kpiData.workingDays || metric.values };
             }
+            if (metric.name === "Nb congés") {
+              return { ...metric, values: kpiData.absenceDays || metric.values };
+            }
             return metric;
           })
         };
@@ -247,6 +252,23 @@ export function KPITable({ teamId, year }: KPITableProps) {
               </TooltipTrigger>
               <TooltipContent>
                 <p>Exclusion des absences</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </div>
+      );
+    }
+    if (name === "Nb congés") {
+      return (
+        <div className="flex items-center gap-2">
+          <span className="font-medium">{name}</span>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger>
+                <InfoIcon className="h-4 w-4 text-muted-foreground" />
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>Absences validées dans la période</p>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>

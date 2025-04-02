@@ -74,39 +74,49 @@ export function useAbsences(year?: number, month?: number) {
   const balancesQuery = useQuery<AbsenceBalance[]>({
     queryKey: ['absence-balances'],
     queryFn: async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error('No session');
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error('No session');
 
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('rtt, holidays_current_year, holidays_previous_year')
-        .eq('id', session.user.id)
-        .single();
+        // Get profile data
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', session.user.id)
+          .single();
 
-      if (error) throw error;
-
-      // Calculate accrued days for the current year (2.08333 days per month)
-      const accruedDays = parseFloat(((currentMonth + 1) * MONTHLY_ACCRUAL_RATE).toFixed(2));
-
-      // Create array of all absence types
-      return Object.entries(ABSENCE_TYPES).map(([type, config]) => {
-        // For holidays_current_year, add accrued days
-        const balance = config.has_balance ? data[type] || 0 : 0;
-        let adjustedBalance = balance;
-        
-        // Only add accrual to the current year's CP
-        if (type === 'holidays_current_year') {
-          adjustedBalance = balance + accruedDays;
+        if (error) {
+          console.error('Error fetching profile:', error);
+          throw error;
         }
-        
-        return {
-          type: type as AbsenceType,
-          label: config.label,
-          balance: adjustedBalance,
-          expiry_date: config.expiry_date || '',
-          has_balance: config.has_balance
-        };
-      });
+
+        // Calculate balances
+        return Object.entries(ABSENCE_TYPES).map(([type, config]) => {
+          // Default balance is 0
+          let balance = 0;
+          
+          // Map the frontend types to database columns
+          if (type === 'holidays_current_year') {
+            // Use holidays_current_year directly - no need for mapping
+            balance = data?.holidays_current_year || 0;
+          } else if (type === 'holidays_previous_year') {
+            balance = data?.holidays_previous_year || 0;
+          } else if (type === 'rtt') {
+            balance = data?.rtt || 0;
+          }
+          
+          return {
+            type: type as AbsenceType,
+            label: config.label,
+            balance: balance,
+            expiry_date: config.expiry_date || '',
+            has_balance: config.has_balance
+          };
+        });
+      } catch (error) {
+        console.error('Error in balancesQuery:', error);
+        throw error;
+      }
     }
   });
 

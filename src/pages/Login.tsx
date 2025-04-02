@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -155,7 +155,7 @@ const Login = () => {
                     <Input
                       id="email-login"
                       type="email"
-                      placeholder="exemple@entreprise.com"
+                      placeholder="claudie@digilityx.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       required
@@ -172,6 +172,11 @@ const Login = () => {
                       required
                       className="w-full"
                     />
+                  </div>
+                  <div className="text-right">
+                    <Link to="/forgot-password" className="text-sm text-primary hover:underline">
+                      Mot de passe oublié ?
+                    </Link>
                   </div>
                 </CardContent>
                 <CardFooter>
@@ -193,7 +198,7 @@ const Login = () => {
                     <Input
                       id="email-signup"
                       type="email"
-                      placeholder="exemple@entreprise.com"
+                      placeholder="claudie@digilityx.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       required
