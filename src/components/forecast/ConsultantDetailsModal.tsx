@@ -23,7 +23,7 @@ export function ConsultantDetailsModal({ consultant, year, isOpen, onClose }: Co
   ];
 
   // Get user_id from the consultant data
-  const { data: absences } = useAbsences(year, undefined);
+  const { data: absences } = useAbsences(year, undefined, consultant.id);
 
   // Calculate absence days per month
   const absenceDays = months.map((_, index) => {
@@ -31,6 +31,14 @@ export function ConsultantDetailsModal({ consultant, year, isOpen, onClose }: Co
     const monthStr = `${year}-${String(month).padStart(2, '0')}`;
 
     return absences?.reduce((total, absence) => {
+      // Use dates_with_values field if available
+      if (absence.dates_with_values?.length) {
+        return total + absence.dates_with_values
+          .filter(item => item.date.startsWith(monthStr))
+          .reduce((sum, item) => sum + item.days, 0);
+      }
+      
+      // Fallback to old calculation method
       // Generate dates list between start and end date
       const dates = [];
       const currentDate = new Date(absence.start_date);
