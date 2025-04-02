@@ -41,17 +41,17 @@ const ABSENCE_TYPES = {
   }
 } as const;
 
-export function useAbsences(year?: number, month?: number) {
+export function useAbsences(year?: number, month?: number, userId?: string) {
   const absencesQuery = useQuery<Absence[]>({
-    queryKey: ['absences', year, month],
+    queryKey: ['absences', year, month, userId],
     queryFn: async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('No session');
 
       let query = supabase
         .from('absences')
-        .select('*')
-        .eq('user_id', session.user.id)
+        .select('*, dates_with_values')
+        .eq('user_id', userId || session.user.id)
         .order('start_date', { ascending: false });
 
       // Only add date filters if year and month are provided

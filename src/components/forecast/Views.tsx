@@ -25,6 +25,7 @@ interface Absence {
   days_count: number;
   status: string;
   dates_list: string[];
+  dates_with_values?: { date: string; days: number }[];
 }
 
 interface ForecastViewProps {
@@ -58,6 +59,14 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
     const monthStr = `${year}-${String(month).padStart(2, '0')}`;
 
     return absences?.reduce((total, absence) => {
+      // Use dates_with_values field if available
+      if (absence.dates_with_values?.length) {
+        return total + absence.dates_with_values
+          .filter(item => item.date.startsWith(monthStr))
+          .reduce((sum, item) => sum + item.days, 0);
+      }
+      
+      // Fallback to old calculation method
       // Generate dates list between start and end date
       const dates = [];
       const currentDate = new Date(absence.start_date);

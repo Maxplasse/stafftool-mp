@@ -23,4 +23,6 @@ export interface Absence {
   half_day?: 'morning' | 'afternoon';
   status: 'pending' | 'approved' | 'rejected';
   days_count: number;
+  dates_list?: string[];
+  dates_with_values?: Array<{ date: string; days: number }>;
 } 
