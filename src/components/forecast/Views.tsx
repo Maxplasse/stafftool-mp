@@ -4,6 +4,7 @@ import { useState } from "react";
 import TableSkeleton from "./TableSkeleton";
 import React from "react";
 import { useAbsences } from "@/hooks/useAbsences";
+import { ConsultantDetailsModal } from "./ConsultantDetailsModal";
 
 interface Mission {
   id: string;
@@ -34,8 +35,7 @@ interface ForecastViewProps {
 }
 
 interface TeamViewProps extends ForecastViewProps {
-  expandedConsultants: string[];
-  onToggleConsultant: (id: string) => void;
+  // No need for expandedConsultants and onToggleConsultant anymore
 }
 
 interface AllForecastViewProps extends ForecastViewProps {
@@ -145,7 +145,7 @@ export function PersonalForecastView({ data, year, isLoading, error }: ForecastV
 }
 
 export function AllForecastView({ data, year, isLoading, error, selectedTeam, selectedTeamName }: AllForecastViewProps) {
-  const [expandedConsultants, setExpandedConsultants] = useState<string[]>([]);
+  const [selectedConsultant, setSelectedConsultant] = useState<ConsultantWithMissions | null>(null);
   
   if (isLoading) return <TableSkeleton />;
   if (error) return <div>Error loading forecast: {(error as Error).message}</div>;
@@ -165,57 +165,58 @@ export function AllForecastView({ data, year, isLoading, error, selectedTeam, se
     return <EmptyState message="Aucun consultant dans cette équipe" />;
   }
 
-  const toggleConsultant = (id: string) => {
-    setExpandedConsultants(prev => 
-      prev.includes(id) ? prev.filter(cid => cid !== id) : [...prev, id]
-    );
+  const handleConsultantClick = (consultant: ConsultantWithMissions) => {
+    setSelectedConsultant(consultant);
+  };
+
+  const handleCloseModal = () => {
+    setSelectedConsultant(null);
   };
 
   return (
-    <table className="w-full">
-      <thead>
-        <tr className="border-b">
-          <th className="text-left p-4">Consultant</th>
-          <th className="text-right p-4">Tx Prod hors pipe</th>
-          <th className="text-right p-4">Tx Factu hors pipe</th>
-          <th className="text-right p-4">Tx Factu avec pipe</th>
-        </tr>
-      </thead>
-      <tbody>
-        {filteredConsultants.map(consultant => (
-          <React.Fragment key={consultant.id}>
-            <tr className="border-b hover:bg-gray-50">
+    <>
+      <table className="w-full">
+        <thead>
+          <tr className="border-b">
+            <th className="text-left p-4">Consultant</th>
+            <th className="text-right p-4">Tx Prod hors pipe</th>
+            <th className="text-right p-4">Tx Factu hors pipe</th>
+            <th className="text-right p-4">Tx Factu avec pipe</th>
+          </tr>
+        </thead>
+        <tbody>
+          {filteredConsultants.map(consultant => (
+            <tr 
+              key={consultant.id} 
+              className="border-b hover:bg-gray-50 cursor-pointer"
+              onClick={() => handleConsultantClick(consultant)}
+            >
               <td className="p-4">
-                <button 
-                  onClick={() => toggleConsultant(consultant.id)}
-                  className="flex items-center gap-2"
-                >
-                  {expandedConsultants.includes(consultant.id) ? '▼' : '▶'}
+                <div className="flex items-center gap-2">
                   {consultant.full_name}
-                </button>
+                </div>
               </td>
               <td className="text-right p-4">{consultant.metrics.productionRate.toFixed(2)}%</td>
               <td className="text-right p-4">{consultant.metrics.billingRateExclPipe.toFixed(2)}%</td>
               <td className="text-right p-4">{consultant.metrics.billingRateInclPipe.toFixed(2)}%</td>
             </tr>
-            {expandedConsultants.includes(consultant.id) && (
-              <tr>
-                <td colSpan={4} className="bg-gray-50 p-4">
-                  <MissionTable 
-                    missions={consultant.missions} 
-                    year={year}
-                  />
-                </td>
-              </tr>
-            )}
-          </React.Fragment>
-        ))}
-      </tbody>
-    </table>
+          ))}
+        </tbody>
+      </table>
+
+      <ConsultantDetailsModal 
+        consultant={selectedConsultant}
+        year={year}
+        isOpen={selectedConsultant !== null} 
+        onClose={handleCloseModal}
+      />
+    </>
   );
 }
 
-export function TeamForecastView({ data, year, isLoading, error, expandedConsultants, onToggleConsultant }: TeamViewProps) {
+export function TeamForecastView({ data, year, isLoading, error }: TeamViewProps) {
+  const [selectedConsultant, setSelectedConsultant] = useState<ConsultantWithMissions | null>(null);
+  
   if (isLoading) return <div></div>;
   if (error) return <div>Error loading forecast: {(error as Error).message}</div>;
   if (!data?.consultants?.length) {
@@ -227,45 +228,49 @@ export function TeamForecastView({ data, year, isLoading, error, expandedConsult
     "Juillet", "Aout", "Sept.", "Oct.", "Nov.", "Dec."
   ];
 
+  const handleConsultantClick = (consultant: ConsultantWithMissions) => {
+    setSelectedConsultant(consultant);
+  };
+
+  const handleCloseModal = () => {
+    setSelectedConsultant(null);
+  };
+
   return (
-    <table className="w-full">
-      <thead>
-        <tr className="border-b">
-          <th className="text-left p-4">Consultant</th>
-          <th className="text-right p-4">TJM Moyen</th>
-          {months.map(month => (
-            <th key={month} className="text-right p-4">{month}</th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {data.consultants.map(consultant => {
-          // Calculate monthly totals
-          const monthlyTotals = months.map((_, index) => {
-            const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-            return consultant.missions.reduce((total, mission) => {
-              const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
-              return total + days;
-            }, 0);
-          });
+    <>
+      <table className="w-full">
+        <thead>
+          <tr className="border-b">
+            <th className="text-left p-4">Consultant</th>
+            <th className="text-right p-4">TJM Moyen</th>
+            {months.map(month => (
+              <th key={month} className="text-right p-4">{month}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {data.consultants.map(consultant => {
+            // Calculate monthly totals
+            const monthlyTotals = months.map((_, index) => {
+              const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+              return consultant.missions.reduce((total, mission) => {
+                const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+                return total + days;
+              }, 0);
+            });
 
-          // Calculate average TJM - exclude missions with TJM = 0
-          const missionsWithTjm = consultant.missions.filter(m => m.mission.tjm > 0);
-          const avgTjm = missionsWithTjm.length > 0 
-            ? missionsWithTjm.reduce((sum, m) => sum + m.mission.tjm, 0) / missionsWithTjm.length
-            : 0;
+            // Calculate average TJM - exclude missions with TJM = 0
+            const missionsWithTjm = consultant.missions.filter(m => m.mission.tjm > 0);
+            const avgTjm = missionsWithTjm.length > 0 
+              ? missionsWithTjm.reduce((sum, m) => sum + m.mission.tjm, 0) / missionsWithTjm.length
+              : 0;
 
-          return (
-            <>
-              <tr key={consultant.id} className="border-b hover:bg-gray-50">
+            return (
+              <tr key={consultant.id} className="border-b hover:bg-gray-50 cursor-pointer" onClick={() => handleConsultantClick(consultant)}>
                 <td className="p-4">
-                  <button 
-                    onClick={() => onToggleConsultant(consultant.id)}
-                    className="flex items-center gap-2"
-                  >
-                    {expandedConsultants.includes(consultant.id) ? '▼' : '▶'}
+                  <div className="flex items-center gap-2">
                     {consultant.full_name}
-                  </button>
+                  </div>
                 </td>
                 <td className="text-right p-4">{Math.round(avgTjm)}€</td>
                 {monthlyTotals.map((total, index) => (
@@ -274,20 +279,17 @@ export function TeamForecastView({ data, year, isLoading, error, expandedConsult
                   </td>
                 ))}
               </tr>
-              {expandedConsultants.includes(consultant.id) && (
-                <tr>
-                  <td colSpan={14} className="bg-gray-50 p-4">
-                    <MissionTable 
-                      missions={consultant.missions} 
-                      year={year}
-                    />
-                  </td>
-                </tr>
-              )}
-            </>
-          );
-        })}
-      </tbody>
-    </table>
+            );
+          })}
+        </tbody>
+      </table>
+
+      <ConsultantDetailsModal 
+        consultant={selectedConsultant}
+        year={year}
+        isOpen={selectedConsultant !== null} 
+        onClose={handleCloseModal}
+      />
+    </>
   );
 } 

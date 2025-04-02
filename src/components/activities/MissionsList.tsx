@@ -14,6 +14,8 @@ interface MissionsListProps {
     reported_days: number;
   }>;
   onMissionClick: (mission: { id: string; label: string }) => void;
+  selectedMonth?: number;
+  selectedYear?: number;
 }
 
 export function MissionsList({ missions, onMissionClick }: MissionsListProps) {

@@ -25,7 +25,6 @@ export default function Forecast() {
   const [year, setYear] = useState(new Date().getFullYear());
   const [view, setView] = useState<ViewType>("personal");
   const [selectedTeam, setSelectedTeam] = useState<string>("all");
-  const [expandedConsultants, setExpandedConsultants] = useState<string[]>([]);
   const { user } = useUser();
 
   const { data: userRole } = useQuery({
@@ -79,14 +78,6 @@ export default function Forecast() {
     },
     enabled: !!user?.id
   });
-
-  const toggleConsultant = (consultantId: string) => {
-    setExpandedConsultants(prev => 
-      prev.includes(consultantId) 
-        ? prev.filter(id => id !== consultantId)
-        : [...prev, consultantId]
-    );
-  };
 
   return (
     <Layout>
@@ -171,8 +162,6 @@ export default function Forecast() {
                 year={year}
                 isLoading={isLoading}
                 error={error as Error | null}
-                expandedConsultants={expandedConsultants}
-                onToggleConsultant={toggleConsultant}
               />
             </TabsContent>
           </Tabs>

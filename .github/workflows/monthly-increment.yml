@@ -1,0 +1,16 @@
+name: Monthly Holiday Increment
+on:
+  schedule:
+    - cron: '0 0 1 * *'  # Midnight on the 1st of every month
+  workflow_dispatch:  # Allows manual triggering for testing
+
+jobs:
+  increment-holidays:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call increment function
+        run: |
+          curl -X POST "https://fflrtslsujuweggxylbd.supabase.co/rest/v1/rpc/trigger_monthly_holiday_increment" \
+            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
+            -H "Content-Type: application/json" \
+            -d '{"api_key": "${{ secrets.HOLIDAY_INCREMENT_KEY }}"}' 
