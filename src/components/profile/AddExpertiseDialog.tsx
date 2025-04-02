@@ -166,11 +166,16 @@ function ExpertiseList({
     const fetchExpertises = async () => {
       const { data } = await supabase
         .from('expertises')
-        .select('id, name')
+        .select('id, subcategory, category')
         .eq('category', category);
       
       if (data) {
-        setExpertises(data);
+        // Map the results to match the expected interface, using subcategory as name
+        const mappedData = data.map(item => ({
+          id: item.id,
+          name: item.subcategory
+        }));
+        setExpertises(mappedData);
       }
     };
 

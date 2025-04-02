@@ -209,13 +209,18 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
                               return details ? (
                                 <Badge
                                   key={expertise.id}
-                                  variant="outline"
-                                  className={`flex items-center gap-1 ${getRandomColor()}`}
+                                  variant={expertise.grade === 5 ? "default" : "outline"}
+                                  className={`flex items-center gap-1 ${expertise.grade === 5 ? 'border-primary' : getRandomColor()}`}
                                 >
                                   <span>{details.subcategory}</span>
                                   <span className="ml-1 px-1 bg-white/50 rounded text-xs">
                                     {expertise.grade}
                                   </span>
+                                  {expertise.grade === 5 && (
+                                    <span className="ml-1 px-1.5 py-0.5 bg-primary text-primary-foreground rounded text-xs font-medium">
+                                      Super Expert
+                                    </span>
+                                  )}
                                 </Badge>
                               ) : null;
                             })}

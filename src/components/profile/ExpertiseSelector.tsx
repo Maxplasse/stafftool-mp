@@ -85,11 +85,19 @@ export function ExpertiseSelector({ onExpertiseAdd }: ExpertiseSelectorProps) {
       
       const { data, error } = await supabase
         .from('expertises')
-        .select('id, name, category')
+        .select('id, subcategory, category')
         .eq('category', category);
       
       if (error) throw error;
-      setExpertises(data || []);
+
+      // Map the results to match the expected interface, using subcategory as name
+      const mappedData = data?.map(item => ({
+        id: item.id,
+        name: item.subcategory,
+        category: item.category
+      })) || [];
+      
+      setExpertises(mappedData);
     } catch (error) {
       console.error('Error fetching expertises:', error);
       setExpertises([]);

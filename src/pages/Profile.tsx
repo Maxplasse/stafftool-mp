@@ -63,15 +63,22 @@ export default function Profile() {
   const fetchExpertises = async () => {
     const { data, error } = await supabase
       .from('expertises')
-      .select('*')
-      .order('name');
+      .select('id, pole, category, subcategory')
+      .order('subcategory');
 
     if (error) {
       console.error('Error fetching expertises:', error);
       return;
     }
 
-    setAvailableExpertises(data);
+    // Map the results to match the expected interface, using subcategory as name
+    const mappedData = data.map(item => ({
+      id: item.id,
+      name: item.subcategory,
+      category: item.category
+    }));
+
+    setAvailableExpertises(mappedData);
     setLoading(false);
   };
 

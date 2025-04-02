@@ -4,6 +4,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 
 interface Expertise {
   id: string;
@@ -34,6 +35,7 @@ interface ProfileShowProps {
 
 export function ProfileShow({ profile, onBack }: ProfileShowProps) {
   const [expertiseDetails, setExpertiseDetails] = useState<Record<string, Expertise>>({});
+  const MIN_GRADE = 3; // Minimum grade to display
 
   useEffect(() => {
     const fetchExpertiseDetails = async () => {
@@ -60,17 +62,35 @@ export function ProfileShow({ profile, onBack }: ProfileShowProps) {
     }
   }, [profile.expertises]);
 
-  // Access the expertises array correctly
-  const groupedExpertises = profile.expertises?.expertises?.reduce((acc, exp) => {
-    const details = expertiseDetails[exp.id];
-    if (!details) return acc;
+  // Filter and group expertises by category and only include those with grade >= MIN_GRADE
+  const groupedByCategory = profile.expertises?.expertises
+    ?.filter(exp => exp.grade >= MIN_GRADE)
+    ?.reduce((acc, exp) => {
+      const details = expertiseDetails[exp.id];
+      if (!details) return acc;
 
-    if (!acc[details.pole]) {
-      acc[details.pole] = [];
-    }
-    acc[details.pole].push({ ...exp, details });
-    return acc;
-  }, {} as Record<string, Array<any>>) || {};
+      const category = details.category || 'Uncategorized';
+      
+      if (!acc[category]) {
+        acc[category] = [];
+      }
+      
+      acc[category].push({ 
+        ...exp, 
+        details, 
+        displayName: details.subcategory || exp.name 
+      });
+      
+      return acc;
+    }, {} as Record<string, Array<any>>) || {};
+
+  // Sort each category's expertises by grade (highest to lowest)
+  Object.keys(groupedByCategory).forEach(category => {
+    groupedByCategory[category].sort((a, b) => b.grade - a.grade);
+  });
+
+  // Sort categories alphabetically
+  const sortedCategories = Object.keys(groupedByCategory).sort();
 
   return (
     <div className="space-y-8">
@@ -89,30 +109,58 @@ export function ProfileShow({ profile, onBack }: ProfileShowProps) {
           </AvatarFallback>
         </Avatar>
 
-        <div className="space-y-6">
+        <div className="space-y-2">
           <h1 className="text-2xl font-bold">{profile.full_name}</h1>
-          
-          {Object.entries(groupedExpertises).map(([pole, expertises]) => (
-            <div key={pole} className="space-y-2">
-              <h3 className="text-sm font-medium text-muted-foreground">{pole}</h3>
-              <div className="flex flex-wrap gap-2">
-                {expertises.map((exp) => (
-                  <Badge 
-                    key={exp.id} 
-                    variant="secondary"
-                    className="flex items-center gap-1"
-                  >
-                    <span>{exp.details.subcategory}</span>
-                    <span className="ml-1 px-1 bg-primary/10 rounded text-xs">
-                      {exp.grade}
-                    </span>
-                  </Badge>
-                ))}
-              </div>
-            </div>
-          ))}
+          <p className="text-sm text-muted-foreground">
+            Expertises avec un niveau ≥ {MIN_GRADE}
+          </p>
         </div>
       </div>
+
+      {sortedCategories.length > 0 ? (
+        <div className="space-y-6">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-[200px]">Catégorie</TableHead>
+                <TableHead>Expertises</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {sortedCategories.map(category => (
+                <TableRow key={category}>
+                  <TableCell className="font-medium">{category}</TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-2">
+                      {groupedByCategory[category].map(exp => (
+                        <Badge 
+                          key={exp.id} 
+                          variant={exp.grade === 5 ? "default" : "secondary"}
+                          className="flex items-center gap-1"
+                        >
+                          <span>{exp.displayName}</span>
+                          <span className="ml-1 px-1 bg-white/50 rounded text-xs">
+                            {exp.grade}
+                          </span>
+                          {exp.grade === 5 && (
+                            <span className="ml-1 px-1.5 py-0.5 bg-primary text-primary-foreground rounded text-xs font-medium">
+                              Super Expert
+                            </span>
+                          )}
+                        </Badge>
+                      ))}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      ) : (
+        <div className="py-8 text-center text-muted-foreground">
+          Aucune expertise de niveau {MIN_GRADE} ou supérieur
+        </div>
+      )}
 
       <div>
         <h2 className="text-lg font-semibold mb-4">Ressources</h2>
