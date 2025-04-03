@@ -202,21 +202,7 @@ export default function Activities() {
           />
         </div>
         
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="icon" disabled={isUpdatingReminders}>
-              <Clock className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => toggleReminder('weekly')}>
-              Recevoir un rappel hebdomadaire
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => toggleReminder('monthly')}>
-              Recevoir un rappel mensuel
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+
       </div>
 
       <Tabs defaultValue="cra" className="w-full">
