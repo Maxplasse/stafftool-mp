@@ -6,7 +6,7 @@ import { Layout } from "@/components/layout/Layout";
 import CreateGraph from "@/components/dashboard/CreateGraph";
 import { GraphSelectionProvider } from '@/contexts/GraphSelectionProvider';
 import { TeamFilter } from "@/components/dashboard/TeamFilter";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useKPIData } from "@/hooks/useKPIData";
 import { YearFilter } from "@/components/dashboard/YearFilter";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -31,11 +31,41 @@ const months = [
 
 export default function Dashboard() {
   const [selectedTeam, setSelectedTeam] = useState<string | null>(null);
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
   const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState("kpi");
   const [searchQuery, setSearchQuery] = useState("");
-  const { data: kpiData } = useKPIData(selectedTeam, selectedYear);
+  const { data: kpiData, isLoading } = useKPIData(selectedTeam, selectedYear);
+
+  useEffect(() => {
+    if (kpiData && selectedYear === 2024) {
+      console.log('--- KPI DATA FOR JANUARY 2024 ---');
+      console.log('Taux de facturation hors pipe (January 2024):', kpiData.tauxFacturationHorsPipe[0]);
+      console.log('FINAL VALUE DISPLAYED ON DASHBOARD:', kpiData.tauxFacturationHorsPipe[0].toFixed(2) + '%');
+      
+      console.log('--- KPI DATA FOR AUGUST 2024 ---');
+      console.log('Taux de facturation hors pipe (August 2024):', kpiData.tauxFacturationHorsPipe[7]);
+      console.log('FINAL VALUE DISPLAYED ON DASHBOARD:', kpiData.tauxFacturationHorsPipe[7].toFixed(2) + '%');
+      
+      console.log('--- KPI DATA FOR SEPTEMBER 2024 ---');
+      console.log('Taux de facturation hors pipe (September 2024):', kpiData.tauxFacturationHorsPipe[8]);
+      console.log('FINAL VALUE DISPLAYED ON DASHBOARD:', kpiData.tauxFacturationHorsPipe[8].toFixed(2) + '%');
+      
+      console.log('--- KPI DATA FOR OCTOBER 2024 ---');
+      console.log('Taux de facturation hors pipe (October 2024):', kpiData.tauxFacturationHorsPipe[9]);
+      console.log('FINAL VALUE DISPLAYED ON DASHBOARD:', kpiData.tauxFacturationHorsPipe[9].toFixed(2) + '%');
+      
+      console.log('--- KPI DATA FOR NOVEMBER 2024 ---');
+      console.log('Taux de facturation hors pipe (November 2024):', kpiData.tauxFacturationHorsPipe[10]);
+      console.log('FINAL VALUE DISPLAYED ON DASHBOARD:', kpiData.tauxFacturationHorsPipe[10].toFixed(2) + '%');
+      
+      console.log('--- KPI DATA FOR DECEMBER 2024 ---');
+      console.log('Taux de facturation hors pipe (December 2024):', kpiData.tauxFacturationHorsPipe[11]);
+      console.log('FINAL VALUE DISPLAYED ON DASHBOARD:', kpiData.tauxFacturationHorsPipe[11].toFixed(2) + '%');
+      
+      console.log('All monthly values:', kpiData.tauxFacturationHorsPipe);
+    }
+  }, [kpiData, selectedYear]);
 
   return (
     <GraphSelectionProvider>

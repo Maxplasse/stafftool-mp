@@ -28,6 +28,7 @@ interface ProfileShowProps {
     id: string;
     full_name: string;
     avatar_url?: string;
+    team?: string;
     expertises: ProfileExpertises;
   };
   onBack: () => void;
@@ -41,18 +42,32 @@ export function ProfileShow({ profile, onBack }: ProfileShowProps) {
     const fetchExpertiseDetails = async () => {
       // Access the expertises array correctly
       const expertisesArray = profile.expertises?.expertises;
-      if (!Array.isArray(expertisesArray)) return;
+      if (!Array.isArray(expertisesArray) || expertisesArray.length === 0) return;
       
+      // Get unique expertise IDs
+      const expertiseIds = expertisesArray.map(e => e.id);
+      
+      // Fetch only for categorization purposes
       const { data: expertises } = await supabase
         .from('expertises')
-        .select('*')
-        .in('id', expertisesArray.map(e => e.id));
+        .select('id, category, pole, subcategory')
+        .in('id', expertiseIds);
 
       if (expertises) {
-        const detailsMap = expertises.reduce((acc, exp) => ({
-          ...acc,
-          [exp.id]: exp
-        }), {});
+        // Create a map of expertise IDs to their category details
+        const detailsMap = {};
+        
+        // Just create a simple lookup for categorization
+        expertises.forEach(exp => {
+          // If we haven't stored this ID yet, add it
+          if (!detailsMap[exp.id]) {
+            detailsMap[exp.id] = exp;
+          }
+        });
+        
+        console.log('Profile expertises:', expertisesArray);
+        console.log('Expertise details map:', detailsMap);
+        
         setExpertiseDetails(detailsMap);
       }
     };
@@ -75,9 +90,13 @@ export function ProfileShow({ profile, onBack }: ProfileShowProps) {
         acc[category] = [];
       }
       
+      // Use the expertise name and grade directly from the profile data
       acc[category].push({ 
-        ...exp, 
+        id: exp.id, 
+        grade: exp.grade,
+        name: exp.name,
         details, 
+        // Use the subcategory from details for display if available, otherwise fall back to name
         displayName: details.subcategory || exp.name 
       });
       
@@ -133,21 +152,40 @@ export function ProfileShow({ profile, onBack }: ProfileShowProps) {
                   <TableCell>
                     <div className="flex flex-wrap gap-2">
                       {groupedByCategory[category].map(exp => (
-                        <Badge 
-                          key={exp.id} 
-                          variant={exp.grade === 5 ? "default" : "secondary"}
-                          className="flex items-center gap-1"
-                        >
-                          <span>{exp.displayName}</span>
-                          <span className="ml-1 px-1 bg-white/50 rounded text-xs">
-                            {exp.grade}
-                          </span>
-                          {exp.grade === 5 && (
-                            <span className="ml-1 px-1.5 py-0.5 bg-primary text-primary-foreground rounded text-xs font-medium">
-                              Super Expert
+                        exp.grade === 5 ? (
+                          <Badge 
+                            key={exp.id} 
+                            variant="outline"
+                            className="inline-flex items-center gap-2 px-2 py-1 whitespace-nowrap bg-primary/10 border-primary/20 text-primary text-xs"
+                          >
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3 text-primary">
+                              <path fillRule="evenodd" d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.007 5.404.433c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.433 2.082-5.006z" clipRule="evenodd" />
+                            </svg>
+                            <span className="font-medium max-w-[120px] truncate" title={exp.displayName}>
+                              {exp.displayName.length > 20 
+                                ? exp.displayName.substring(0, 20) + "..." 
+                                : exp.displayName}
                             </span>
-                          )}
-                        </Badge>
+                            <span className="inline-flex items-center justify-center min-w-[18px] h-4 rounded-full bg-primary text-primary-foreground text-xs font-semibold">
+                              {exp.grade}
+                            </span>
+                          </Badge>
+                        ) : (
+                          <Badge 
+                            key={exp.id} 
+                            variant="secondary"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 whitespace-nowrap text-xs"
+                          >
+                            <span className="font-medium max-w-[120px] truncate" title={exp.displayName}>
+                              {exp.displayName.length > 20 
+                                ? exp.displayName.substring(0, 20) + "..." 
+                                : exp.displayName}
+                            </span>
+                            <span className="ml-1 px-1 py-0.5 rounded-full bg-muted text-muted-foreground text-[10px] font-medium">
+                              {exp.grade}
+                            </span>
+                          </Badge>
+                        )
                       ))}
                     </div>
                   </TableCell>

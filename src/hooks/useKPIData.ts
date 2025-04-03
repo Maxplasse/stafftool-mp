@@ -359,18 +359,121 @@ export function useKPIData(teamId: string | null, year: number) {
         const monthlyRates = monthlyWorkingDays.map((workingDays, index) => {
           const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
           
+          // Special logging for multiple months in 2024
+          const isJanuary2024 = year === 2024 && index === 0;
+          const isAugust2024 = year === 2024 && index === 7;
+          const isSeptember2024 = year === 2024 && index === 8;
+          const isOctober2024 = year === 2024 && index === 9;
+          const isNovember2024 = year === 2024 && index === 10;
+          const isDecember2024 = year === 2024 && index === 11;
+          
+          // January logging
+          if (isJanuary2024) {
+            console.log(`----- DEBUGGING "Taux de facturation hors pipe" for January 2024 -----`);
+            console.log(`Month: ${monthStr}, Working days: ${workingDays}`);
+          }
+          
+          // August logging
+          if (isAugust2024) {
+            console.log(`----- DEBUGGING "Taux de facturation hors pipe" for August 2024 -----`);
+            console.log(`Month: ${monthStr}, Working days: ${workingDays}`);
+          }
+          
+          // September logging
+          if (isSeptember2024) {
+            console.log(`----- DEBUGGING "Taux de facturation hors pipe" for September 2024 -----`);
+            console.log(`Month: ${monthStr}, Working days: ${workingDays}`);
+          }
+          
+          // October logging
+          if (isOctober2024) {
+            console.log(`----- DEBUGGING "Taux de facturation hors pipe" for October 2024 -----`);
+            console.log(`Month: ${monthStr}, Working days: ${workingDays}`);
+          }
+          
+          // November logging
+          if (isNovember2024) {
+            console.log(`----- DEBUGGING "Taux de facturation hors pipe" for November 2024 -----`);
+            console.log(`Month: ${monthStr}, Working days: ${workingDays}`);
+          }
+          
+          // December logging
+          if (isDecember2024) {
+            console.log(`----- DEBUGGING "Taux de facturation hors pipe" for December 2024 -----`);
+            console.log(`Month: ${monthStr}, Working days: ${workingDays}`);
+          }
+          
           // Get absences for this month
           const absenceDays = absences
             ?.reduce((total, absence) => total + getAbsenceDaysForMonth(absence, index), 0) || 0;
+            
+          if (isJanuary2024) {
+            console.log(`Total absence days: ${absenceDays}`);
+          }
+          
+          if (isAugust2024) {
+            console.log(`Total absence days: ${absenceDays}`);
+          }
+          
+          if (isSeptember2024) {
+            console.log(`Total absence days: ${absenceDays}`);
+          }
+          
+          if (isOctober2024) {
+            console.log(`Total absence days: ${absenceDays}`);
+          }
+          
+          if (isNovember2024) {
+            console.log(`Total absence days: ${absenceDays}`);
+          }
+          
+          if (isDecember2024) {
+            console.log(`Total absence days: ${absenceDays}`);
+          }
 
           // Calculate number of CR HA (consultants minus 3)
           const nbCRHA = Math.max(0, monthlyConsultants[index] - 3);
+          
+          if (isJanuary2024) {
+            console.log(`Monthly consultants: ${monthlyConsultants[index]}`);
+            console.log(`NB CR HA (consultants - 3): ${nbCRHA}`);
+          }
+          
+          if (isAugust2024) {
+            console.log(`Monthly consultants: ${monthlyConsultants[index]}`);
+            console.log(`NB CR HA (consultants - 3): ${nbCRHA}`);
+          }
+          
+          if (isSeptember2024) {
+            console.log(`Monthly consultants: ${monthlyConsultants[index]}`);
+            console.log(`NB CR HA (consultants - 3): ${nbCRHA}`);
+          }
+          
+          if (isOctober2024) {
+            console.log(`Monthly consultants: ${monthlyConsultants[index]}`);
+            console.log(`NB CR HA (consultants - 3): ${nbCRHA}`);
+          }
+          
+          if (isNovember2024) {
+            console.log(`Monthly consultants: ${monthlyConsultants[index]}`);
+            console.log(`NB CR HA (consultants - 3): ${nbCRHA}`);
+          }
+          
+          if (isDecember2024) {
+            console.log(`Monthly consultants: ${monthlyConsultants[index]}`);
+            console.log(`NB CR HA (consultants - 3): ${nbCRHA}`);
+          }
 
           // Calculate billable days (excluding internal missions and pipeline)
-          const billableDaysWithoutPipe = missionsData
+          let billableDaysWithoutPipe = 0;
+          const billableMissionsWithoutPipe = missionsData
             .filter(mission => {
               // Skip if not the right team
               if (teamName && mission.profiles?.team !== teamName) {
+                return false;
+              }
+              // Explicitly exclude AF team members
+              if (mission.profiles?.team === 'af') {
                 return false;
               }
               // Skip internal missions and pipeline
@@ -378,21 +481,101 @@ export function useKPIData(teamId: string | null, year: number) {
                 return false;
               }
               return true;
-            })
-            .reduce((total, mission) => {
+            });
+            
+          if (isJanuary2024) {
+            console.log(`Number of billable missions (excluding pipeline): ${billableMissionsWithoutPipe.length}`);
+          }
+          
+          if (isAugust2024) {
+            console.log(`Number of billable missions (excluding pipeline): ${billableMissionsWithoutPipe.length}`);
+          }
+          
+          if (isSeptember2024) {
+            console.log(`Number of billable missions (excluding pipeline): ${billableMissionsWithoutPipe.length}`);
+          }
+          
+          if (isOctober2024) {
+            console.log(`Number of billable missions (excluding pipeline): ${billableMissionsWithoutPipe.length}`);
+          }
+          
+          if (isNovember2024) {
+            console.log(`Number of billable missions (excluding pipeline): ${billableMissionsWithoutPipe.length}`);
+          }
+          
+          if (isDecember2024) {
+            console.log(`Number of billable missions (excluding pipeline): ${billableMissionsWithoutPipe.length}`);
+          }
+          
+          billableDaysWithoutPipe = billableMissionsWithoutPipe.reduce((total, mission) => {
               const monthlyDays = typeof mission.monthly_days === 'string' 
                 ? JSON.parse(mission.monthly_days) 
                 : mission.monthly_days;
-              return total + (monthlyDays
+                
+              const missionDays = (monthlyDays
                 ?.filter(md => md.month === monthStr)
                 ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
+                
+              if (isJanuary2024 && missionDays > 0) {
+                console.log(`Mission ${mission.mission?.name || 'Unknown'} (ID: ${mission.mission?.id || 'Unknown'}): ${missionDays} days`);
+              }
+              
+              if (isAugust2024 && missionDays > 0) {
+                console.log(`Mission ${mission.mission?.name || 'Unknown'} (ID: ${mission.mission?.id || 'Unknown'}): ${missionDays} days`);
+              }
+              
+              if (isSeptember2024 && missionDays > 0) {
+                console.log(`Mission ${mission.mission?.name || 'Unknown'} (ID: ${mission.mission?.id || 'Unknown'}): ${missionDays} days`);
+              }
+              
+              if (isOctober2024 && missionDays > 0) {
+                console.log(`Mission ${mission.mission?.name || 'Unknown'} (ID: ${mission.mission?.id || 'Unknown'}): ${missionDays} days`);
+              }
+              
+              if (isNovember2024 && missionDays > 0) {
+                console.log(`Mission ${mission.mission?.name || 'Unknown'} (ID: ${mission.mission?.id || 'Unknown'}): ${missionDays} days`);
+              }
+              
+              if (isDecember2024 && missionDays > 0) {
+                console.log(`Mission ${mission.mission?.name || 'Unknown'} (ID: ${mission.mission?.id || 'Unknown'}): ${missionDays} days`);
+              }
+                
+              return total + missionDays;
             }, 0);
+            
+          if (isJanuary2024) {
+            console.log(`Total billable days without pipeline: ${billableDaysWithoutPipe}`);
+          }
+          
+          if (isAugust2024) {
+            console.log(`Total billable days without pipeline: ${billableDaysWithoutPipe}`);
+          }
+          
+          if (isSeptember2024) {
+            console.log(`Total billable days without pipeline: ${billableDaysWithoutPipe}`);
+          }
+          
+          if (isOctober2024) {
+            console.log(`Total billable days without pipeline: ${billableDaysWithoutPipe}`);
+          }
+          
+          if (isNovember2024) {
+            console.log(`Total billable days without pipeline: ${billableDaysWithoutPipe}`);
+          }
+          
+          if (isDecember2024) {
+            console.log(`Total billable days without pipeline: ${billableDaysWithoutPipe}`);
+          }
 
           // Calculate billable days (excluding only internal missions)
           const billableDaysWithPipe = missionsData
             .filter(mission => {
               // Skip if not the right team
               if (teamName && mission.profiles?.team !== teamName) {
+                return false;
+              }
+              // Explicitly exclude AF team members
+              if (mission.profiles?.team === 'af') {
                 return false;
               }
               // Skip internal missions
@@ -417,6 +600,10 @@ export function useKPIData(teamId: string | null, year: number) {
               if (teamName && mission.profiles?.team !== teamName) {
                 return false;
               }
+              // Explicitly exclude AF team members
+              if (mission.profiles?.team === 'af') {
+                return false;
+              }
               return true;
             })
             .reduce((total, mission) => {
@@ -431,12 +618,86 @@ export function useKPIData(teamId: string | null, year: number) {
           // CHANGED: Use NB CR HA for full view and NB Collab Réel for team view
           const useCollabCount = teamId !== null ? monthlyConsultants[index] : nbCRHA;
           const totalPossibleDays = (workingDays * useCollabCount) - absenceDays;
+          
+          if (isJanuary2024) {
+            console.log(`Team ID: ${teamId !== null ? teamId : 'null (using NB CR HA)'}`);
+            console.log(`Using consultant count: ${useCollabCount}`);
+            console.log(`Total possible days: ${workingDays} days/person × ${useCollabCount} consultants - ${absenceDays} absence days = ${totalPossibleDays}`);
+          }
+          
+          if (isAugust2024) {
+            console.log(`Team ID: ${teamId !== null ? teamId : 'null (using NB CR HA)'}`);
+            console.log(`Using consultant count: ${useCollabCount}`);
+            console.log(`Total possible days: ${workingDays} days/person × ${useCollabCount} consultants - ${absenceDays} absence days = ${totalPossibleDays}`);
+          }
+          
+          if (isSeptember2024) {
+            console.log(`Team ID: ${teamId !== null ? teamId : 'null (using NB CR HA)'}`);
+            console.log(`Using consultant count: ${useCollabCount}`);
+            console.log(`Total possible days: ${workingDays} days/person × ${useCollabCount} consultants - ${absenceDays} absence days = ${totalPossibleDays}`);
+          }
+          
+          if (isOctober2024) {
+            console.log(`Team ID: ${teamId !== null ? teamId : 'null (using NB CR HA)'}`);
+            console.log(`Using consultant count: ${useCollabCount}`);
+            console.log(`Total possible days: ${workingDays} days/person × ${useCollabCount} consultants - ${absenceDays} absence days = ${totalPossibleDays}`);
+          }
+          
+          if (isNovember2024) {
+            console.log(`Team ID: ${teamId !== null ? teamId : 'null (using NB CR HA)'}`);
+            console.log(`Using consultant count: ${useCollabCount}`);
+            console.log(`Total possible days: ${workingDays} days/person × ${useCollabCount} consultants - ${absenceDays} absence days = ${totalPossibleDays}`);
+          }
+          
+          if (isDecember2024) {
+            console.log(`Team ID: ${teamId !== null ? teamId : 'null (using NB CR HA)'}`);
+            console.log(`Using consultant count: ${useCollabCount}`);
+            console.log(`Total possible days: ${workingDays} days/person × ${useCollabCount} consultants - ${absenceDays} absence days = ${totalPossibleDays}`);
+          }
 
-          return {
+          const rates = {
             withoutPipe: +(((billableDaysWithoutPipe / totalPossibleDays) * 100).toFixed(1)),
             withPipe: +(((billableDaysWithPipe / totalPossibleDays) * 100).toFixed(1)),
             prod: +(((allDays / totalPossibleDays) * 100).toFixed(1))
           };
+          
+          if (isJanuary2024) {
+            console.log(`FORMULA: (billableDaysWithoutPipe / totalPossibleDays) * 100`);
+            console.log(`CALCULATION: (${billableDaysWithoutPipe} / ${totalPossibleDays}) * 100 = ${rates.withoutPipe}%`);
+            console.log(`----- END DEBUGGING -----`);
+          }
+          
+          if (isAugust2024) {
+            console.log(`FORMULA: (billableDaysWithoutPipe / totalPossibleDays) * 100`);
+            console.log(`CALCULATION: (${billableDaysWithoutPipe} / ${totalPossibleDays}) * 100 = ${rates.withoutPipe}%`);
+            console.log(`----- END DEBUGGING -----`);
+          }
+          
+          if (isSeptember2024) {
+            console.log(`FORMULA: (billableDaysWithoutPipe / totalPossibleDays) * 100`);
+            console.log(`CALCULATION: (${billableDaysWithoutPipe} / ${totalPossibleDays}) * 100 = ${rates.withoutPipe}%`);
+            console.log(`----- END DEBUGGING -----`);
+          }
+          
+          if (isOctober2024) {
+            console.log(`FORMULA: (billableDaysWithoutPipe / totalPossibleDays) * 100`);
+            console.log(`CALCULATION: (${billableDaysWithoutPipe} / ${totalPossibleDays}) * 100 = ${rates.withoutPipe}%`);
+            console.log(`----- END DEBUGGING -----`);
+          }
+          
+          if (isNovember2024) {
+            console.log(`FORMULA: (billableDaysWithoutPipe / totalPossibleDays) * 100`);
+            console.log(`CALCULATION: (${billableDaysWithoutPipe} / ${totalPossibleDays}) * 100 = ${rates.withoutPipe}%`);
+            console.log(`----- END DEBUGGING -----`);
+          }
+          
+          if (isDecember2024) {
+            console.log(`FORMULA: (billableDaysWithoutPipe / totalPossibleDays) * 100`);
+            console.log(`CALCULATION: (${billableDaysWithoutPipe} / ${totalPossibleDays}) * 100 = ${rates.withoutPipe}%`);
+            console.log(`----- END DEBUGGING -----`);
+          }
+          
+          return rates;
         });
 
         // Then calculate TJM using billable days (excluding internal missions)
