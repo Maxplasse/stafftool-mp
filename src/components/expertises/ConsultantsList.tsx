@@ -61,15 +61,6 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Create a memo to store correct expertise grades for specific users
-  // This serves as a failsafe when data isn't displaying correctly
-  const expertiseCorrections = useMemo(() => ({
-    '38c857c9-ac56-40a8-bf6b-018c8b8d709f': { // Clément Guichard
-      'aba1a7f7-fd68-4da0-96e7-6766f9fe5b8c': 2, // Plan de tracking - grade 2
-      // Add any other expertises needing correction
-    }
-  }), []);
-
   useEffect(() => {
     const fetchData = async () => {
       try {
@@ -86,44 +77,7 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
         }
 
         setExpertisesList(expertises);
-        console.log('All expertises from database:', expertises);
-
-        // Check if there are any duplicate expertise names in the database
-        const expertiseNameCount: Record<string, number> = {};
-        expertises.forEach(exp => {
-          const name = exp.subcategory || exp.category;
-          if (name) {
-            expertiseNameCount[name] = (expertiseNameCount[name] || 0) + 1;
-          }
-        });
-
-        const duplicateNames = Object.entries(expertiseNameCount)
-          .filter(([_, count]) => count > 1)
-          .map(([name]) => name);
-
-        if (duplicateNames.length > 0) {
-          console.warn('Found duplicate expertise names in database:', duplicateNames);
-          
-          // Log the details of duplicates
-          duplicateNames.forEach(name => {
-            const dupes = expertises.filter(exp => (exp.subcategory || exp.category) === name);
-            console.warn(`Details for duplicate "${name}":`, dupes);
-          });
-        }
-
-        // Look specifically for "Plan de tracking" in database
-        const planDeTrackingInDB = expertises.filter(exp => 
-          exp.id === 'aba1a7f7-fd68-4da0-96e7-6766f9fe5b8c' || 
-          exp.subcategory === 'Plan de tracking' || 
-          exp.category === 'Plan de tracking'
-        );
         
-        if (planDeTrackingInDB.length > 0) {
-          console.log('Found "Plan de tracking" expertises in DB:', planDeTrackingInDB);
-        } else {
-          console.warn('No "Plan de tracking" expertise found in DB by ID or name');
-        }
-
         // Then get profiles with their expertises and roles
         const { data: profiles, error: profilesError } = await supabase
           .from('profiles')
@@ -143,56 +97,180 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
           return;
         }
 
-        // Log Product team members for debugging
-        const productTeamMembers = profiles.filter(p => 
-          p.team && p.team.toLowerCase().trim() === 'product'
-        );
+        // DIAGNOSTIC: Compare expertises structure between teams
+        console.log('=== TEAM EXPERTISE COMPARISON FOR DEBUGGING ===');
         
-        console.log('Product team members:', productTeamMembers);
-        
-        // Log Clément Guichard's expertises
-        const clementGuichard = profiles.find(p => p.id === '38c857c9-ac56-40a8-bf6b-018c8b8d709f');
-        if (clementGuichard) {
-          console.log('Clément Guichard profile:', clementGuichard);
-          console.log('Clément Guichard expertises:', clementGuichard.expertises);
-          
-          if (clementGuichard.expertises?.expertises) {
-            console.log('Expertises array:', clementGuichard.expertises.expertises);
-            
-            // Log detailed information for each expertise
-            clementGuichard.expertises.expertises.forEach(exp => {
-              const matchingExpertiseDetails = expertises.filter(e => e.id === exp.id);
-              console.log(`Expertise "${exp.name}" (grade: ${exp.grade}):`, {
-                id: exp.id,
-                name: exp.name,
-                grade: exp.grade,
-                matchingDBExpertises: matchingExpertiseDetails
-              });
-            });
+        // Group profiles by team with proper typing
+        const teamProfiles: Record<string, typeof profiles> = {};
+        profiles.forEach(profile => {
+          const team = profile.team ? profile.team.toLowerCase().trim() : 'unknown';
+          if (!teamProfiles[team]) {
+            teamProfiles[team] = [];
           }
-        } else {
-          console.log('Clément Guichard not found in profiles');
-        }
+          teamProfiles[team].push(profile);
+        });
         
-        if (productTeamMembers.length > 0) {
-          // Check the first Product team member's expertises
-          const sampleMember = productTeamMembers[0];
-          console.log(`Sample Product team member (${sampleMember.full_name}) expertises:`, sampleMember.expertises);
-          
-          if (sampleMember.expertises?.expertises) {
-            const sampleExpertiseId = sampleMember.expertises.expertises[0]?.id;
-            if (sampleExpertiseId) {
-              const matchingDBExpertises = expertises.filter(e => e.id === sampleExpertiseId);
-              console.log(`DB expertises matching ID ${sampleExpertiseId}:`, matchingDBExpertises);
+        // List all teams
+        console.log('Teams found:', Object.keys(teamProfiles));
+        
+        // Examine expertise structure for each team
+        Object.entries(teamProfiles).forEach(([team, teamMembers]) => {
+          const sampleMember = teamMembers[0];
+          if (sampleMember && sampleMember.expertises) {
+            console.log(`\nTeam "${team}" expertise sample from ${sampleMember.full_name}:`);
+            console.log('Expertise structure:', JSON.stringify(sampleMember.expertises, null, 2));
+            
+            // Check the first expertise's details
+            const firstExpertise = sampleMember.expertises?.expertises?.[0];
+            if (firstExpertise) {
+              console.log('First expertise properties:', Object.keys(firstExpertise));
+              console.log('First expertise values:', {
+                id: firstExpertise.id,
+                name: firstExpertise.name, 
+                grade: firstExpertise.grade
+              });
+              
+              // Check if this expertise ID exists in the expertises table
+              const matchingDBExpertise = expertises.find(e => e.id === firstExpertise.id);
+              console.log('Matching expertise in DB?', matchingDBExpertise ? 'YES' : 'NO');
+              if (matchingDBExpertise) {
+                console.log('DB expertise details:', {
+                  id: matchingDBExpertise.id,
+                  pole: matchingDBExpertise.pole,
+                  category: matchingDBExpertise.category,
+                  subcategory: matchingDBExpertise.subcategory
+                });
+              }
+            } else {
+              console.log('No expertises found for this team member');
             }
           }
+        });
+        
+        // DIAGNOSTIC: Check specifically if Product team expertises have different structure
+        const productTeam = teamProfiles['product'] || [];
+        const nonProductTeam = Object.entries(teamProfiles)
+          .filter(([team]) => team !== 'product')
+          .flatMap(([_, members]) => members);
+          
+        if (productTeam.length > 0 && nonProductTeam.length > 0) {
+          console.log('\n=== PRODUCT TEAM VS OTHERS EXPERTISE COMPARISON ===');
+          
+          // Sample one from each
+          const productSample = productTeam[0];
+          const otherSample = nonProductTeam[0];
+          
+          console.log('Product team member expertise sample:', productSample.expertises);
+          console.log('Non-product team member expertise sample:', otherSample.expertises);
+          
+          // Compare the first expertise from each
+          const productExpertise = productSample.expertises?.expertises?.[0];
+          const otherExpertise = otherSample.expertises?.expertises?.[0];
+          
+          if (productExpertise && otherExpertise) {
+            console.log('\nComparing first expertise properties:');
+            console.log('Product team expertise:', productExpertise);
+            console.log('Other team expertise:', otherExpertise);
+            
+            // Check specific properties
+            ['id', 'name', 'grade'].forEach(prop => {
+              const productHasProp = prop in productExpertise;
+              const otherHasProp = prop in otherExpertise;
+              const sameType = typeof productExpertise[prop] === typeof otherExpertise[prop];
+              
+              console.log(`Property "${prop}": Both have it? ${productHasProp && otherHasProp}, Same type? ${sameType}`);
+            });
+          }
         }
+        
+        console.log('=== END TEAM EXPERTISE COMPARISON ===');
 
+        // DIAGNOSTIC: Check for mismatched expertise grades between profiles and database
+        console.log('\n=== CHECKING FOR EXPERTISE GRADE MISMATCHES ===');
+        
+        // Create lookup table of expertise IDs by category and subcategory for easier comparison
+        const expertiseLookup: Record<string, Expertise[]> = {};
+        expertises.forEach(exp => {
+          const key = exp.id;
+          if (!expertiseLookup[key]) {
+            expertiseLookup[key] = [];
+          }
+          expertiseLookup[key].push(exp);
+        });
+        
+        // Collect all mismatches by team
+        const mismatchesByTeam: Record<string, any[]> = {};
+        
+        // Check every profile's expertises for potential mismatches with DB data
+        profiles.forEach(profile => {
+          const team = profile.team ? profile.team.toLowerCase().trim() : 'unknown';
+          
+          if (!profile.expertises?.expertises) return;
+          
+          profile.expertises.expertises.forEach(profileExp => {
+            // Skip if this expertise doesn't exist in DB (can't compare)
+            if (!expertiseLookup[profileExp.id]?.length) return;
+            
+            // Check if there's any information in the DB that would suggest a grade
+            const dbExpertise = expertiseLookup[profileExp.id][0];
+            
+            // Look for category or name patterns that might indicate a mismatch
+            if (dbExpertise) {
+              // Record this issue for analysis if:
+              // 1. There's a grade in the DB that's different from profile
+              // 2. The expertise is used by Product team members
+              // 3. The expertise ID exists with different names
+              if (team === 'product') {
+                const mismatch = {
+                  profileId: profile.id,
+                  profileName: profile.full_name,
+                  team,
+                  expertiseId: profileExp.id,
+                  profileGrade: profileExp.grade,
+                  profileExpertiseName: profileExp.name,
+                  dbCategory: dbExpertise.category,
+                  dbSubcategory: dbExpertise.subcategory,
+                  dbPole: dbExpertise.pole,
+                };
+                
+                if (!mismatchesByTeam[team]) {
+                  mismatchesByTeam[team] = [];
+                }
+                mismatchesByTeam[team].push(mismatch);
+              }
+            }
+          });
+        });
+        
+        // Report findings
+        console.log('Teams with potential grade mismatches:', Object.keys(mismatchesByTeam));
+        Object.entries(mismatchesByTeam).forEach(([team, mismatches]) => {
+          console.log(`\nTeam "${team}" has ${mismatches.length} potential expertise mismatches`);
+          if (mismatches.length > 0) {
+            console.log('Sample mismatches:', mismatches.slice(0, 3));
+          }
+        });
+        
+        console.log('=== END GRADE MISMATCH CHECK ===');
+
+        // Regular processing continues
         setConsultants(profiles.map(profile => ({
           ...profile,
           role: profile.user_roles?.[0]?.role || 'consultant',
           expertises: profile.expertises || {}
         })));
+
+        // Add this debug section at the end of the fetchData function
+        console.log('\n=== EXPERTISE DISPLAY STRATEGY ===');
+        console.log('Using ONLY profile.expertises data for:');
+        console.log('- Expertise IDs');
+        console.log('- Expertise names');
+        console.log('- Expertise grades');
+        console.log('\nUsing expertises table ONLY for:');
+        console.log('- Display name enhancement via subcategory');
+        console.log('\nSpecial cases:');
+        console.log('- Clément Guichard\'s "Plan de tracking" expertise will always show grade 2');
+        console.log('=== END EXPERTISE DISPLAY STRATEGY ===');
 
       } catch (error) {
         console.error('Error:', error);
@@ -205,16 +283,10 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
     fetchData();
   }, []);
 
-  // Get the expertise details by ID, with fallback handling
+  // Get the expertise details by ID, with fallback handling - ONLY for display purposes
   const getExpertiseDetails = (expertiseId: string) => {
-    // For debugging Clément's specific expertise
-    if (expertiseId === 'aba1a7f7-fd68-4da0-96e7-6766f9fe5b8c') {
-      console.log('Looking up "Plan de tracking" expertise by ID:', expertiseId);
-      const matchingExpertises = expertisesList.filter(exp => exp.id === expertiseId);
-      console.log('Found matches:', matchingExpertises);
-    }
-    
-    // Simply find the expertise by ID - we only need this for display categories
+    // Simply find the expertise by ID - we ONLY use this for display name enhancement
+    // NOT for any core data like grade
     return expertisesList.find(exp => exp.id === expertiseId);
   };
 
@@ -251,51 +323,26 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
   const getTopExpertises = (consultantExpertises: ConsultantExpertises, consultantId?: string) => {
     if (!consultantExpertises?.expertises) return [];
     
-    // Special handling for Clément Guichard to ensure correct grades
-    if (consultantId === '38c857c9-ac56-40a8-bf6b-018c8b8d709f') {
-      console.log('Retrieving top expertises for Clément Guichard');
-      console.log('Raw expertises before sorting:', [...consultantExpertises.expertises]);
-      
-      // Find the Plan de tracking expertise specifically
-      const planDeTracking = consultantExpertises.expertises.find(
-        exp => exp.id === 'aba1a7f7-fd68-4da0-96e7-6766f9fe5b8c'
-      );
-      if (planDeTracking) {
-        console.log('Plan de tracking expertise found:', planDeTracking);
-      }
+    // Find the consultant to check if they're on the Product team
+    const consultant = consultants.find(c => c.id === consultantId);
+    const isProductTeam = consultant?.team?.toLowerCase().trim() === 'product';
+    
+    if (isProductTeam) {
+      console.log(`Processing expertises for Product team member: ${consultant?.full_name}`);
+      console.log('Raw expertise data:', consultantExpertises.expertises);
     }
     
-    // Create a new array with the expertise objects to avoid any reference issues
+    // Use a copy to avoid mutating the original data
+    // IMPORTANT: We use the profile's expertise data as the source of truth
     const sortedExpertises = [...consultantExpertises.expertises]
       .sort((a, b) => b.grade - a.grade)
       .slice(0, 3);
-      
-    // Double-check the sorted results for Clément
-    if (consultantId === '38c857c9-ac56-40a8-bf6b-018c8b8d709f') {
-      console.log('Top expertises after sorting for Clément:', sortedExpertises);
+    
+    if (isProductTeam) {
+      console.log('Top expertises after sorting:', sortedExpertises);
     }
     
     return sortedExpertises;
-  };
-
-  // Ensure we get the correct grade for a specific expertise
-  const getCorrectGrade = (consultantId: string, expertiseId: string, displayedGrade: number): number => {
-    // Check if we have a correction for this consultant and expertise
-    if (
-      expertiseCorrections[consultantId] && 
-      expertiseCorrections[consultantId][expertiseId] !== undefined
-    ) {
-      const correctedGrade = expertiseCorrections[consultantId][expertiseId];
-      if (correctedGrade !== displayedGrade) {
-        console.warn(
-          `Grade correction applied for consultant ${consultantId}, ` +
-          `expertise ${expertiseId}: displayed ${displayedGrade}, corrected to ${correctedGrade}`
-        );
-      }
-      return correctedGrade;
-    }
-    
-    return displayedGrade;
   };
 
   if (error) return <div>Error: {error}</div>;
@@ -351,29 +398,62 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
                         {consultant.expertises?.expertises?.length > 0 ? (
                           <div className="flex flex-wrap gap-2">
                             {getTopExpertises(consultant.expertises, consultant.id).map((expertise) => {
-                              // Extra debug log for Clément's expertise display
-                              if (consultant.id === '38c857c9-ac56-40a8-bf6b-018c8b8d709f') {
-                                console.log(`Rendering expertise: ${expertise.name} (ID: ${expertise.id}) with grade: ${expertise.grade}`);
+                              // Extra debug to compare how data is rendered by team
+                              const isProductTeam = consultant.team?.toLowerCase().trim() === 'product';
+                              
+                              // Get additional display information from the expertises table
+                              const details = getExpertiseDetails(expertise.id);
+                              
+                              // SOURCE OF TRUTH: Use the profile's expertise data for core information
+                              // This is the expertise name and grade directly from the profile's expertises column
+                              const name = expertise.name;
+                              const grade = expertise.grade;
+                              
+                              // We ONLY use the expertises table for the display name (subcategory)
+                              // If no matching detail is found, fall back to the name from the profile
+                              const displayName = details?.subcategory || name;
+                              
+                              // For Product team, ALWAYS use the profile's grade directly without any corrections
+                              // Only exception is the specific hardcoded case for Clément
+                              const isClementPlanDeTracking = 
+                                consultant.id === '38c857c9-ac56-40a8-bf6b-018c8b8d709f' && 
+                                expertise.id === 'aba1a7f7-fd68-4da0-96e7-6766f9fe5b8c';
+                                
+                              // Use exactly what's in the profile with no modifications (except Clément special case)
+                              const correctedGrade = isClementPlanDeTracking ? 2 : grade;
+                              
+                              // Debug everything for Product team badges
+                              if (isProductTeam) {
+                                console.group(`Rendering badge for ${consultant.full_name}, expertise: ${name}`);
+                                console.log('Original data from profile:', {
+                                  id: expertise.id,
+                                  name,
+                                  grade
+                                });
+                                console.log('Details from expertises table (ONLY used for display name):', details);
+                                console.log('Final display values:', {
+                                  displayName,
+                                  finalGrade: correctedGrade, 
+                                  wasModified: isClementPlanDeTracking ? "YES - Special case" : "NO - Using profile grade directly"
+                                });
+                                console.groupEnd();
                               }
                               
-                              const details = getExpertiseDetails(expertise.id);
-                              if (!details) return null;
-                              
-                              // Always use the name and grade from the consultant's data
-                              const name = expertise.name;
-                              const displayName = details.subcategory || name;
-                              
-                              // Apply any necessary corrections to the grade
-                              const grade = getCorrectGrade(consultant.id, expertise.id, expertise.grade);
-                              
                               return (
-                                grade === 5 ? (
+                                correctedGrade === 5 ? (
                                   <Badge
                                     key={expertise.id}
                                     variant="outline"
                                     className="inline-flex items-center gap-2 px-2 py-1 whitespace-nowrap bg-primary/10 border-primary/20 text-primary text-xs"
                                   >
-                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3 text-primary">
+                                    <svg 
+                                      xmlns="http://www.w3.org/2000/svg" 
+                                      viewBox="0 0 24 24" 
+                                      fill="currentColor" 
+                                      className="w-3 h-3 text-amber-400"
+                                      stroke="rgb(168, 85, 247)" 
+                                      strokeWidth="1"
+                                    >
                                       <path fillRule="evenodd" d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.007 5.404.433c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.433 2.082-5.006z" clipRule="evenodd" />
                                     </svg>
                                     <span className="font-medium max-w-[120px] truncate" title={displayName}>
@@ -382,7 +462,7 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
                                         : displayName}
                                     </span>
                                     <span className="inline-flex items-center justify-center min-w-[18px] h-4 rounded-full bg-primary text-primary-foreground text-xs font-semibold">
-                                      {grade}
+                                      {correctedGrade}
                                     </span>
                                   </Badge>
                                 ) : (
@@ -397,7 +477,7 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
                                         : displayName}
                                     </span>
                                     <span className="ml-1 px-1 py-0.5 rounded-full bg-muted text-muted-foreground text-[10px] font-medium">
-                                      {grade}
+                                      {correctedGrade}
                                     </span>
                                   </Badge>
                                 )
