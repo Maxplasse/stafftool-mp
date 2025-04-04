@@ -21,7 +21,9 @@ const ForgotPassword = () => {
     try {
       // The redirectTo parameter should point to your ResetPassword page
       const { data, error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.protocol}//${window.location.hostname}:${window.location.port}/reset-password`,
+        redirectTo: import.meta.env.PROD 
+          ? `https://stafftool.digilityx.com/reset-password` 
+          : `${window.location.protocol}//${window.location.hostname}:${window.location.port}/reset-password`,
       });
 
       if (error) {
@@ -68,7 +70,7 @@ const ForgotPassword = () => {
             <CardTitle>Mot de passe oublié</CardTitle>
             <CardDescription>
               {isSuccess 
-                ? "Un email de réinitialisation a été envoyé. Veuillez vérifier votre boîte de réception."
+                ? "Un email de réinitialisation a été envoyé. Veuillez vérifier votre boîte de réception pour le lien de réinitialisation."
                 : "Entrez votre adresse email pour recevoir un lien de réinitialisation."}
             </CardDescription>
           </CardHeader>
