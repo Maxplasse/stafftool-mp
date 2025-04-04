@@ -25,7 +25,7 @@ const ResetPassword = () => {
     const tokenType = hashParams.get("type");
     
     if (accessToken && tokenType === "recovery") {
-      console.log("Valid reset token found");
+      console.log("Valid reset token found in URL");
       setIsValidReset(true);
       // Set the session
       supabase.auth.setSession({
@@ -43,12 +43,17 @@ const ResetPassword = () => {
         }
       });
     } else {
-      // Listen for the PASSWORD_RECOVERY event as a fallback
+      // Only set up the auth state change listener if we don't have a token in the URL
       const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+        console.log("Auth event:", event);
         if (event === "PASSWORD_RECOVERY") {
+          console.log("Password recovery event received");
           setIsValidReset(true);
-        } else if (!isValidReset) {
-          // Only redirect if we haven't found a valid token in the URL
+        }
+        // Don't navigate away if we're on the reset password page and have a valid access token
+        // We'll only redirect to login if the user manually navigates to this page without a token
+        else if (event === "SIGNED_OUT" && !accessToken) {
+          console.log("User is signed out and no token in URL, redirecting to login");
           navigate("/login");
         }
       });
@@ -57,7 +62,7 @@ const ResetPassword = () => {
         subscription.unsubscribe();
       };
     }
-  }, [navigate, location, toast, isValidReset]);
+  }, [navigate, location, toast]);
 
   const validatePasswords = () => {
     if (password.length < 6) {
