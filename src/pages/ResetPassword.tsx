@@ -5,7 +5,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 
 const ResetPassword = () => {
   const [password, setPassword] = useState("");
@@ -13,22 +13,51 @@ const ResetPassword = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isValidReset, setIsValidReset] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
   const { toast } = useToast();
 
   useEffect(() => {
-    // Listen for the PASSWORD_RECOVERY event
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (event !== "PASSWORD_RECOVERY") {
-        // Redirect if not a password recovery event
-        navigate("/login");
-      }
-    });
+    // Handle access_token from the URL hash if present
+    const hashParams = new URLSearchParams(location.hash.substring(1));
+    const accessToken = hashParams.get("access_token");
+    const tokenType = hashParams.get("type");
+    
+    if (accessToken && tokenType === "recovery") {
+      console.log("Valid reset token found");
+      setIsValidReset(true);
+      // Set the session
+      supabase.auth.setSession({
+        access_token: accessToken,
+        refresh_token: hashParams.get("refresh_token") || "",
+      }).then(({ error }) => {
+        if (error) {
+          console.error("Error setting session:", error);
+          toast({
+            variant: "destructive",
+            title: "Erreur",
+            description: "Lien de réinitialisation invalide ou expiré.",
+          });
+          navigate("/login");
+        }
+      });
+    } else {
+      // Listen for the PASSWORD_RECOVERY event as a fallback
+      const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+        if (event === "PASSWORD_RECOVERY") {
+          setIsValidReset(true);
+        } else if (!isValidReset) {
+          // Only redirect if we haven't found a valid token in the URL
+          navigate("/login");
+        }
+      });
 
-    return () => {
-      subscription.unsubscribe();
-    };
-  }, [navigate]);
+      return () => {
+        subscription.unsubscribe();
+      };
+    }
+  }, [navigate, location, toast, isValidReset]);
 
   const validatePasswords = () => {
     if (password.length < 6) {
