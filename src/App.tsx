@@ -18,6 +18,7 @@ import Forecast from "./pages/Forecast";
 import Admin from "@/pages/Admin";
 import Profile from "./pages/Profile";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
+import FeedbackButton from "@/components/feedback/FeedbackButton";
 
 const queryClient = new QueryClient();
 
@@ -113,6 +114,9 @@ const App = () => (
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
+        
+        {/* Feedback button displayed on all pages */}
+        <FeedbackButton />
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>
