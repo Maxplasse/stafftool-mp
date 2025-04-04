@@ -7,6 +7,11 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "react-router-dom";
 
+// The base URL for the application
+const SITE_URL = import.meta.env.PROD 
+  ? "https://stafftool.digilityx.com" 
+  : `${window.location.protocol}//${window.location.hostname}:${window.location.port}`;
+
 const ForgotPassword = () => {
   const [email, setEmail] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -21,9 +26,7 @@ const ForgotPassword = () => {
     try {
       // The redirectTo parameter should point to your ResetPassword page
       const { data, error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: import.meta.env.PROD 
-          ? `https://stafftool.digilityx.com/reset-password` 
-          : `${window.location.protocol}//${window.location.hostname}:${window.location.port}/reset-password`,
+        redirectTo: `${SITE_URL}/reset-password`,
       });
 
       if (error) {
