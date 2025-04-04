@@ -21,7 +21,7 @@ const ForgotPassword = () => {
     try {
       // The redirectTo parameter should point to your ResetPassword page
       const { data, error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/reset-password`,
+        redirectTo: `${window.location.protocol}//${window.location.hostname}:${window.location.port}/reset-password`,
       });
 
       if (error) {
