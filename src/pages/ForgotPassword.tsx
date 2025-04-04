@@ -9,7 +9,7 @@ import { useNavigate } from "react-router-dom";
 
 // The base URL for the application
 const SITE_URL = import.meta.env.PROD 
-  ? "https://stafftool.digilityx.com" 
+  ? "https://digi.stafftool.fr" 
   : `${window.location.protocol}//${window.location.hostname}:${window.location.port}`;
 
 const ForgotPassword = () => {
@@ -24,12 +24,15 @@ const ForgotPassword = () => {
     setIsLoading(true);
 
     try {
+      console.log("Sending password reset email with redirectTo:", `${SITE_URL}/reset-password`);
+      
       // The redirectTo parameter should point to your ResetPassword page
       const { data, error } = await supabase.auth.resetPasswordForEmail(email, {
         redirectTo: `${SITE_URL}/reset-password`,
       });
 
       if (error) {
+        console.error("Password reset error:", error);
         toast({
           variant: "destructive",
           title: "Erreur",
@@ -38,12 +41,14 @@ const ForgotPassword = () => {
         return;
       }
 
+      console.log("Password reset email sent successfully");
       setIsSuccess(true);
       toast({
         title: "Email envoyé",
         description: "Vérifiez votre boîte de réception pour le lien de réinitialisation.",
       });
     } catch (error) {
+      console.error("Exception during password reset:", error);
       toast({
         variant: "destructive",
         title: "Erreur",

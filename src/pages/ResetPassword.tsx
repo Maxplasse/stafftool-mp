@@ -13,25 +13,28 @@ const ResetPassword = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isValidReset, setIsValidReset] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const { toast } = useToast();
 
   useEffect(() => {
-    // Handle access_token from the URL hash if present
+    console.log("ResetPassword component mounted");
+    console.log("Current URL:", window.location.href);
+    console.log("Hash:", location.hash);
+    
+    // Extract token from URL hash
     const hashParams = new URLSearchParams(location.hash.substring(1));
     const accessToken = hashParams.get("access_token");
     const tokenType = hashParams.get("type");
     
     if (accessToken && tokenType === "recovery") {
-      console.log("Valid reset token found in URL");
-      setIsValidReset(true);
-      // Set the session
+      console.log("Valid reset token found in URL hash");
+      
+      // Set session with token from URL
       supabase.auth.setSession({
         access_token: accessToken,
         refresh_token: hashParams.get("refresh_token") || "",
-      }).then(({ error }) => {
+      }).then(({ data, error }) => {
         if (error) {
           console.error("Error setting session:", error);
           toast({
@@ -40,27 +43,22 @@ const ResetPassword = () => {
             description: "Lien de réinitialisation invalide ou expiré.",
           });
           navigate("/login");
+        } else {
+          console.log("Session established successfully with token from URL");
         }
       });
     } else {
-      // Only set up the auth state change listener if we don't have a token in the URL
-      const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-        console.log("Auth event:", event);
-        if (event === "PASSWORD_RECOVERY") {
-          console.log("Password recovery event received");
-          setIsValidReset(true);
-        }
-        // Don't navigate away if we're on the reset password page and have a valid access token
-        // We'll only redirect to login if the user manually navigates to this page without a token
-        else if (event === "SIGNED_OUT" && !accessToken) {
-          console.log("User is signed out and no token in URL, redirecting to login");
+      console.log("No token in URL hash, checking auth state");
+      
+      // Check current session
+      supabase.auth.getSession().then(({ data }) => {
+        if (!data.session) {
+          console.log("No active session, redirecting to login");
           navigate("/login");
+        } else {
+          console.log("Active session found");
         }
       });
-
-      return () => {
-        subscription.unsubscribe();
-      };
     }
   }, [navigate, location, toast]);
 
