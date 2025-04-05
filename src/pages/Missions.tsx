@@ -44,7 +44,7 @@ interface Mission {
 }
 
 // Add type definition
-type ViewFilter = 'all' | 'mine';
+type ViewFilter = 'all' | 'mine' | 'assigned' | 'managed';
 
 export default function Missions() {
   useAuthCheck();
@@ -57,7 +57,7 @@ export default function Missions() {
   const [selectedMission, setSelectedMission] = useState<any>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [viewFilter, setViewFilter] = useState<'all' | 'mine'>('all');
+  const [viewFilter, setViewFilter] = useState<ViewFilter>('all');
 
   // Generate years (current year, previous year, and year before)
   const currentYear = new Date().getFullYear();
@@ -117,7 +117,7 @@ export default function Missions() {
         query = query.gte('start_date', yearStart).lte('start_date', yearEnd);
       }
 
-      // Add "Mes missions" filter
+      // Add filter based on user's relation to missions
       if (viewFilter === 'mine') {
         // First get missions where user is a consultant
         const { data: consultantMissions } = await supabase
@@ -127,10 +127,28 @@ export default function Missions() {
 
         const consultantMissionIds = consultantMissions?.map(m => m.mission_id) || [];
 
-        // Then combine with missions where user is manager
+        // Then combine with missions where user is manager or responsable
         query = query.or(
-          `id.in.(${consultantMissionIds.join(',')}),manager_id.eq.${session.user.id}`
+          `id.in.(${consultantMissionIds.length ? consultantMissionIds.join(',') : '0'}),manager_id.eq.${session.user.id},responsable_id.eq.${session.user.id}`
         );
+      } else if (viewFilter === 'assigned') {
+        // Get only missions where user is a consultant
+        const { data: consultantMissions } = await supabase
+          .from('mission_consultants')
+          .select('mission_id')
+          .eq('consultant_id', session.user.id);
+
+        const consultantMissionIds = consultantMissions?.map(m => m.mission_id) || [];
+
+        if (consultantMissionIds.length) {
+          query = query.in('id', consultantMissionIds);
+        } else {
+          // If no missions are found, return empty result
+          return { missions: [], count: 0 };
+        }
+      } else if (viewFilter === 'managed') {
+        // Get only missions where user is a manager or responsable
+        query = query.or(`manager_id.eq.${session.user.id},responsable_id.eq.${session.user.id}`);
       }
 
       // Add search filter if searchQuery exists
@@ -228,12 +246,14 @@ export default function Missions() {
                 value={viewFilter}
                 onValueChange={(value: ViewFilter) => setViewFilter(value)}
               >
-                <SelectTrigger className="w-[140px]">
+                <SelectTrigger className="w-[180px]">
                   <SelectValue placeholder="Toutes les missions" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Toutes les missions</SelectItem>
                   <SelectItem value="mine">Mes missions</SelectItem>
+                  <SelectItem value="assigned">Missions assignées</SelectItem>
+                  <SelectItem value="managed">Missions gérées</SelectItem>
                 </SelectContent>
               </Select>
             )}

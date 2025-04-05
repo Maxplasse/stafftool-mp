@@ -28,7 +28,7 @@ interface Props {
   form: UseFormReturn<MissionFormValues>;
 }
 
-interface Manager {
+interface Profile {
   id: string;
   full_name: string;
 }
@@ -70,8 +70,8 @@ export function MissionClientManager({ form }: Props) {
     },
   });
 
-  // Update the managers memo to use all profiles
-  const managers = React.useMemo<Manager[]>(() => 
+  // Update the profiles memo to use all profiles
+  const profiles = React.useMemo<Profile[]>(() => 
     roleUsers.map(profile => ({
       id: profile.id,
       full_name: profile.full_name || 'Utilisateur sans nom'
@@ -118,6 +118,31 @@ export function MissionClientManager({ form }: Props) {
         name="manager_id"
         render={({ field }) => (
           <FormItem>
+            <FormLabel>Manager</FormLabel>
+            <Select onValueChange={field.onChange} value={field.value || ""}>
+              <FormControl>
+                <SelectTrigger className="border-2">
+                  <SelectValue placeholder="Sélectionner un manager..." />
+                </SelectTrigger>
+              </FormControl>
+              <SelectContent>
+                {profiles.map((profile) => (
+                  <SelectItem key={profile.id} value={profile.id}>
+                    {profile.full_name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
+
+      <FormField
+        control={form.control}
+        name="responsable_id"
+        render={({ field }) => (
+          <FormItem>
             <FormLabel>Responsable</FormLabel>
             <Select onValueChange={field.onChange} value={field.value || ""}>
               <FormControl>
@@ -126,9 +151,9 @@ export function MissionClientManager({ form }: Props) {
                 </SelectTrigger>
               </FormControl>
               <SelectContent>
-                {managers.map((manager) => (
-                  <SelectItem key={manager.id} value={manager.id}>
-                    {manager.full_name}
+                {profiles.map((profile) => (
+                  <SelectItem key={profile.id} value={profile.id}>
+                    {profile.full_name}
                   </SelectItem>
                 ))}
               </SelectContent>

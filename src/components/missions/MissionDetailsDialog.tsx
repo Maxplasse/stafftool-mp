@@ -61,7 +61,7 @@ interface MissionDetailsDialogProps {
     page: number;
     selectedYear: string;
     searchQuery: string;
-    viewFilter: 'all' | 'mine';
+    viewFilter: 'all' | 'mine' | 'assigned' | 'managed';
   };
 }
 

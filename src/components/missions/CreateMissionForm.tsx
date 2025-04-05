@@ -24,7 +24,8 @@ const formSchema = z.object({
     required_error: "Le type est requis",
   }),
   client_id: z.string().uuid("Le client est requis").optional().nullable(),
-  manager_id: z.string().uuid("Le responsable est requis"),
+  manager_id: z.string().uuid("Le manager est requis"),
+  responsable_id: z.string().uuid("Le responsable est requis").optional().nullable(),
   status: z.enum(["pipeline", "signed", "completed"], {
     required_error: "Le statut est requis",
   }),
@@ -112,6 +113,7 @@ export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
       type: mission?.type || "billable",
       client_id: mission?.client_id || "",
       manager_id: mission?.manager_id || "",
+      responsable_id: mission?.responsable_id || "",
       status: mission?.status || "pipeline",
       start_date: mission?.start_date || "",
       end_date: mission?.end_date || "",
@@ -135,6 +137,23 @@ export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
     console.log("Form submitted with values:", values);
 
     try {
+      // Calculate total budget based on consultants' days and TJM
+      const totalBudget = values.consultants.reduce((sum, consultantId) => {
+        const days = values.consultant_days[consultantId] || [];
+        const tjm = values.consultant_tjm[consultantId] || 0;
+        return sum + calculateRevenue(days, tjm);
+      }, 0);
+
+      // Set the budget values based on mission status
+      let pipelineBudget = 0;
+      let signedBudget = 0;
+
+      if (values.status === 'pipeline') {
+        pipelineBudget = totalBudget;
+      } else if (values.status === 'signed' || values.status === 'completed') {
+        signedBudget = totalBudget;
+      }
+
       if (mission) {
         // Update existing mission
         const { error: missionError } = await supabase
@@ -143,10 +162,14 @@ export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
             label: values.label,
             client_id: values.type === 'internal' ? null : values.client_id,
             manager_id: values.manager_id,
+            responsable_id: values.responsable_id,
             type: values.type,
             status: values.status,
             start_date: values.start_date,
             end_date: values.end_date,
+            pipeline_budget: pipelineBudget,
+            signed_budget: signedBudget,
+            total_budget: totalBudget
           })
           .eq('id', mission.id);
         
@@ -185,10 +208,14 @@ export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
           label: values.label,
           client_id: values.type === 'internal' ? null : values.client_id,
           manager_id: values.manager_id,
+          responsable_id: values.responsable_id,
           type: values.type,
           status: values.status,
           start_date: values.start_date,
           end_date: values.end_date,
+          pipeline_budget: pipelineBudget,
+          signed_budget: signedBudget,
+          total_budget: totalBudget
         });
 
         const { data: newMission, error: missionError } = await supabase
@@ -197,10 +224,14 @@ export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
             label: values.label,
             client_id: values.type === 'internal' ? null : values.client_id,
             manager_id: values.manager_id,
+            responsable_id: values.responsable_id,
             type: values.type,
             status: values.status,
             start_date: values.start_date,
             end_date: values.end_date,
+            pipeline_budget: pipelineBudget,
+            signed_budget: signedBudget,
+            total_budget: totalBudget
           })
           .select()
           .single();

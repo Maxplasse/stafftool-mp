@@ -156,7 +156,7 @@ export default function Clients() {
                   {selectedClient ? "Modifier le client" : "Ajouter un client"}
                 </SheetTitle>
               </SheetHeader>
-              <ClientForm onSuccess={handleClose} client={selectedClient} />
+              <ClientForm onClose={handleClose} client={selectedClient} />
             </SheetContent>
           </Sheet>
         )}
