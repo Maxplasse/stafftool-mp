@@ -185,16 +185,21 @@ export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
 
         // Insert new consultants with their monthly days
         if (values.consultants.length > 0) {
-          const consultantInserts = values.consultants.map(consultant_id => ({
-            mission_id: mission.id,
-            consultant_id,
-            monthly_days: values.consultant_days[consultant_id] || [],
-            daily_rate: values.consultant_tjm[consultant_id] || 0,
-            revenue: calculateRevenue(
+          const consultantInserts = values.consultants.map(consultant_id => {
+            const revenue = calculateRevenue(
               values.consultant_days[consultant_id] || [], 
               values.consultant_tjm[consultant_id] || 0
-            )
-          }));
+            );
+            
+            return {
+              mission_id: mission.id,
+              consultant_id,
+              monthly_days: values.consultant_days[consultant_id] || [],
+              daily_rate: values.consultant_tjm[consultant_id] || 0,
+              revenue: revenue,
+              status: values.status // Make sure consultants have the same status as the mission
+            };
+          });
 
           const { error: consultantsError } = await supabase
             .from("mission_consultants")
@@ -245,25 +250,28 @@ export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
 
         // Insert consultants for new mission
         if (values.consultants.length > 0) {
-          const consultantInserts = values.consultants.map(consultant_id => ({
-            mission_id: newMission.id,
-            consultant_id,
-            monthly_days: values.consultant_days[consultant_id] || [],
-            daily_rate: values.consultant_tjm[consultant_id] || 0,
-            revenue: calculateRevenue(
+          const consultantInserts = values.consultants.map(consultant_id => {
+            const revenue = calculateRevenue(
               values.consultant_days[consultant_id] || [], 
               values.consultant_tjm[consultant_id] || 0
-            )
-          }));
-
-          console.log("Creating consultant assignments:", consultantInserts);
+            );
+            
+            return {
+              mission_id: newMission.id,
+              consultant_id,
+              monthly_days: values.consultant_days[consultant_id] || [],
+              daily_rate: values.consultant_tjm[consultant_id] || 0,
+              revenue: revenue,
+              status: values.status // Make sure consultants have the same status as the mission
+            };
+          });
 
           const { error: consultantsError } = await supabase
             .from("mission_consultants")
             .insert(consultantInserts);
           
           if (consultantsError) {
-            console.error("Error creating consultant assignments:", consultantsError);
+            console.error("Error inserting consultants:", consultantsError);
             throw consultantsError;
           }
         }

@@ -197,6 +197,13 @@ export function MissionDetailsDialog({
     response: any;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [openNewCostDialog, setOpenNewCostDialog] = useState(false);
+  const [newCost, setNewCost] = useState({
+    label: '',
+    amount: 0,
+    amount_refacture: 0,
+    type: 'Sous-traitant' as 'Sous-traitant' | 'Outils' | 'Média / Ads'
+  });
 
   const { data: userProfile } = useQuery({
     queryKey: ['user-profile'],
@@ -1074,7 +1081,7 @@ export function MissionDetailsDialog({
                         {mc.monthly_days?.reduce((sum, m) => sum + (m.days || 0), 0)}
                       </TableCell>
                       <TableCell className="text-right">
-                        {calculateRevenue(mc).toLocaleString()}€
+                        {(calculateRevenue(mc) || 0).toLocaleString()}€
                       </TableCell>
                       <TableCell className="text-right" onClick={e => e.stopPropagation()}>
                         <Select
@@ -1281,7 +1288,7 @@ export function MissionDetailsDialog({
       calculateActualBudgetConsultant(consultants, month).then(setActualBudget);
     }, [consultants, month]);
 
-    return `€${actualBudget.toLocaleString()}`;
+    return `€${(actualBudget || 0).toLocaleString()}`;
   }
 
   // Function to handle file selection
@@ -1538,6 +1545,180 @@ export function MissionDetailsDialog({
     }
   };
 
+  // Add query for refacturable costs
+  const { data: refacturableCosts, data: costsData } = useQuery({
+    queryKey: ['couts-refacturables', mission.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('couts_refacturables')
+        .select('id, label, amount, amount_refacture, type')
+        .eq('mission_id', mission.id);
+      
+      if (error) throw error;
+
+      // Calculate totals
+      const totals = {
+        totalAmount: 0,
+        totalRefactured: 0,
+        items: data || []
+      };
+      
+      if (data && data.length > 0) {
+        data.forEach(item => {
+          totals.totalAmount += Number(item.amount) || 0;
+          totals.totalRefactured += Number(item.amount_refacture) || 0;
+        });
+      }
+      
+      return totals;
+    }
+  });
+
+  // Function to create a new refacturable cost
+  const handleCreateRefacturableCost = async () => {
+    try {
+      const { error } = await supabase
+        .from('couts_refacturables')
+        .insert({
+          label: newCost.label,
+          mission_id: mission.id,
+          amount: newCost.amount,
+          amount_refacture: newCost.amount_refacture,
+          type: newCost.type
+        });
+
+      if (error) throw error;
+
+      toast({
+        title: "Coût refacturable ajouté",
+        description: "Le coût a été ajouté avec succès"
+      });
+
+      // Reset form and close dialog
+      setNewCost({
+        label: '',
+        amount: 0,
+        amount_refacture: 0,
+        type: 'Sous-traitant'
+      });
+      setOpenNewCostDialog(false);
+      
+      // Refresh data
+      queryClient.invalidateQueries({ queryKey: ['couts-refacturables', mission.id] });
+    } catch (error) {
+      console.error('Error creating refacturable cost:', error);
+      toast({
+        title: "Erreur",
+        description: "Une erreur est survenue lors de l'ajout du coût",
+        variant: "destructive"
+      });
+    }
+  };
+
+  // Function to delete a refacturable cost
+  const handleDeleteRefacturableCost = async (id: string) => {
+    if (!confirm('Êtes-vous sûr de vouloir supprimer ce coût refacturable ?')) {
+      return;
+    }
+    
+    try {
+      const { error } = await supabase
+        .from('couts_refacturables')
+        .delete()
+        .eq('id', id);
+
+      if (error) throw error;
+
+      toast({
+        title: "Coût refacturable supprimé",
+        description: "Le coût a été supprimé avec succès"
+      });
+      
+      // Refresh data
+      queryClient.invalidateQueries({ queryKey: ['couts-refacturables', mission.id] });
+    } catch (error) {
+      console.error('Error deleting refacturable cost:', error);
+      toast({
+        title: "Erreur",
+        description: "Une erreur est survenue lors de la suppression du coût",
+        variant: "destructive"
+      });
+    }
+  };
+
+  // Add this component to calculate actual consultant costs
+  function ActualConsultantCost({ consultants, month }: { consultants: MissionConsultantData[] | null, month: string }) {
+    const [actualCost, setActualCost] = useState<number>(0);
+
+    useEffect(() => {
+      const fetchActualCosts = async () => {
+        if (!consultants || !mission.id) return;
+
+        try {
+          // Fetch CRAs for this mission with status "soumis" or "en_cours"
+          const { data: cras } = await supabase
+            .from('cra')
+            .select('*')
+            .eq('mission_id', mission.id)
+            .in('status', ['soumis', 'en_cours']);
+
+          if (!cras || cras.length === 0) {
+            setActualCost(0);
+            return;
+          }
+
+          // Get mission_consultants data for TJM lookup
+          const { data: missionConsultants } = await supabase
+            .from('mission_consultants')
+            .select(`
+              consultant_id,
+              monthly_days,
+              daily_rate
+            `)
+            .eq('mission_id', mission.id);
+
+          if (!missionConsultants) {
+            setActualCost(0);
+            return;
+          }
+
+          // Filter CRAs by month if a specific month is selected
+          const filteredCras = month === "all" 
+            ? cras 
+            : cras.filter(cra => cra.date.substring(0, 7) === month);
+
+          // Calculate total cost
+          const totalCost = filteredCras.reduce((total, cra) => {
+            // Find corresponding mission_consultant
+            const missionConsultant = missionConsultants.find(mc => 
+              mc.consultant_id === cra.user_id
+            );
+
+            if (!missionConsultant) return total;
+
+            // Find TJM for the specific month in monthly_days
+            const monthlyData = missionConsultant.monthly_days?.find(md => 
+              md.month === cra.date.substring(0, 7)  // Compare YYYY-MM
+            );
+
+            const tjm = monthlyData?.tjm || missionConsultant.daily_rate || 0;
+            
+            return total + (cra.days_count * tjm);
+          }, 0);
+
+          setActualCost(totalCost);
+        } catch (error) {
+          console.error('Error fetching actual consultant costs:', error);
+          setActualCost(0);
+        }
+      };
+
+      fetchActualCosts();
+    }, [consultants, month, mission.id]);
+
+    return `€${(actualCost || 0).toLocaleString()}`;
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
@@ -1667,31 +1848,90 @@ export function MissionDetailsDialog({
                 <div className="space-y-2">
                   <Label>Budget consultant pipe (€)</Label>
                   <div className="p-2 border rounded-md bg-muted">
-                    {formData.pipeline_budget.toLocaleString()}€
+                    {(formData.pipeline_budget || 0).toLocaleString()}€
                   </div>
                 </div>
                 <div className="space-y-2">
                   <Label>Budget consultant signé (€)</Label>
                   <div className="p-2 border rounded-md bg-muted">
-                    {formData.signed_budget.toLocaleString()}€
+                    {(formData.signed_budget || 0).toLocaleString()}€
                   </div>
                 </div>
                 <div className="space-y-2">
                   <Label>Budget coûts refacturables (€)</Label>
-                  <Input
-                    disabled={!canEdit}
-                    type="number"
-                    value={formData.margin_revenue}
-                    onChange={(e) => setFormData(prev => ({
-                      ...prev,
-                      margin_revenue: e.target.valueAsNumber || 0
-                    }))}
-                  />
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1">
+                      <Label className="text-xs">Montant</Label>
+                      <div className="p-2 border rounded-md bg-muted">
+                        {(refacturableCosts?.totalAmount || 0).toLocaleString()}€
+                      </div>
+                    </div>
+                    <div className="flex-1">
+                      <Label className="text-xs">Montant refacturé</Label>
+                      <div className="p-2 border rounded-md bg-muted">
+                        {(refacturableCosts?.totalRefactured || 0).toLocaleString()}€
+                      </div>
+                    </div>
+                  </div>
+                  
+                  {refacturableCosts?.items && refacturableCosts.items.length > 0 ? (
+                    <div className="mt-4 border rounded-md overflow-hidden">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Label</TableHead>
+                            <TableHead>Type</TableHead>
+                            <TableHead className="text-right">Montant</TableHead>
+                            <TableHead className="text-right">Montant refacturé</TableHead>
+                            {canEdit && <TableHead className="w-[50px]"></TableHead>}
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {refacturableCosts.items.map((item) => (
+                            <TableRow key={item.id}>
+                              <TableCell>{item.label}</TableCell>
+                              <TableCell>{item.type}</TableCell>
+                              <TableCell className="text-right">{Number(item.amount).toLocaleString()}€</TableCell>
+                              <TableCell className="text-right">{Number(item.amount_refacture).toLocaleString()}€</TableCell>
+                              {canEdit && (
+                                <TableCell>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-8 w-8 p-0 text-destructive"
+                                    onClick={() => handleDeleteRefacturableCost(item.id)}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                </TableCell>
+                              )}
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  ) : (
+                    <div className="mt-2 text-sm text-muted-foreground italic">
+                      Aucun coût refacturable pour cette mission
+                    </div>
+                  )}
+                  
+                  {canEdit && (
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      className="mt-2"
+                      onClick={() => setOpenNewCostDialog(true)}
+                    >
+                      <Plus className="h-4 w-4 mr-2" />
+                      Ajouter un coût refacturable
+                    </Button>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <Label>Budget Total (€)</Label>
                   <div className="p-2 border rounded-md bg-muted">
-                    {formData.total_budget.toLocaleString()}€
+                    {(formData.total_budget || 0).toLocaleString()}€
                   </div>
                 </div>
 
@@ -1746,13 +1986,10 @@ export function MissionDetailsDialog({
                         <Info className="h-4 w-4 text-muted-foreground" />
                       </TableCell>
                       <TableCell className="text-right">
-                        €{calculateBudgetConsultant(profitabilityData, selectedMonth).toLocaleString()}
+                        €{(calculateBudgetConsultant(profitabilityData, selectedMonth) || 0).toLocaleString()}
                       </TableCell>
                       <TableCell className="text-right">
-                        <ActualBudget 
-                          consultants={profitabilityData} 
-                          month={selectedMonth} 
-                        />
+                        €{(calculateBudgetConsultant(profitabilityData, selectedMonth) || 0).toLocaleString()}
                       </TableCell>
                     </TableRow>
 
@@ -1762,9 +1999,14 @@ export function MissionDetailsDialog({
                         <Info className="h-4 w-4 text-muted-foreground" />
                       </TableCell>
                       <TableCell className="text-right">
-                        €{calculateConsultantCosts(profitabilityData, selectedMonth).toLocaleString()}
+                        €{(calculateConsultantCosts(profitabilityData, selectedMonth) || 0).toLocaleString()}
                       </TableCell>
-                      <TableCell className="text-right">-</TableCell>
+                      <TableCell className="text-right">
+                        <ActualConsultantCost
+                          consultants={profitabilityData}
+                          month={selectedMonth}
+                        />
+                      </TableCell>
                     </TableRow>
 
                     <TableRow>
@@ -1783,8 +2025,16 @@ export function MissionDetailsDialog({
                         Coûts outils, ads, prestas
                         <Info className="h-4 w-4 text-muted-foreground" />
                       </TableCell>
-                      <TableCell className="text-right">€0</TableCell>
-                      <TableCell className="text-right">€0</TableCell>
+                      <TableCell className="text-right">
+                        {
+                          `€${(refacturableCosts?.totalAmount || 0).toLocaleString()}`
+                        }
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {
+                          `€${(refacturableCosts?.totalAmount || 0).toLocaleString()}`
+                        }
+                      </TableCell>
                     </TableRow>
 
                     <TableRow>
@@ -1792,8 +2042,16 @@ export function MissionDetailsDialog({
                         Montant refacturable
                         <Info className="h-4 w-4 text-muted-foreground" />
                       </TableCell>
-                      <TableCell className="text-right">€0</TableCell>
-                      <TableCell className="text-right">€0</TableCell>
+                      <TableCell className="text-right">
+                        {
+                          `€${(refacturableCosts?.totalRefactured || 0).toLocaleString()}`
+                        }
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {
+                          `€${(refacturableCosts?.totalRefactured || 0).toLocaleString()}`
+                        }
+                      </TableCell>
                     </TableRow>
 
                     <TableRow>
@@ -1801,8 +2059,16 @@ export function MissionDetailsDialog({
                         Rentabilité refacturables
                         <Info className="h-4 w-4 text-muted-foreground" />
                       </TableCell>
-                      <TableCell className="text-right">€0</TableCell>
-                      <TableCell className="text-right">€0</TableCell>
+                      <TableCell className="text-right">
+                        {
+                          `€${((refacturableCosts?.totalRefactured || 0) - (refacturableCosts?.totalAmount || 0)).toLocaleString()}`
+                        }
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {
+                          `€${((refacturableCosts?.totalRefactured || 0) - (refacturableCosts?.totalAmount || 0)).toLocaleString()}`
+                        }
+                      </TableCell>
                     </TableRow>
 
                     <TableRow>
@@ -1810,8 +2076,17 @@ export function MissionDetailsDialog({
                         Rentabilité nette
                         <Info className="h-4 w-4 text-muted-foreground" />
                       </TableCell>
-                      <TableCell className="text-right">€885</TableCell>
-                      <TableCell className="text-right">€2,075</TableCell>
+                      <TableCell className="text-right">
+                        {
+                          `€${(calculateConsultantProfitability(profitabilityData, selectedMonth) * calculateBudgetConsultant(profitabilityData, selectedMonth) + 
+                            ((refacturableCosts?.totalRefactured || 0) - (refacturableCosts?.totalAmount || 0))).toLocaleString()}`
+                        }
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {
+                          `€${((refacturableCosts?.totalRefactured || 0) - (refacturableCosts?.totalAmount || 0)).toLocaleString()}`
+                        }
+                      </TableCell>
                     </TableRow>
 
                     <TableRow>
@@ -1819,8 +2094,29 @@ export function MissionDetailsDialog({
                         Taux de rentabilité
                         <Info className="h-4 w-4 text-muted-foreground" />
                       </TableCell>
-                      <TableCell className="text-right">43%</TableCell>
-                      <TableCell className="text-right">100%</TableCell>
+                      <TableCell className="text-right">
+                        {
+                          (() => {
+                            const consultantProfit = calculateConsultantProfitability(profitabilityData, selectedMonth) * calculateBudgetConsultant(profitabilityData, selectedMonth);
+                            const refacturableProfit = (refacturableCosts?.totalRefactured || 0) - (refacturableCosts?.totalAmount || 0);
+                            const totalRevenue = calculateBudgetConsultant(profitabilityData, selectedMonth) + (refacturableCosts?.totalRefactured || 0);
+                            
+                            if (totalRevenue <= 0) return "0%";
+                            return `${Math.round((consultantProfit + refacturableProfit) / totalRevenue * 100)}%`;
+                          })()
+                        }
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {
+                          (() => {
+                            const refacturableProfit = (refacturableCosts?.totalRefactured || 0) - (refacturableCosts?.totalAmount || 0);
+                            const totalRefactured = refacturableCosts?.totalRefactured || 0;
+                            
+                            if (totalRefactured <= 0) return "0%";
+                            return `${Math.round(refacturableProfit / totalRefactured * 100)}%`;
+                          })()
+                        }
+                      </TableCell>
                     </TableRow>
                   </TableBody>
                 </Table>
@@ -1933,6 +2229,84 @@ export function MissionDetailsDialog({
           </Tabs>
         </div>
       </DialogContent>
+      
+      {/* Dialog for creating a new refacturable cost */}
+      <Dialog open={openNewCostDialog} onOpenChange={setOpenNewCostDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogTitle>Ajouter un coût refacturable</DialogTitle>
+          <DialogDescription>
+            Créez un nouveau coût refacturable pour cette mission
+          </DialogDescription>
+          
+          <div className="grid gap-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="cost-label">Libellé</Label>
+              <Input
+                id="cost-label"
+                value={newCost.label}
+                onChange={(e) => setNewCost(prev => ({ ...prev, label: e.target.value }))}
+                placeholder="Nom du coût refacturable"
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="cost-type">Type</Label>
+              <Select
+                value={newCost.type}
+                onValueChange={(value: 'Sous-traitant' | 'Outils' | 'Média / Ads') => 
+                  setNewCost(prev => ({ ...prev, type: value }))
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Sélectionner un type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Sous-traitant">Sous-traitant</SelectItem>
+                  <SelectItem value="Outils">Outils</SelectItem>
+                  <SelectItem value="Média / Ads">Média / Ads</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="cost-amount">Montant (€)</Label>
+                <Input
+                  id="cost-amount"
+                  type="number"
+                  value={newCost.amount}
+                  onChange={(e) => setNewCost(prev => ({ 
+                    ...prev, 
+                    amount: parseFloat(e.target.value) || 0 
+                  }))}
+                />
+              </div>
+              
+              <div className="space-y-2">
+                <Label htmlFor="cost-refactured">Montant refacturé (€)</Label>
+                <Input
+                  id="cost-refactured"
+                  type="number"
+                  value={newCost.amount_refacture}
+                  onChange={(e) => setNewCost(prev => ({ 
+                    ...prev, 
+                    amount_refacture: parseFloat(e.target.value) || 0
+                  }))}
+                />
+              </div>
+            </div>
+          </div>
+          
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setOpenNewCostDialog(false)}>
+              Annuler
+            </Button>
+            <Button onClick={handleCreateRefacturableCost}>
+              Créer
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }

@@ -2,6 +2,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ConsultantsList } from "@/components/admin/ConsultantsList";
 import { ConsultantsTargets } from "@/components/admin/ConsultantsTargets";
 import { CRAManagement } from "@/components/admin/CRAManagement";
+import { RevenueTargets } from "@/components/admin/RevenueTargets";
 
 export default function Admin() {
   return (
@@ -12,6 +13,7 @@ export default function Admin() {
         <TabsList>
           <TabsTrigger value="consultants">Consultants</TabsTrigger>
           <TabsTrigger value="cra">CRA</TabsTrigger>
+          <TabsTrigger value="revenue">CA Cible</TabsTrigger>
         </TabsList>
 
         <TabsContent value="consultants">
@@ -34,6 +36,12 @@ export default function Admin() {
         <TabsContent value="cra">
           <div className="mt-6">
             <CRAManagement />
+          </div>
+        </TabsContent>
+
+        <TabsContent value="revenue">
+          <div className="mt-6">
+            <RevenueTargets />
           </div>
         </TabsContent>
       </Tabs>

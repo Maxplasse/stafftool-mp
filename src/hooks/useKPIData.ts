@@ -79,6 +79,77 @@ const getAbsenceDaysForMonth = (absence: {
   }
 };
 
+// Helper function to fetch revenue targets from the database
+const getRevenueTargets = async (year: number, teamName: string | null) => {
+  // Fetch revenue targets from revenue_targets table
+  let query = supabase
+    .from('revenue_targets')
+    .select('*')
+    .eq('year', year);
+  
+  // Note: The 'team' column doesn't exist in the revenue_targets table
+  // So we don't filter by team here
+  
+  const { data, error } = await query;
+  
+  if (error) {
+    console.error('Error fetching revenue targets:', error);
+    return null;
+  }
+
+  // If we have data, extract the monthly values
+  if (data && data.length > 0) {
+    // Organize by category if needed
+    const targetData = teamName 
+      ? data.find(target => target.category && target.category.toLowerCase() === teamName.toLowerCase())
+      : data.find(target => target.category === 'total');
+    
+    if (targetData) {
+      // Process by month
+      return Array(12).fill(0).map((_, idx) => {
+        const month = idx + 1;
+        const monthValue = data
+          .filter(item => item.category === targetData.category && item.month === month)
+          .reduce((sum, item) => sum + (item.value || 0), 0);
+        return monthValue;
+      });
+    }
+  }
+
+  // Fallback to hardcoded values if no data in database or no match found
+  return year === 2024 
+    ? [
+        527250,  // January
+        514030,  // February
+        482470,  // March
+        474100,  // April
+        400850,  // May
+        449820,  // June
+        467090,  // July
+        270080,  // August
+        424900,  // September
+        539860,  // October
+        470090,  // November
+        414390   // December
+      ]
+    : year === 2025
+    ? [
+        523720,  // January
+        502430,  // February
+        510770,  // March
+        519150,  // April
+        423380,  // May
+        491350,  // June
+        546730,  // July
+        362180,  // August
+        480990,  // September
+        598620,  // October
+        494450,  // November
+        446670   // December
+      ]
+    : Array(12).fill(0); // Default for years other than 2024 or 2025
+};
+
 export function useKPIData(teamId: string | null, year: number) {
   return useQuery({
     queryKey: ['kpi', teamId, year],
@@ -324,43 +395,8 @@ export function useKPIData(teamId: string | null, year: number) {
         );
         const yearlyWorkingDays = monthlyWorkingDays.reduce((sum, days) => sum + days, 0);
 
-        // Calculate CA Cible (keep this exactly as is)
-        const monthlyCACible = year === 2024 
-          ? [
-              527250,  // January
-              514030,  // February
-              482470,  // March
-              474100,  // April
-              400850,  // May
-              449820,  // June
-              467090,  // July
-              270080,  // August
-              424900,  // September
-              539860,  // October
-              470090,  // November
-              414390   // December
-            ]
-          : year === 2025
-          ? [
-              523720,  // January
-              502430,  // February
-              510770,  // March
-              519150,  // April
-              423380,  // May
-              491350,  // June
-              546730,  // July
-              362180,  // August
-              480990,  // September
-              598620,  // October
-              494450,  // November
-              446670   // December
-            ]
-          : monthlyWorkingDays.map((days, index) => {
-              const consultantTarget = monthlyTotals[index];
-              const targetTJM = 900;
-              return Math.round(days * consultantTarget * targetTJM);
-            });
-
+        // Calculate CA Cible (fetch from database or use default values)
+        const monthlyCACible = await getRevenueTargets(year, teamName);
         const CACibleYearTotal = monthlyCACible.reduce((sum, revenue) => sum + revenue, 0);
 
         // Then calculate rates
@@ -585,7 +621,7 @@ export function useKPIData(teamId: string | null, year: number) {
           tauxProd: [...monthlyRates.map(r => r.prod), yearlyRates.prod]
         };
       } catch (error) {
-        console.error('Error in useKPIData:', error);
+        console.error("Error in useKPIData:", error);
         throw error;
       }
     },
