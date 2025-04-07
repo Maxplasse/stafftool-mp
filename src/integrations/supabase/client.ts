@@ -8,21 +8,44 @@ const SUPABASE_CONFIG = {
     url: "https://czwuvdzigpqotktwygji.supabase.co",
     key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN6d3V2ZHppZ3Bxb3RrdHd5Z2ppIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDM1MTM2MjIsImV4cCI6MjA1OTA4OTYyMn0.8DxLdoFDad5-3IW-0r-1PjEA5wEW7bruEAdQkWKf_-w" 
   },
+  preprod: {
+    // Preprod uses the same database as development
+    url: "https://czwuvdzigpqotktwygji.supabase.co",
+    key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN6d3V2ZHppZ3Bxb3RrdHd5Z2ppIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDM1MTM2MjIsImV4cCI6MjA1OTA4OTYyMn0.8DxLdoFDad5-3IW-0r-1PjEA5wEW7bruEAdQkWKf_-w"
+  },
   production: {
     url: "https://fflrtslsujuweggxylbd.supabase.co",
     key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZmbHJ0c2xzdWp1d2VnZ3h5bGJkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MzkyMjU0NzksImV4cCI6MjA1NDgwMTQ3OX0.Ya8r8QrAtXXrzcNc6yGou0JHICkLCZkTJSmUkjP31B0"
   }
 };
 
-// Use hostname to determine environment
-const isProduction = typeof window !== 'undefined' && 
-  (window.location.hostname === 'digi.stafftool.fr' || 
-   window.location.hostname === 'www.digi.stafftool.fr');
+// Determine environment based on hostname
+function getEnvironment() {
+  if (typeof window === 'undefined') {
+    return 'development'; // Default to development for server-side rendering
+  }
+  
+  const hostname = window.location.hostname;
+  
+  // Production domains
+  if (hostname === 'digi.stafftool.fr' || hostname === 'www.digi.stafftool.fr') {
+    return 'production';
+  }
+  
+  // Preprod domains
+  if (hostname === 'activitysync-toolbox.vercel.app' || hostname === 'preprod.activitysync.com') {
+    return 'preprod';
+  }
+  
+  // Default to development
+  return 'development';
+}
 
-// Select config based on environment
-const config = isProduction ? SUPABASE_CONFIG.production : SUPABASE_CONFIG.development;
+// Get the environment
+const environment = getEnvironment();
+const config = SUPABASE_CONFIG[environment];
 
-console.log(`Using Supabase ${isProduction ? 'PRODUCTION' : 'DEVELOPMENT'} environment`);
+console.log(`Using Supabase ${environment.toUpperCase()} environment (${config.url})`);
 
 // Import the supabase client like this:
 // import { supabase } from "@/integrations/supabase/client";
