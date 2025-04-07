@@ -35,12 +35,22 @@ interface Mission {
   label: string;
   type: string;
   status: string;
-  clients: { name: string }[];  // Changed from single object to array
+  manager_id?: string;
+  responsable_id?: string;
+  clients: { name: string }[];
   mission_consultants: {
     profiles: {
       full_name: string;
     }[];
   }[];
+  manager?: {
+    id: string;
+    full_name: string;
+  } | null;
+  responsable?: {
+    id: string;
+    full_name: string;
+  } | null;
 }
 
 // Add type definition
@@ -94,7 +104,7 @@ export default function Missions() {
         .from("missions")
         .select(`
           *,
-          clients!inner (
+          clients:client_id(
             id,
             name
           ),
@@ -175,8 +185,43 @@ export default function Missions() {
         throw error;
       }
 
+      // Collect unique manager and responsable IDs
+      const managerIds = data?.map(mission => mission.manager_id).filter(Boolean) || [];
+      const responsableIds = data?.map(mission => mission.responsable_id).filter(Boolean) || [];
+      const uniqueProfileIds = [...new Set([...managerIds, ...responsableIds])];
+
+      // Fetch profiles data only if we have any IDs
+      let profilesData = {};
+      if (uniqueProfileIds.length > 0) {
+        const { data: profiles } = await supabase
+          .from('profiles')
+          .select('id, full_name')
+          .in('id', uniqueProfileIds);
+          
+        // Create a map of profile data
+        profilesData = (profiles || []).reduce((acc, profile) => {
+          acc[profile.id] = profile;
+          return acc;
+        }, {});
+      }
+
+      // After fetching the profile data, process the missions to ensure clients are in the correct format
+      const missionsWithProfiles = data?.map(mission => {
+        // Ensure client info is formatted correctly (as an array)
+        const clientData = mission.clients 
+          ? (Array.isArray(mission.clients) ? mission.clients : [mission.clients]).filter(Boolean)
+          : [];
+          
+        return {
+          ...mission,
+          clients: clientData,
+          manager: mission.manager_id ? profilesData[mission.manager_id] : null,
+          responsable: mission.responsable_id ? profilesData[mission.responsable_id] : null
+        };
+      }) || [];
+
       return {
-        missions: data || [],
+        missions: missionsWithProfiles || [],
         count: count || 0,
       };
     },

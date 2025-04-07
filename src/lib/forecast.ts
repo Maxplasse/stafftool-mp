@@ -64,14 +64,14 @@ export interface ForecastData {
   };
 }
 
-function formatMissionConsultant(mc: MissionConsultantRow, year: number): MissionConsultant | null {
+function formatMissionConsultant(mc: MissionConsultantRow, year: number, includeAllYears: boolean = false): MissionConsultant | null {
   if (!mc.missions) {
     console.warn('Missing mission data for:', mc);
     return null;
   }
 
-  // Check if mission has any days in the selected year
-  const hasDataForYear = (mc.monthly_days || []).some(md => 
+  // Check if mission has any days in the selected year - only if not including all years
+  const hasDataForYear = includeAllYears || (mc.monthly_days || []).some(md => 
     md.month.startsWith(`${year}-`)
   );
 

@@ -1,4 +1,4 @@
-import { Briefcase } from "lucide-react";
+import { Briefcase, Clock, Check, Building2, CheckCircle2, Hourglass } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -7,14 +7,24 @@ interface Mission {
   label: string;
   type: string;
   status: string;
-  clients?: {
+  clients: Array<{
     name: string;
-  };
-  mission_consultants?: Array<{
-    profiles?: {
-      full_name?: string;
+  }>;
+  mission_consultants: Array<{
+    consultant: {
+      id: string;
+      full_name: string;
+      email?: string;
     };
   }>;
+  manager?: {
+    id: string;
+    full_name: string;
+  } | null;
+  responsable?: {
+    id: string;
+    full_name: string;
+  } | null;
 }
 
 interface MissionsListProps {
@@ -41,6 +51,38 @@ export function MissionsList({ missions, isLoading, onMissionSelect }: MissionsL
     return colors[status] || "bg-gray-100 text-gray-800";
   };
 
+  const getTypeLabel = (type: string) => {
+    const labels: Record<string, { text: string, icon: React.ReactNode }> = {
+      "internal": { 
+        text: "Interne", 
+        icon: <Building2 className="h-3 w-3 mr-1" /> 
+      },
+      "billable": { 
+        text: "Facturable", 
+        icon: <Briefcase className="h-3 w-3 mr-1" /> 
+      },
+    };
+    return labels[type] || { text: type, icon: null };
+  };
+
+  const getStatusLabel = (status: string) => {
+    const labels: Record<string, { text: string, icon: React.ReactNode }> = {
+      "pipeline": { 
+        text: "Pipeline", 
+        icon: <Hourglass className="h-3 w-3 mr-1" /> 
+      },
+      "signed": { 
+        text: "Signée", 
+        icon: <CheckCircle2 className="h-3 w-3 mr-1" /> 
+      },
+      "completed": { 
+        text: "Terminée", 
+        icon: <Check className="h-3 w-3 mr-1" /> 
+      },
+    };
+    return labels[status] || { text: status, icon: null };
+  };
+
   if (isLoading) {
     return <div className="p-4">Chargement des missions...</div>;
   }
@@ -51,59 +93,51 @@ export function MissionsList({ missions, isLoading, onMissionSelect }: MissionsL
 
   return (
     <div className="divide-y">
-      <div className="grid grid-cols-4 p-2 bg-accent/50 font-medium">
+      <div className="grid grid-cols-5 p-2 bg-accent/50 font-medium">
         <div>Mission</div>
         <div>Client</div>
-        <div>Type</div>
-        <div>Statut</div>
+        <div>Manager</div>
+        <div>Responsable</div>
+        <div>Consultants assignés</div>
       </div>
       
       {missions.map((mission) => (
         <div
           key={mission.id}
+          className="grid grid-cols-5 items-center gap-4 p-4 hover:bg-muted/50 cursor-pointer border-b last:border-0"
           onClick={() => onMissionSelect(mission)}
-          className="grid grid-cols-4 py-2 px-4 items-center hover:bg-accent/50 transition-colors cursor-pointer"
         >
-          <div className="flex items-center space-x-3">
-            <div className={cn(
-              "flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center",
-              mission.type === 'internal' 
-                ? "bg-[#EEF1FF]" // Light purple/blue for internal missions
-                : "bg-secondary" // Different background for billable missions
-            )}>
-              {mission.type === 'internal' ? (
-                <img 
-                  src="/logo_digi.svg"
-                  alt="Digi" 
-                  className="w-4 h-4" // Smaller logo size
-                />
-              ) : (
-                <Briefcase className="w-5 h-5 text-foreground" />
-              )}
-            </div>
-            <div>
-              <div className="font-medium">{mission.label}</div>
-              {mission.mission_consultants && mission.mission_consultants.length > 0 && (
-                <div className="text-sm text-muted-foreground">
-                  {mission.mission_consultants
-                    .filter((mc) => mc.profiles && mc.profiles.full_name)
-                    .map((mc) => mc.profiles?.full_name)
-                    .join(', ')}
-                </div>
-              )}
+          <div>
+            <div className="font-medium">{mission.label}</div>
+            <div className="text-sm text-muted-foreground flex gap-1">
+              <span className={`px-1.5 py-0.5 rounded-sm ${getTypeColor(mission.type)} flex items-center`}>
+                {getTypeLabel(mission.type).icon}
+                {getTypeLabel(mission.type).text}
+              </span>
+              <span className={`px-1.5 py-0.5 rounded-sm ${getStatusColor(mission.status)} flex items-center`}>
+                {getStatusLabel(mission.status).icon}
+                {getStatusLabel(mission.status).text}
+              </span>
             </div>
           </div>
-          <div className="text-muted-foreground">{mission.clients?.name}</div>
-          <div>
-            <Badge className={getTypeColor(mission.type)}>
-              {mission.type === 'internal' ? 'Interne' : 'Refacturable'}
-            </Badge>
+          <div className="text-sm">
+            {mission.clients && Array.isArray(mission.clients) && mission.clients.length > 0
+              ? mission.clients.map(client => client.name).join(', ')
+              : "-"}
           </div>
-          <div>
-            <Badge className={getStatusColor(mission.status)}>
-              {mission.status === 'pipeline' ? 'Pipe' : 
-               mission.status === 'signed' ? 'Signée' : 'Terminée'}
-            </Badge>
+          <div className="text-sm">
+            {mission.manager?.full_name || "-"}
+          </div>
+          <div className="text-sm">
+            {mission.responsable?.full_name || "-"}
+          </div>
+          <div className="text-sm">
+            {mission.mission_consultants && Array.isArray(mission.mission_consultants) && mission.mission_consultants.length > 0
+              ? mission.mission_consultants
+                  .filter(mc => mc.consultant)
+                  .map(mc => mc.consultant.full_name)
+                  .join(', ')
+              : "-"}
           </div>
         </div>
       ))}

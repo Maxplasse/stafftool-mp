@@ -191,13 +191,17 @@ export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
               values.consultant_tjm[consultant_id] || 0
             );
             
+            // Extract year from start_date
+            const year = values.start_date ? new Date(values.start_date).getFullYear() : new Date().getFullYear();
+            
             return {
               mission_id: mission.id,
               consultant_id,
               monthly_days: values.consultant_days[consultant_id] || [],
               daily_rate: values.consultant_tjm[consultant_id] || 0,
               revenue: revenue,
-              status: values.status // Make sure consultants have the same status as the mission
+              year: year,
+              status: values.status
             };
           });
 
@@ -256,13 +260,17 @@ export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
               values.consultant_tjm[consultant_id] || 0
             );
             
+            // Extract year from start_date
+            const year = values.start_date ? new Date(values.start_date).getFullYear() : new Date().getFullYear();
+            
             return {
               mission_id: newMission.id,
               consultant_id,
               monthly_days: values.consultant_days[consultant_id] || [],
               daily_rate: values.consultant_tjm[consultant_id] || 0,
               revenue: revenue,
-              status: values.status // Make sure consultants have the same status as the mission
+              year: year,
+              status: values.status
             };
           });
 

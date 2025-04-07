@@ -1667,17 +1667,13 @@ export function MissionDetailsDialog({
             return;
           }
 
-          // Get mission_consultants data for TJM lookup
-          const { data: missionConsultants } = await supabase
-            .from('mission_consultants')
-            .select(`
-              consultant_id,
-              monthly_days,
-              daily_rate
-            `)
-            .eq('mission_id', mission.id);
+          // Get all consultants with their CJM (internal cost)
+          const { data: consultantsWithCjm } = await supabase
+            .from('profiles')
+            .select(`id, cjm`)
+            .in('id', consultants?.map(c => c.consultant_id) || []);
 
-          if (!missionConsultants) {
+          if (!consultantsWithCjm) {
             setActualCost(0);
             return;
           }
@@ -1687,23 +1683,17 @@ export function MissionDetailsDialog({
             ? cras 
             : cras.filter(cra => cra.date.substring(0, 7) === month);
 
-          // Calculate total cost
+          // Calculate total cost based on CRA days * CJM (internal cost)
           const totalCost = filteredCras.reduce((total, cra) => {
-            // Find corresponding mission_consultant
-            const missionConsultant = missionConsultants.find(mc => 
-              mc.consultant_id === cra.user_id
-            );
-
-            if (!missionConsultant) return total;
-
-            // Find TJM for the specific month in monthly_days
-            const monthlyData = missionConsultant.monthly_days?.find(md => 
-              md.month === cra.date.substring(0, 7)  // Compare YYYY-MM
-            );
-
-            const tjm = monthlyData?.tjm || missionConsultant.daily_rate || 0;
+            // Find consultant profile to get CJM
+            const consultant = consultantsWithCjm.find(c => c.id === cra.user_id);
             
-            return total + (cra.days_count * tjm);
+            if (!consultant) return total;
+            
+            // Use CJM (internal cost) for cost calculation
+            const cjm = consultant.cjm || 0;
+            
+            return total + (cra.days_count * cjm);
           }, 0);
 
           setActualCost(totalCost);
@@ -1754,7 +1744,7 @@ export function MissionDetailsDialog({
               </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="general" className="space-y-6">
+            <TabsContent value="general" className="space-y-6 h-[calc(85vh-8rem)] overflow-y-auto pr-2">
               <div className="border rounded-lg p-4 space-y-4">
                 <div className="space-y-2">
                   <Label>Nom de la mission</Label>
@@ -1837,14 +1827,14 @@ export function MissionDetailsDialog({
               </div>
 
               {canEdit && (
-              <Button onClick={handleUpdate} className="w-full" variant="default">
-                Mettre à jour
-              </Button>
+                <Button onClick={handleUpdate} className="w-full mt-4 mb-16" variant="default">
+                  Mettre à jour
+                </Button>
               )}
             </TabsContent>
 
             <TabsContent value="financial">
-              <div className="grid gap-4">
+              <div className="grid gap-4 h-[calc(85vh-8rem)] overflow-y-auto pr-2 pb-16">
                 <div className="space-y-2">
                   <Label>Budget consultant pipe (€)</Label>
                   <div className="p-2 border rounded-md bg-muted">
@@ -1935,20 +1925,18 @@ export function MissionDetailsDialog({
                   </div>
                 </div>
 
-                {canEdit && (
-                  <Button onClick={handleUpdate} className="mt-4">
-                  Mettre à jour
-                </Button>
-                )}
+
               </div>
             </TabsContent>
 
-            <TabsContent value="consultants" className="flex-1 overflow-auto">
-              <ConsultantsTab mission={mission} setFormData={setFormData} />
+            <TabsContent value="consultants" className="flex-1 h-[calc(85vh-8rem)] overflow-y-auto pr-2">
+              <div className="pb-16">
+                <ConsultantsTab mission={mission} setFormData={setFormData} />
+              </div>
             </TabsContent>
 
-            <TabsContent value="profitability" className="flex-1 overflow-auto">
-              <div className="space-y-4 mt-6">
+            <TabsContent value="profitability" className="h-[600px] max-h-[95vh] overflow-y-auto relative">
+              <div className="space-y-4 py-6 pb-[200px]">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -2123,106 +2111,75 @@ export function MissionDetailsDialog({
               </div>
             </TabsContent>
 
-            <TabsContent value="rex" className="flex-1 overflow-auto">
-              <div className="space-y-6 p-4">
+            <TabsContent value="rex" className="flex-1 h-[calc(85vh-8rem)] overflow-y-auto pr-2">
+              <div className="space-y-6 p-4 mb-16">
                 <div className="border rounded-lg p-4 space-y-4">
-                  <h3 className="text-lg font-medium">Ajouter un retour d'expérience</h3>
+                  <h3 className="text-lg font-medium">Retour d'expérience</h3>
                   
-                  <div className="space-y-2">
-                    <Label htmlFor="attachments">Pièces jointes</Label>
-                    <div className="grid gap-2">
-                      <div 
-                        className="border-2 border-dashed rounded-md p-6 cursor-pointer hover:bg-muted/50 transition-colors"
-                        onClick={() => fileInputRef.current?.click()}
-                      >
-                        <div className="flex flex-col items-center gap-1 text-center">
-                          <Paperclip className="h-6 w-6 text-muted-foreground" />
-                          <p className="text-sm font-medium">
-                            Cliquez pour sélectionner des fichiers
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            Google Slides, tableaux blancs, PDF, images...
-                          </p>
-                        </div>
-                        <input
-                          ref={fileInputRef}
-                          type="file"
-                          id="attachments"
-                          multiple
-                          className="hidden"
-                          onChange={handleFileSelect}
-                        />
-                      </div>
-                      
-                      {fileUploads.length > 0 && (
-                        <div className="grid gap-2 mt-2">
-                          {fileUploads.map(upload => (
-                            <div key={upload.id} className="flex items-center gap-2 p-2 border rounded-md bg-background">
-                              <FileIcon className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-                              <span className="text-sm truncate flex-1">{upload.file.name}</span>
-                              <Button 
-                                type="button" 
-                                variant="ghost" 
-                                size="icon" 
-                                className="h-6 w-6"
-                                onClick={() => handleRemoveFile(upload.id)}
-                              >
-                                <X className="h-4 w-4" />
-                              </Button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                  <div className="py-8 flex flex-col items-center justify-center text-center space-y-4 bg-muted/20 rounded-lg border border-dashed">
+                    <MessageSquare className="h-12 w-12 text-muted-foreground opacity-50" />
+                    <div className="space-y-2">
+                      <h4 className="text-lg font-medium">Fonctionnalité à venir</h4>
+                      <p className="text-muted-foreground max-w-md">
+                        La soumission de retours d'expérience sera bientôt disponible. Cette fonctionnalité vous permettra de partager vos insights, résultats et apprentissages sur vos missions.
+                      </p>
                     </div>
                   </div>
-                  
-                  <div className="space-y-2">
-                    <Label htmlFor="feedback-content">Votre retour d'expérience</Label>
-                    <Textarea
-                      id="feedback-content"
-                      placeholder="Partagez votre expérience sur cette mission (résultats significatifs, difficultés rencontrées, les assets identifiés, etc.)"
-                      value={feedbackContent}
-                      onChange={(e) => setFeedbackContent(e.target.value)}
-                      rows={5}
-                    />
-                  </div>
-                  
-                  
-                  <Button 
-                    onClick={handleSubmitFeedback}
-                    disabled={!feedbackContent.trim() || isSendingFeedback}
-                    className="w-full"
-                  >
-                    {isSendingFeedback ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        <span>Envoi en cours...</span>
-                      </>
-                    ) : (
-                      <span>Soumettre le REX</span>
-                    )}
-                  </Button>
-
-                  {aiResponse && aiResponse.response && (
-                    <div className="mt-4 p-4 bg-muted/70 rounded-md border">
-                      <div className="flex items-center justify-between mb-2">
-                        <h4 className="text-sm font-medium">Réponse de l'Assistant IA</h4>
-                        <Button 
-                          variant="ghost" 
-                          size="sm" 
-                          className="h-6 px-2 text-xs"
-                          onClick={() => setAiResponse(null)}
-                        >
-                          <X className="h-3 w-3 mr-1" />
-                          Fermer
-                        </Button>
-                      </div>
-                      <div className="text-sm prose max-w-none prose-sm whitespace-pre-line">
-                        {aiResponse.response}
-                      </div>
-                    </div>
-                  )}
                 </div>
+
+                {/* Display existing feedbacks if any */}
+                {missionFeedbacks && missionFeedbacks.length > 0 && (
+                  <div className="border rounded-lg p-4 space-y-4">
+                    <h3 className="text-lg font-medium">Retours précédents</h3>
+                    <div className="space-y-4">
+                      {missionFeedbacks.map(feedback => (
+                        <div key={feedback.id} className="border rounded-lg p-4 bg-background">
+                          <div className="flex items-center justify-between mb-2">
+                            <div className="flex items-center gap-2">
+                              <div className="font-medium">{feedback.user?.full_name}</div>
+                              <div className="text-xs text-muted-foreground">
+                                {new Date(feedback.created_at).toLocaleDateString('fr-FR', {
+                                  year: 'numeric',
+                                  month: 'long',
+                                  day: 'numeric'
+                                })}
+                              </div>
+                            </div>
+                            <div className="flex items-center">
+                              {Array.from({ length: 5 }).map((_, i) => (
+                                <Star
+                                  key={i}
+                                  className={`h-4 w-4 ${i < feedback.rating ? 'text-yellow-500 fill-yellow-500' : 'text-muted-foreground'}`}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                          <div className="text-sm whitespace-pre-line">{feedback.content}</div>
+                          {feedback.attachments && feedback.attachments.length > 0 && (
+                            <div className="mt-2 pt-2 border-t">
+                              <div className="text-xs font-medium mb-1">Pièces jointes:</div>
+                              <div className="flex flex-wrap gap-2">
+                                {feedback.attachments.map((url, index) => (
+                                  <a
+                                    key={index}
+                                    href={url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-xs flex items-center gap-1 px-2 py-1 rounded-md bg-muted hover:bg-muted/80"
+                                  >
+                                    <FileIcon className="h-3 w-3" />
+                                    <span>Fichier {index + 1}</span>
+                                    <ExternalLink className="h-3 w-3" />
+                                  </a>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
               </div>
             </TabsContent>

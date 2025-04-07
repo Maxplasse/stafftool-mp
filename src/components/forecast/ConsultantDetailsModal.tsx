@@ -1,7 +1,8 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { MissionConsultant } from "@/lib/forecast";
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useAbsences } from "@/hooks/useAbsences";
+import { getWorkingDaysInMonth } from "@/lib/utils/holidays";
 
 interface ConsultantDetailsModalProps {
   consultant: {
@@ -10,17 +11,43 @@ interface ConsultantDetailsModalProps {
     missions: MissionConsultant[];
   } | null;
   year: number;
+  month?: number;
   isOpen: boolean;
   onClose: () => void;
 }
 
-export function ConsultantDetailsModal({ consultant, year, isOpen, onClose }: ConsultantDetailsModalProps) {
+export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClose }: ConsultantDetailsModalProps) {
   if (!consultant) return null;
 
   const months = [
     "Janv.", "Fév.", "Mars", "Avril", "Mai", "Juin",
     "Juillet", "Aout", "Sept.", "Oct.", "Nov.", "Dec."
   ];
+
+  // State for metrics
+  const [metrics, setMetrics] = useState<{
+    totalDaysDeclared: number[];
+    totalDaysBilled: number[];
+    absenceDays: number[];
+    workingDays: number[];
+    intercontractDays: number[];
+    staffingRate: number[];
+    billingRateWithPipe: number[];
+    billingRateWithoutPipe: number[];
+    invoicingRateWithoutPipe: number[];
+    invoicingRateWithPipe: number[];
+  }>({
+    totalDaysDeclared: Array(12).fill(0),
+    totalDaysBilled: Array(12).fill(0),
+    absenceDays: Array(12).fill(0),
+    workingDays: Array(12).fill(0),
+    intercontractDays: Array(12).fill(0),
+    staffingRate: Array(12).fill(0),
+    billingRateWithPipe: Array(12).fill(0),
+    billingRateWithoutPipe: Array(12).fill(0),
+    invoicingRateWithoutPipe: Array(12).fill(0),
+    invoicingRateWithPipe: Array(12).fill(0)
+  });
 
   // Get user_id from the consultant data
   const { data: absences } = useAbsences(year, undefined, consultant.id);
@@ -68,6 +95,88 @@ export function ConsultantDetailsModal({ consultant, year, isOpen, onClose }: Co
       return total;
     }, 0) || 0;
   });
+  
+  // Calculate metrics
+  useEffect(() => {
+    if (!consultant) return;
+    
+    // Calculate working days for each month
+    const workingDays = Array(12).fill(0).map((_, index) => 
+      getWorkingDaysInMonth(year, index)
+    );
+    
+    // Calculate total days declared per month (all missions)
+    const totalDaysDeclared = Array(12).fill(0).map((_, index) => {
+      const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+      return consultant.missions.reduce((total, mission) => {
+        const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+        return total + days;
+      }, 0);
+    });
+    
+    // Calculate billable days per month (excluding internal missions)
+    const totalDaysBilled = Array(12).fill(0).map((_, index) => {
+      const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+      return consultant.missions
+        .filter(mission => mission.mission.type === 'billable')
+        .reduce((total, mission) => {
+          const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+          return total + days;
+        }, 0);
+    });
+    
+    // Calculate inter-contract days
+    const intercontractDays = workingDays.map((days, index) => {
+      return Math.max(0, days - totalDaysDeclared[index] - absenceDays[index]);
+    });
+    
+    // Calculate staffing rate (excluding pipeline)
+    const staffingRate = workingDays.map((days, index) => {
+      // Adjust working days by subtracting absence days
+      const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+      return adjustedWorkingDays > 0 ? ((totalDaysDeclared[index]) / adjustedWorkingDays) * 100 : 0;
+    });
+    
+    // Calculate billing rate (including pipeline)
+    const billingRateWithPipe = workingDays.map((days, index) => {
+      // Adjust working days by subtracting absence days for consistent calculation
+      const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+      return adjustedWorkingDays > 0 ? (totalDaysDeclared[index] / adjustedWorkingDays) * 100 : 0;
+    });
+    
+    // Calculate billing rate (excluding pipeline)
+    const billingRateWithoutPipe = workingDays.map((days, index) => {
+      // Adjust working days by subtracting absence days for consistent calculation
+      const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+      return adjustedWorkingDays > 0 ? (totalDaysBilled[index] / adjustedWorkingDays) * 100 : 0;
+    });
+    
+    // Calculate invoicing rate (excluding pipeline)
+    const invoicingRateWithoutPipe = workingDays.map((days, index) => {
+      return days > 0 ? (totalDaysBilled[index] / (days - absenceDays[index])) * 100 : 0;
+    });
+    
+    // Calculate invoicing rate (including pipeline)
+    const invoicingRateWithPipe = workingDays.map((days, index) => {
+      return days > 0 ? (totalDaysDeclared[index] / (days - absenceDays[index])) * 100 : 0;
+    });
+    
+    setMetrics({
+      totalDaysDeclared,
+      totalDaysBilled,
+      absenceDays,
+      workingDays,
+      intercontractDays,
+      staffingRate,
+      billingRateWithPipe,
+      billingRateWithoutPipe,
+      invoicingRateWithoutPipe,
+      invoicingRateWithPipe
+    });
+  }, [consultant, year, absenceDays]);
+
+  // Display all consultant missions without any filtering
+  const allMissions = consultant.missions;
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -100,7 +209,7 @@ export function ConsultantDetailsModal({ consultant, year, isOpen, onClose }: Co
                   </td>
                 ))}
               </tr>
-              {consultant.missions.map(mission => (
+              {allMissions.map(mission => (
                 <tr key={mission.id} className="border-b hover:bg-gray-50">
                   <td className="p-4">{mission.mission.label}</td>
                   <td className="text-right p-4">{mission.mission.tjm}€</td>
@@ -117,6 +226,83 @@ export function ConsultantDetailsModal({ consultant, year, isOpen, onClose }: Co
               ))}
             </tbody>
           </table>
+          
+          {/* Metrics Table added after missions */}
+          <div className="mt-8 mb-4">
+            <h3 className="font-medium text-lg mb-2">Métriques</h3>
+            <table className="w-full text-sm border-collapse">
+              <thead className="bg-gray-100">
+                <tr>
+                  <th className="border p-2 text-left">Métrique</th>
+                  {months.map((m, i) => (
+                    <th key={i} className="border p-2 text-center">{m}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="border p-2 font-medium">Jours ouvrés</td>
+                  {metrics.workingDays.map((days, i) => (
+                    <td key={i} className="border p-2 text-center">{days}</td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="border p-2 font-medium">Jours déclarés</td>
+                  {metrics.totalDaysDeclared.map((days, i) => (
+                    <td key={i} className="border p-2 text-center">{days.toFixed(1)}</td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="border p-2 font-medium">Jours facturés</td>
+                  {metrics.totalDaysBilled.map((days, i) => (
+                    <td key={i} className="border p-2 text-center">{days.toFixed(1)}</td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="border p-2 font-medium">Absences</td>
+                  {metrics.absenceDays.map((days, i) => (
+                    <td key={i} className="border p-2 text-center">{days > 0 ? days.toFixed(1) : '-'}</td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="border p-2 font-medium">Inter-contrat</td>
+                  {metrics.intercontractDays.map((days, i) => (
+                    <td key={i} className="border p-2 text-center">{days.toFixed(1)}</td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="border p-2 font-medium">Taux de staffing</td>
+                  {metrics.staffingRate.map((rate, i) => (
+                    <td key={i} className="border p-2 text-center">{rate.toFixed(1)}%</td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="border p-2 font-medium">Taux de facturation (hors pipe)</td>
+                  {metrics.billingRateWithoutPipe.map((rate, i) => (
+                    <td key={i} className="border p-2 text-center">{rate.toFixed(1)}%</td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="border p-2 font-medium">Taux de facturation (avec pipe)</td>
+                  {metrics.billingRateWithPipe.map((rate, i) => (
+                    <td key={i} className="border p-2 text-center">{rate.toFixed(1)}%</td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="border p-2 font-medium">Taux d'invoice (hors pipe)</td>
+                  {metrics.invoicingRateWithoutPipe.map((rate, i) => (
+                    <td key={i} className="border p-2 text-center">{rate.toFixed(1)}%</td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="border p-2 font-medium">Taux d'invoice (avec pipe)</td>
+                  {metrics.invoicingRateWithPipe.map((rate, i) => (
+                    <td key={i} className="border p-2 text-center">{rate.toFixed(1)}%</td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

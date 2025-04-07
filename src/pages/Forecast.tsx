@@ -26,6 +26,11 @@ export default function Forecast() {
   const [view, setView] = useState<ViewType>("personal");
   const [selectedTeam, setSelectedTeam] = useState<string>("all");
   const { user } = useUser();
+  
+  // Add state for month selection
+  const currentDate = new Date();
+  const prevMonth = currentDate.getMonth() === 0 ? 12 : currentDate.getMonth();
+  const [selectedMonth, setSelectedMonth] = useState(prevMonth);
 
   const { data: userRole } = useQuery({
     queryKey: ["userRole", user?.id],
@@ -54,7 +59,7 @@ export default function Forecast() {
   });
 
   const { data: forecastData, isLoading, error } = useQuery<ForecastData | null>({
-    queryKey: ["forecast", year, view, user?.id, selectedTeam],
+    queryKey: ["forecast", year, view, user?.id, selectedTeam, selectedMonth],
     queryFn: async () => {
       if (!user?.id) {
         throw new Error("User not authenticated");
@@ -78,6 +83,11 @@ export default function Forecast() {
     },
     enabled: !!user?.id
   });
+  
+  // Month change handler
+  const handleMonthChange = (month: number) => {
+    setSelectedMonth(month);
+  };
 
   return (
     <Layout>
@@ -103,6 +113,34 @@ export default function Forecast() {
                 </SelectContent>
               </Select>
             )}
+            
+            {/* Month filter dropdown */}
+            {view === "all" && (
+              <Select
+                value={selectedMonth.toString()}
+                onValueChange={(value) => handleMonthChange(parseInt(value))}
+              >
+                <SelectTrigger className="w-40 bg-blue-50 border-blue-300">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="0">Tous les mois</SelectItem>
+                  <SelectItem value="1">Janvier</SelectItem>
+                  <SelectItem value="2">Février</SelectItem>
+                  <SelectItem value="3">Mars</SelectItem>
+                  <SelectItem value="4">Avril</SelectItem>
+                  <SelectItem value="5">Mai</SelectItem>
+                  <SelectItem value="6">Juin</SelectItem>
+                  <SelectItem value="7">Juillet</SelectItem>
+                  <SelectItem value="8">Août</SelectItem>
+                  <SelectItem value="9">Septembre</SelectItem>
+                  <SelectItem value="10">Octobre</SelectItem>
+                  <SelectItem value="11">Novembre</SelectItem>
+                  <SelectItem value="12">Décembre</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
+            
             <Select
               value={year.toString()}
               onValueChange={(value) => setYear(parseInt(value))}
@@ -153,6 +191,8 @@ export default function Forecast() {
                 error={error as Error | null}
                 selectedTeam={selectedTeam}
                 selectedTeamName={selectedTeam}
+                selectedMonth={selectedMonth}
+                onMonthChange={handleMonthChange}
               />
             </TabsContent>
 
