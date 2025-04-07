@@ -41,15 +41,37 @@ export function getFrenchHolidays(year: number): Date[] {
 
 export function isHoliday(date: Date): boolean {
   const holidays = getFrenchHolidays(date.getFullYear());
-  return holidays.some(holiday => 
+  const isHolidayDay = holidays.some(holiday => 
     holiday.getDate() === date.getDate() &&
     holiday.getMonth() === date.getMonth() &&
     holiday.getFullYear() === date.getFullYear()
   );
+  
+  if (isHolidayDay) {
+    console.log(`Date ${date.toISOString().split('T')[0]} is a holiday`);
+  }
+  
+  return isHolidayDay;
 }
 
 export function isWorkingDay(date: Date): boolean {
-  return !isWeekend(date) && !isHoliday(date);
+  // Ensure we're working with a clean date object (no time component)
+  const cleanDate = new Date(date);
+  cleanDate.setHours(0, 0, 0, 0);
+  
+  const isWeekendDay = isWeekend(cleanDate);
+  const isHolidayDay = isHoliday(cleanDate);
+  
+  const result = !isWeekendDay && !isHolidayDay;
+  
+  if (!result) {
+    console.log(`Date ${cleanDate.toISOString().split('T')[0]} is not a working day:`, {
+      isWeekend: isWeekendDay,
+      isHoliday: isHolidayDay
+    });
+  }
+  
+  return result;
 }
 
 export function getWorkingDaysInMonth(year: number, month: number): number {

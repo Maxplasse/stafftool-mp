@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -30,6 +30,34 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [halfDayPeriod, setHalfDayPeriod] = useState<'morning' | 'afternoon'>('morning');
   const { toast } = useToast();
+
+  // Direct handlers with explicit inline rendering
+  const handleDateClick = useCallback((selectedDate: Date) => {
+    console.log('Date directly clicked:', selectedDate);
+    if (isWorkingDay(selectedDate)) {
+      setDate(selectedDate);
+      return true; // indicate success
+    }
+    return false; // not a working day
+  }, []);
+  
+  const handleRangeStartClick = useCallback((selectedDate: Date) => {
+    console.log('Range start directly clicked:', selectedDate);
+    if (isWorkingDay(selectedDate)) {
+      setDateRange({ from: selectedDate, to: dateRange?.to });
+      return true;
+    }
+    return false;
+  }, [dateRange]);
+  
+  const handleRangeEndClick = useCallback((selectedDate: Date) => {
+    console.log('Range end directly clicked:', selectedDate);
+    if (isWorkingDay(selectedDate) && dateRange?.from && selectedDate >= dateRange.from) {
+      setDateRange({ from: dateRange.from, to: selectedDate });
+      return true;
+    }
+    return false;
+  }, [dateRange]);
 
   const calculateDaysCount = (): number => {
     switch (durationType) {
@@ -81,6 +109,14 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
 
   const handleSubmit = async () => {
     try {
+      console.log('Submit clicked, values:', { 
+        type, 
+        durationType, 
+        date, 
+        dateRange, 
+        halfDayPeriod 
+      });
+      
       if (!type) {
         toast({
           title: "Erreur",
@@ -109,9 +145,11 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
       }
 
       const daysCount = calculateDaysCount();
+      console.log('Days count:', daysCount);
       
       // Only check balance for types that have balance
       const selectedBalance = balances.find(b => b.type === type);
+      console.log('Selected balance:', selectedBalance);
       
       // Skip the balance check to let the server handle it accurately
       // The server has the most up-to-date balance information in the profile
@@ -126,18 +164,48 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
         return date.toISOString();
       };
 
-      const dates_with_values = durationType === 'multiple_days' 
-        ? generateDatesWithValues(dateRange!.from, dateRange!.to)
+      let startDate, endDate;
+      if (durationType === 'multiple_days' && dateRange?.from && dateRange?.to) {
+        startDate = dateRange.from;
+        endDate = dateRange.to;
+      } else if (date) {
+        startDate = date;
+        endDate = date;
+      } else {
+        toast({
+          title: "Erreur",
+          description: "Problème avec la sélection de date",
+          variant: "destructive"
+        });
+        return;
+      }
+
+      const dates_with_values = durationType === 'multiple_days' && dateRange?.from && dateRange?.to
+        ? generateDatesWithValues(dateRange.from, dateRange.to)
         : generateDatesWithValues(date!, date!);
+
+      console.log('Dates with values:', dates_with_values);
 
       // Create legacy dates_list for backwards compatibility
       const dates_list = dates_with_values.map(item => item.date);
 
+      console.log('Calling create_absence with params:', {
+        p_user_id: user.id,
+        p_type: type,
+        p_start_date: fixDate(startDate),
+        p_end_date: fixDate(endDate),
+        p_half_day: durationType === 'half_day' ? halfDayPeriod : null,
+        p_days_count: daysCount,
+        p_dates_list: dates_list,
+        p_dates_with_values: dates_with_values
+      });
+
+      // Pass the p_dates_with_values as direct object (Supabase will handle JSON conversion)
       const { error: rpcError } = await supabase.rpc('create_absence', {
         p_user_id: user.id,
         p_type: type,
-        p_start_date: durationType === 'multiple_days' ? fixDate(dateRange!.from) : fixDate(date!),
-        p_end_date: durationType === 'multiple_days' ? fixDate(dateRange!.to) : fixDate(date!),
+        p_start_date: fixDate(startDate),
+        p_end_date: fixDate(endDate),
         p_half_day: durationType === 'half_day' ? halfDayPeriod : null,
         p_days_count: daysCount,
         p_dates_list: dates_list,
@@ -180,6 +248,161 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
     }
   };
 
+  const renderDatePicker = () => {
+    // Render a calendar with clickable days directly
+    const today = new Date();
+    const month = date?.getMonth() || today.getMonth();
+    const year = date?.getFullYear() || today.getFullYear();
+    
+    // Create a calendar grid for the current month
+    const firstDay = new Date(year, month, 1);
+    const lastDay = new Date(year, month + 1, 0);
+    
+    // Get the day of the week for the first day (0 = Sunday, 1 = Monday, etc.)
+    let firstDayOfWeek = firstDay.getDay();
+    if (firstDayOfWeek === 0) firstDayOfWeek = 7; // Convert Sunday from 0 to 7 for easier calculation
+    
+    // Create an array of week days
+    const weekDays = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+    
+    // Create an array of days to display
+    const days = [];
+    
+    // Add empty cells for days before the first day of the month
+    for (let i = 1; i < firstDayOfWeek; i++) {
+      days.push(null);
+    }
+    
+    // Add days of the month
+    for (let i = 1; i <= lastDay.getDate(); i++) {
+      days.push(new Date(year, month, i));
+    }
+    
+    return (
+      <div className="border rounded-md p-3">
+        <div className="flex justify-between items-center mb-4">
+          <button 
+            type="button"
+            className="p-1 rounded-md hover:bg-gray-100"
+            onClick={() => {
+              const newDate = new Date(year, month - 1, 1);
+              if (durationType === 'full_day' || durationType === 'half_day') {
+                setDate(undefined);
+              } else {
+                setDateRange(undefined);
+              }
+            }}
+          >
+            <ChevronLeftIcon className="h-4 w-4" />
+          </button>
+          <div className="font-medium">
+            {new Date(year, month).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}
+          </div>
+          <button 
+            type="button"
+            className="p-1 rounded-md hover:bg-gray-100"
+            onClick={() => {
+              const newDate = new Date(year, month + 1, 1);
+              if (durationType === 'full_day' || durationType === 'half_day') {
+                setDate(undefined);
+              } else {
+                setDateRange(undefined);
+              }
+            }}
+          >
+            <ChevronRightIcon className="h-4 w-4" />
+          </button>
+        </div>
+        
+        <div className="grid grid-cols-7 gap-1 mb-2">
+          {weekDays.map((day, index) => (
+            <div key={index} className="text-center text-sm text-gray-500 font-medium">
+              {day}
+            </div>
+          ))}
+        </div>
+        
+        <div className="grid grid-cols-7 gap-1">
+          {days.map((day, index) => {
+            if (!day) {
+              return <div key={`empty-${index}`} className="h-8 w-8" />;
+            }
+            
+            const isToday = 
+              day.getDate() === today.getDate() && 
+              day.getMonth() === today.getMonth() && 
+              day.getFullYear() === today.getFullYear();
+            
+            const isSelected = durationType === 'multiple_days'
+              ? (dateRange?.from && day.getTime() === dateRange.from.getTime()) || 
+                (dateRange?.to && day.getTime() === dateRange.to.getTime())
+              : date && day.getTime() === date.getTime();
+            
+            const isInRange = durationType === 'multiple_days' && 
+              dateRange?.from && 
+              dateRange?.to && 
+              day >= dateRange.from && 
+              day <= dateRange.to;
+            
+            const isDisabled = !isWorkingDay(day);
+            
+            // Handle click based on current mode
+            const handleClick = () => {
+              if (isDisabled) return;
+              
+              if (durationType === 'multiple_days') {
+                if (!dateRange?.from) {
+                  handleRangeStartClick(day);
+                } else if (!dateRange?.to) {
+                  handleRangeEndClick(day);
+                } else {
+                  // Reset range and set new start
+                  setDateRange({ from: day, to: undefined });
+                }
+              } else {
+                handleDateClick(day);
+              }
+            };
+            
+            return (
+              <button
+                key={day.getTime()}
+                type="button"
+                onClick={handleClick}
+                className={cn(
+                  "h-8 w-8 rounded-full flex items-center justify-center text-sm",
+                  isToday && "bg-gray-100",
+                  isSelected && "bg-blue-600 text-white",
+                  isInRange && !isSelected && "bg-blue-100",
+                  isDisabled ? "text-gray-300 cursor-not-allowed" : "hover:bg-gray-100 cursor-pointer"
+                )}
+                disabled={isDisabled}
+              >
+                {day.getDate()}
+              </button>
+            );
+          })}
+        </div>
+        
+        {/* Show current selection */}
+        <div className="mt-3 text-sm">
+          {durationType === 'multiple_days' ? (
+            <div>
+              {dateRange?.from && (
+                <div>Début: {dateRange.from.toLocaleDateString('fr-FR')}</div>
+              )}
+              {dateRange?.to && (
+                <div>Fin: {dateRange.to.toLocaleDateString('fr-FR')}</div>
+              )}
+            </div>
+          ) : date ? (
+            <div>Sélection: {date.toLocaleDateString('fr-FR')}</div>
+          ) : null}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-6 pt-6">
       <div className="space-y-4">
@@ -215,62 +438,12 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
         </RadioGroup>
       </div>
 
-      {(durationType === 'half_day' || durationType === 'full_day') && (
+      {(durationType === 'half_day' || durationType === 'full_day' || durationType === 'multiple_days') && (
         <div className="space-y-4">
-          <Label>Date</Label>
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button
-                variant="outline"
-                className={cn(
-                  "w-full justify-start text-left font-normal",
-                  !date && "text-muted-foreground"
-                )}
-              >
-                <CalendarIcon className="mr-2 h-4 w-4" />
-                {date ? format(date, "dd/MM/yyyy") : "jj/mm/aaaa"}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="start" className="w-auto p-0">
-              <DayPicker
-                mode="single"
-                selected={date}
-                onSelect={setDate}
-                locale={fr}
-                showOutsideDays={true}
-                weekStartsOn={1}
-                className="border-none"
-                classNames={{
-                  months: "flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0",
-                  month: "space-y-4",
-                  caption: "flex justify-center pt-1 relative items-center",
-                  caption_label: "text-sm font-medium",
-                  nav: "space-x-1 flex items-center",
-                  nav_button: "h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100",
-                  nav_button_previous: "absolute left-1",
-                  nav_button_next: "absolute right-1",
-                  table: "w-full border-collapse space-y-1",
-                  head_row: "flex w-full justify-between",
-                  head_cell: "text-muted-foreground rounded-md w-9 font-normal text-[0.8rem] text-center",
-                  row: "flex w-full mt-2 justify-between",
-                  cell: "relative p-0 text-center text-sm focus-within:relative focus-within:z-20",
-                  day: "h-9 w-9 p-0 font-normal hover:bg-accent hover:text-accent-foreground",
-                  day_selected: "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground",
-                  day_today: "bg-accent text-accent-foreground",
-                  day_outside: "text-muted-foreground opacity-50 aria-hidden:hidden",
-                  day_disabled: "text-muted-foreground opacity-50",
-                  day_range_middle: "aria-selected:bg-accent aria-selected:text-accent-foreground",
-                  day_hidden: "invisible",
-                }}
-                components={{
-                  IconLeft: ({ ...props }) => <ChevronLeftIcon className="h-4 w-4" />,
-                  IconRight: ({ ...props }) => <ChevronRightIcon className="h-4 w-4" />,
-                }}
-              />
-            </PopoverContent>
-          </Popover>
+          <Label>{durationType === 'multiple_days' ? 'Période' : 'Date'}</Label>
+          {renderDatePicker()}
           
-          {durationType === 'half_day' && (
+          {durationType === 'half_day' && date && (
             <RadioGroup value={halfDayPeriod} onValueChange={(v) => setHalfDayPeriod(v as 'morning' | 'afternoon')}>
               <div className="flex items-center space-x-2">
                 <RadioGroupItem value="morning" id="morning" />
@@ -282,73 +455,6 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
               </div>
             </RadioGroup>
           )}
-        </div>
-      )}
-
-      {durationType === 'multiple_days' && (
-        <div className="space-y-4">
-          <Label>Période</Label>
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button
-                variant="outline"
-                className={cn(
-                  "w-full justify-start text-left font-normal",
-                  !dateRange && "text-muted-foreground"
-                )}
-              >
-                <CalendarIcon className="mr-2 h-4 w-4" />
-                {dateRange?.from ? (
-                  dateRange.to ? (
-                    <>
-                      {format(dateRange.from, "dd/MM/yyyy")} - {format(dateRange.to, "dd/MM/yyyy")}
-                    </>
-                  ) : (
-                    format(dateRange.from, "dd/MM/yyyy")
-                  )
-                ) : (
-                  "Sélectionner les dates"
-                )}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="start" className="w-auto p-0">
-              <DayPicker
-                mode="range"
-                selected={dateRange}
-                onSelect={setDateRange}
-                locale={fr}
-                showOutsideDays={true}
-                weekStartsOn={1}
-                className="border-none"
-                classNames={{
-                  months: "flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0",
-                  month: "space-y-4",
-                  caption: "flex justify-center pt-1 relative items-center",
-                  caption_label: "text-sm font-medium",
-                  nav: "space-x-1 flex items-center",
-                  nav_button: "h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100",
-                  nav_button_previous: "absolute left-1",
-                  nav_button_next: "absolute right-1",
-                  table: "w-full border-collapse space-y-1",
-                  head_row: "flex w-full justify-between",
-                  head_cell: "text-muted-foreground rounded-md w-9 font-normal text-[0.8rem] text-center",
-                  row: "flex w-full mt-2 justify-between",
-                  cell: "relative p-0 text-center text-sm focus-within:relative focus-within:z-20",
-                  day: "h-9 w-9 p-0 font-normal hover:bg-accent hover:text-accent-foreground",
-                  day_selected: "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground",
-                  day_today: "bg-accent text-accent-foreground",
-                  day_outside: "text-muted-foreground opacity-50 aria-hidden:hidden",
-                  day_disabled: "text-muted-foreground opacity-50",
-                  day_range_middle: "aria-selected:bg-accent aria-selected:text-accent-foreground",
-                  day_hidden: "invisible",
-                }}
-                components={{
-                  IconLeft: ({ ...props }) => <ChevronLeftIcon className="h-4 w-4" />,
-                  IconRight: ({ ...props }) => <ChevronRightIcon className="h-4 w-4" />,
-                }}
-              />
-            </PopoverContent>
-          </Popover>
         </div>
       )}
 

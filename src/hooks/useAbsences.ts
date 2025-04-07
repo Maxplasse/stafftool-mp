@@ -47,7 +47,8 @@ export function useAbsences(year?: number, month?: number, userId?: string) {
     queryFn: async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('No session');
-
+      console.log('Fetching absences for user:', userId || session.user.id, 'year:', year, 'month:', month);
+      
       let query = supabase
         .from('absences')
         .select('*, dates_with_values')
@@ -66,7 +67,11 @@ export function useAbsences(year?: number, month?: number, userId?: string) {
       }
 
       const { data, error } = await query;
-      if (error) throw error;
+      if (error) {
+        console.error('Error fetching absences:', error);
+        throw error;
+      }
+      console.log('Fetched absences:', data);
       return data;
     }
   });
@@ -77,6 +82,7 @@ export function useAbsences(year?: number, month?: number, userId?: string) {
       try {
         const { data: { session } } = await supabase.auth.getSession();
         if (!session) throw new Error('No session');
+        console.log('Fetching absence balances for user:', session.user.id);
 
         // Get profile data
         const { data, error } = await supabase
@@ -89,6 +95,8 @@ export function useAbsences(year?: number, month?: number, userId?: string) {
           console.error('Error fetching profile:', error);
           throw error;
         }
+        
+        console.log('Profile data for balances:', data);
 
         // Calculate balances
         return Object.entries(ABSENCE_TYPES).map(([type, config]) => {
