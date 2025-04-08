@@ -390,9 +390,33 @@ export function useKPIData(teamId: string | null, year: number) {
         const CAVAYearTotal = monthlyCAVA.reduce((sum, revenue) => sum + revenue, 0);
 
         // First calculate working days
-        const monthlyWorkingDays = Array.from({ length: 12 }, (_, monthIndex) => 
-          getWorkingDaysInMonth(year, monthIndex)
-        );
+        const monthlyWorkingDays = months.map((month, index) => {
+          const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+          
+          // Calculate billable days (excluding internal missions and pipeline)
+          return missionsData
+            .filter(mission => {
+              // Skip if not the right team
+              if (teamName && mission.profiles?.team !== teamName) {
+                return false;
+              }
+              // Skip internal missions and pipeline
+              if (mission.mission?.type === 'internal' || mission.status === 'pipeline') {
+                return false;
+              }
+              return true;
+            })
+            .reduce((total, mission) => {
+              const monthlyDays = typeof mission.monthly_days === 'string' 
+                ? JSON.parse(mission.monthly_days) 
+                : mission.monthly_days;
+              return total + (monthlyDays
+                ?.filter(md => md.month === monthStr)
+                ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
+            }, 0);
+        });
+
+        // Calculate yearly total of billable days
         const yearlyWorkingDays = monthlyWorkingDays.reduce((sum, days) => sum + days, 0);
 
         // Calculate CA Cible (fetch from database or use default values)
