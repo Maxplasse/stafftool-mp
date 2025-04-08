@@ -25,6 +25,7 @@ interface Consultant {
   team?: string;
   role?: string;
   expertises: ConsultantExpertises;
+  departure_date?: string;
 }
 
 interface Expertise {
@@ -87,10 +88,12 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
             team,
             avatar_url,
             expertises,
+            departure_date,
             user_roles!inner (
               role
             )
-          `);
+          `)
+          .or('departure_date.is.null,departure_date.gte.today()');
 
         if (profilesError) {
           setError(profilesError.message);
@@ -257,7 +260,8 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
         setConsultants(profiles.map(profile => ({
           ...profile,
           role: profile.user_roles?.[0]?.role || 'consultant',
-          expertises: profile.expertises || {}
+          expertises: profile.expertises || {},
+          departure_date: profile.departure_date
         })));
 
         // Add this debug section at the end of the fetchData function
@@ -292,6 +296,11 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
 
   const filteredConsultants = consultants.filter(consultant => {
     const searchLower = searchQuery.toLowerCase();
+    
+    // Filter out consultants who have left (departure date in the past)
+    if (consultant.departure_date && new Date(consultant.departure_date) < new Date()) {
+      return false;
+    }
     
     // First check name
     if (consultant.full_name.toLowerCase().includes(searchLower)) {

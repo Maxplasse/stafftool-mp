@@ -29,6 +29,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import React from "react";
 import { Textarea } from "@/components/ui/textarea";
 import { sendFeedbackToAssistant } from "@/integrations/openai/client";
+import { DeleteMissionDialog } from "./DeleteMissionDialog";
 
 interface MissionConsultant {
   consultant: {
@@ -204,6 +205,7 @@ export function MissionDetailsDialog({
     amount_refacture: 0,
     type: 'Sous-traitant' as 'Sous-traitant' | 'Outils' | 'Média / Ads'
   });
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   const { data: userProfile } = useQuery({
     queryKey: ['user-profile'],
@@ -1709,6 +1711,61 @@ export function MissionDetailsDialog({
     return `€${(actualCost || 0).toLocaleString()}`;
   }
 
+  const handleDeleteMission = async () => {
+    try {
+      // First delete related records
+      // 1. Delete mission_consultants
+      await supabase
+        .from('mission_consultants')
+        .delete()
+        .eq('mission_id', mission.id);
+      
+      // 2. Delete refacturable costs
+      await supabase
+        .from('couts_refacturables')
+        .delete()
+        .eq('mission_id', mission.id);
+      
+      // 3. Delete mission feedback
+      await supabase
+        .from('mission_feedbacks')
+        .delete()
+        .eq('mission_id', mission.id);
+      
+      // 4. Delete CRAs (time tracking entries)
+      await supabase
+        .from('cra')
+        .delete()
+        .eq('mission_id', mission.id);
+      
+      // 5. Finally, delete the mission itself
+      const { error } = await supabase
+        .from('missions')
+        .delete()
+        .eq('id', mission.id);
+
+      if (error) throw error;
+
+      toast({
+        title: "Mission supprimée",
+        description: "La mission a été supprimée avec succès",
+      });
+
+      // Close the dialog and invalidate queries to refresh data
+      onOpenChange(false);
+      queryClient.invalidateQueries({
+        queryKey: ['missions'],
+      });
+    } catch (error) {
+      console.error('Error deleting mission:', error);
+      toast({
+        title: "Erreur",
+        description: "Une erreur est survenue lors de la suppression de la mission",
+        variant: "destructive",
+      });
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
@@ -1827,9 +1884,18 @@ export function MissionDetailsDialog({
               </div>
 
               {canEdit && (
-                <Button onClick={handleUpdate} className="w-full mt-4 mb-16" variant="default">
-                  Mettre à jour
-                </Button>
+                <div className="flex gap-2 mt-4 mb-16">
+                  <Button onClick={handleUpdate} className="flex-1" variant="default">
+                    Mettre à jour
+                  </Button>
+                  <Button
+                    onClick={() => setDeleteDialogOpen(true)}
+                    variant="destructive"
+                  >
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    Supprimer
+                  </Button>
+                </div>
               )}
             </TabsContent>
 
@@ -2264,6 +2330,15 @@ export function MissionDetailsDialog({
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Delete confirmation dialog */}
+      <DeleteMissionDialog
+        isOpen={deleteDialogOpen}
+        onClose={() => setDeleteDialogOpen(false)}
+        onConfirm={handleDeleteMission}
+        missionName={mission.label}
+        missionId={mission.id}
+      />
     </Dialog>
   );
 }

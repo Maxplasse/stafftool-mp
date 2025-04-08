@@ -29,6 +29,7 @@ interface ProfileShowProps {
     full_name: string;
     avatar_url?: string;
     team?: string;
+    departure_date?: string;
     expertises: ProfileExpertises;
   };
   onBack: () => void;
@@ -130,6 +131,14 @@ export function ProfileShow({ profile, onBack }: ProfileShowProps) {
 
         <div className="space-y-2">
           <h1 className="text-2xl font-bold">{profile.full_name}</h1>
+          {profile.team && (
+            <p className="text-sm">Team: <span className="font-medium capitalize">{profile.team}</span></p>
+          )}
+          {profile.departure_date && (
+            <p className="text-sm">
+              Départ prévu: <span className="font-medium">{new Date(profile.departure_date).toLocaleDateString('fr-FR')}</span>
+            </p>
+          )}
           <p className="text-sm text-muted-foreground">
             Expertises avec un niveau ≥ {MIN_GRADE}
           </p>

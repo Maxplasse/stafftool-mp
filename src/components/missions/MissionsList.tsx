@@ -1,6 +1,15 @@
-import { Briefcase, Clock, Check, Building2, CheckCircle2, Hourglass } from "lucide-react";
+import { Briefcase, Clock, Check, Building2, CheckCircle2, Hourglass, MoreVertical, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/ui/button";
+import { useState } from "react";
+import { DeleteMissionDialog } from "./DeleteMissionDialog";
 
 interface Mission {
   id: string;
@@ -31,9 +40,12 @@ interface MissionsListProps {
   missions: Mission[];
   isLoading: boolean;
   onMissionSelect: (mission: Mission) => void;
+  onDeleteMission?: (missionId: string) => void;
 }
 
-export function MissionsList({ missions, isLoading, onMissionSelect }: MissionsListProps) {
+export function MissionsList({ missions, isLoading, onMissionSelect, onDeleteMission }: MissionsListProps) {
+  const [missionToDelete, setMissionToDelete] = useState<string | null>(null);
+  
   const getTypeColor = (type: string) => {
     const colors: Record<string, string> = {
       "internal": "bg-blue-100 text-blue-800",
@@ -83,6 +95,21 @@ export function MissionsList({ missions, isLoading, onMissionSelect }: MissionsL
     return labels[status] || { text: status, icon: null };
   };
 
+  const handleConfirmDelete = () => {
+    if (missionToDelete && onDeleteMission) {
+      onDeleteMission(missionToDelete);
+      setMissionToDelete(null);
+    }
+  };
+
+  const handleDeleteClick = (missionId: string) => {
+    setMissionToDelete(missionId);
+  };
+
+  const handleCloseDialog = () => {
+    setMissionToDelete(null);
+  };
+
   if (isLoading) {
     return <div className="p-4">Chargement des missions...</div>;
   }
@@ -91,23 +118,34 @@ export function MissionsList({ missions, isLoading, onMissionSelect }: MissionsL
     return <div className="p-4 text-muted-foreground">Aucune mission pour le moment.</div>;
   }
 
+  // Find the mission being deleted (if any) to display its name in the confirmation dialog
+  const missionBeingDeleted = missionToDelete 
+    ? missions.find(mission => mission.id === missionToDelete) 
+    : null;
+
   return (
     <div className="divide-y">
-      <div className="grid grid-cols-5 p-2 bg-accent/50 font-medium">
-        <div>Mission</div>
-        <div>Client</div>
-        <div>Manager</div>
-        <div>Responsable</div>
-        <div>Consultants assignés</div>
+      <div className="grid grid-cols-12 p-2 bg-accent/50 font-medium">
+        <div className="col-span-3">Mission</div>
+        <div className="col-span-2">Client</div>
+        <div className="col-span-2">Manager</div>
+        <div className="col-span-2">Responsable</div>
+        <div className="col-span-2">Consultants assignés</div>
+        <div className="col-span-1 w-10 text-right pr-2"></div>
       </div>
       
       {missions.map((mission) => (
         <div
           key={mission.id}
-          className="grid grid-cols-5 items-center gap-4 p-4 hover:bg-muted/50 cursor-pointer border-b last:border-0"
-          onClick={() => onMissionSelect(mission)}
+          className="grid grid-cols-12 items-center p-4 hover:bg-muted/50 cursor-pointer border-b last:border-0"
+          onClick={(e) => {
+            // Only select mission if we didn't click on dropdown
+            if (!(e.target as HTMLElement).closest('.dropdown-action')) {
+              onMissionSelect(mission);
+            }
+          }}
         >
-          <div>
+          <div className="col-span-3">
             <div className="font-medium">{mission.label}</div>
             <div className="text-sm text-muted-foreground flex gap-1">
               <span className={`px-1.5 py-0.5 rounded-sm ${getTypeColor(mission.type)} flex items-center`}>
@@ -120,18 +158,18 @@ export function MissionsList({ missions, isLoading, onMissionSelect }: MissionsL
               </span>
             </div>
           </div>
-          <div className="text-sm">
+          <div className="col-span-2 text-sm">
             {mission.clients && Array.isArray(mission.clients) && mission.clients.length > 0
               ? mission.clients.map(client => client.name).join(', ')
               : "-"}
           </div>
-          <div className="text-sm">
+          <div className="col-span-2 text-sm">
             {mission.manager?.full_name || "-"}
           </div>
-          <div className="text-sm">
+          <div className="col-span-2 text-sm">
             {mission.responsable?.full_name || "-"}
           </div>
-          <div className="text-sm">
+          <div className="col-span-2 text-sm">
             {mission.mission_consultants && Array.isArray(mission.mission_consultants) && mission.mission_consultants.length > 0
               ? mission.mission_consultants
                   .filter(mc => mc.consultant)
@@ -139,8 +177,48 @@ export function MissionsList({ missions, isLoading, onMissionSelect }: MissionsL
                   .join(', ')
               : "-"}
           </div>
+          <div 
+            className="col-span-1 text-right pr-2 dropdown-action" 
+            onClick={(e) => e.stopPropagation()}
+          >
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button 
+                  variant="ghost" 
+                  className="h-8 w-8 p-0 dropdown-action"
+                >
+                  <span className="sr-only">Ouvrir le menu</span>
+                  <MoreVertical className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent 
+                align="end"
+                className="dropdown-action"
+              >
+                <DropdownMenuItem 
+                  className="text-destructive focus:text-destructive dropdown-action"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDeleteClick(mission.id);
+                  }}
+                >
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  <span>Supprimer</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
       ))}
+
+      {/* Confirmation dialog */}
+      <DeleteMissionDialog
+        isOpen={!!missionToDelete}
+        onClose={handleCloseDialog}
+        onConfirm={handleConfirmDelete}
+        missionName={missionBeingDeleted?.label}
+        missionId={missionToDelete || ""}
+      />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Sheet,
   SheetContent,
@@ -68,6 +68,7 @@ export default function Missions() {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [viewFilter, setViewFilter] = useState<ViewFilter>('all');
+  const queryClient = useQueryClient();
 
   // Generate years (current year, previous year, and year before)
   const currentYear = new Date().getFullYear();
@@ -263,6 +264,43 @@ export default function Missions() {
     });
   };
 
+  // Add a function to handle mission deletion
+  const handleDeleteMission = async (missionId: string) => {
+    try {
+      // Call the Supabase RPC function to delete the mission and all related records
+      const { error } = await supabase.rpc('delete_mission_cascade', {
+        p_mission_id: missionId
+      });
+      
+      if (error) {
+        console.error('Error deleting mission:', error);
+        toast({
+          title: "Erreur",
+          description: "Une erreur est survenue lors de la suppression de la mission",
+          variant: "destructive",
+        });
+        return;
+      }
+      
+      toast({
+        title: "Mission supprimée",
+        description: "La mission a été supprimée avec succès",
+      });
+      
+      // Refresh the mission list
+      queryClient.invalidateQueries({
+        queryKey: ['missions'],
+      });
+    } catch (error) {
+      console.error('Error deleting mission:', error);
+      toast({
+        title: "Erreur",
+        description: "Une erreur est survenue lors de la suppression de la mission",
+        variant: "destructive",
+      });
+    }
+  };
+
   return (
     <Layout>
       <div className="animate-fade-in space-y-8 p-6">
@@ -338,6 +376,7 @@ export default function Missions() {
                 setSelectedMission(mission);
                 setDetailsOpen(true);
               }}
+              onDeleteMission={handleDeleteMission}
             />
           </div>
         )}
