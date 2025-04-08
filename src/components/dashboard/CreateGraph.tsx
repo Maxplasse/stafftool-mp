@@ -1,11 +1,12 @@
 import { Button } from "@/components/ui/button";
-import { PlusCircle } from "lucide-react";
+import { PlusCircle, Info } from "lucide-react";
 import { useState, useEffect, useMemo } from "react";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
 } from "@/components/ui/dialog";
 import { useGraphSelection } from "@/contexts/GraphSelectionContext";
 import {
@@ -19,22 +20,31 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import { kpiGroups } from "./KPITable";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 const months = ["Janv.", "Fév.", "Mars", "Avril", "Mai", "Juin", "Juillet", "Aout", "Sept.", "Oct.", "Nov.", "Dec."];
 
 export default function CreateGraph() {
   const { isSelecting, setIsSelecting, selectedRows } = useGraphSelection();
   const [showGraph, setShowGraph] = useState(false);
+  const [showInstructions, setShowInstructions] = useState(false);
 
   const startSelection = () => {
-    setIsSelecting(true);
-    document.body.classList.add('selecting-mode');
+    // Reset any previous selection
+    setIsSelecting(false);
+    setTimeout(() => {
+      setIsSelecting(true);
+      document.body.classList.add('selecting-mode');
+      setShowInstructions(true);
+      setShowGraph(false);
+    }, 10);
   };
 
   const resetSelection = () => {
     setIsSelecting(false);
     document.body.classList.remove('selecting-mode');
     setShowGraph(false);
+    setShowInstructions(false);
   };
 
   // Find the selected metrics data
@@ -59,22 +69,10 @@ export default function CreateGraph() {
   useEffect(() => {
     if (selectedRows.length === 2) {
       setShowGraph(true);
+      setShowInstructions(false);
       document.body.classList.remove('selecting-mode');
     }
   }, [selectedRows]);
-
-  if (!showGraph) {
-    return (
-      <Button 
-        onClick={startSelection}
-        className="flex items-center gap-2"
-        disabled={isSelecting}
-      >
-        <PlusCircle className="h-4 w-4" />
-        Créer graph
-      </Button>
-    );
-  }
 
   return (
     <>
@@ -87,6 +85,31 @@ export default function CreateGraph() {
         Créer graph
       </Button>
 
+      {/* Instructions Dialog */}
+      <Dialog open={showInstructions} onOpenChange={setShowInstructions}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Comment créer un graphique</DialogTitle>
+            <DialogDescription>
+              Suivez ces étapes pour créer un graphique comparatif
+            </DialogDescription>
+          </DialogHeader>
+          <Alert className="bg-blue-50 border-blue-200">
+            <Info className="h-5 w-5 text-blue-500" />
+            <AlertTitle>Instructions</AlertTitle>
+            <AlertDescription className="mt-2">
+              <ol className="list-decimal pl-5 space-y-2">
+                <li>Sélectionnez un premier indicateur dans le tableau en cliquant sur sa ligne</li>
+                <li>Sélectionnez un deuxième indicateur différent</li>
+                <li>Le graphique comparatif apparaîtra automatiquement</li>
+              </ol>
+              <p className="mt-3 text-sm font-medium">Vous devez sélectionner exactement deux indicateurs pour créer un graphique.</p>
+            </AlertDescription>
+          </Alert>
+        </DialogContent>
+      </Dialog>
+
+      {/* Graph Dialog */}
       <Dialog open={showGraph} onOpenChange={resetSelection}>
         <DialogContent className="max-w-3xl">
           <DialogHeader>

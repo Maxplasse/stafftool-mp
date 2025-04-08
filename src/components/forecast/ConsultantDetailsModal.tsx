@@ -191,7 +191,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-white">
               <tr className="border-b">
-                <th className="text-left p-4">Missions / Absences</th>
+                <th className="text-left p-4">Missions / Absences / Métriques</th>
                 <th className="text-right p-4">TJM</th>
                 {months.map(month => (
                   <th key={month} className="text-right p-4">{month}</th>
@@ -224,85 +224,85 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                   })}
                 </tr>
               ))}
+              
+              {/* Metrics section with separator */}
+              <tr className="border-b bg-gray-200">
+                <td colSpan={14} className="py-2 px-4 font-semibold">Métriques</td>
+              </tr>
+              
+              {/* Metrics rows */}
+              <tr className="border-b hover:bg-gray-50">
+                <td className="p-4 font-medium">Jours ouvrés</td>
+                <td className="text-right p-4">-</td>
+                {metrics.workingDays.map((days, i) => (
+                  <td key={i} className="text-right p-4">{days}</td>
+                ))}
+              </tr>
+              <tr className="border-b hover:bg-gray-50">
+                <td className="p-4 font-medium">Jours déclarés</td>
+                <td className="text-right p-4">-</td>
+                {metrics.totalDaysDeclared.map((days, i) => (
+                  <td key={i} className="text-right p-4">{days.toFixed(1)}</td>
+                ))}
+              </tr>
+              <tr className="border-b hover:bg-gray-50">
+                <td className="p-4 font-medium">Jours facturés</td>
+                <td className="text-right p-4">-</td>
+                {metrics.totalDaysBilled.map((days, i) => (
+                  <td key={i} className="text-right p-4">{days.toFixed(1)}</td>
+                ))}
+              </tr>
+              <tr className="border-b hover:bg-gray-50">
+                <td className="p-4 font-medium">Absences</td>
+                <td className="text-right p-4">-</td>
+                {metrics.absenceDays.map((days, i) => (
+                  <td key={i} className="text-right p-4">{days > 0 ? days.toFixed(1) : '-'}</td>
+                ))}
+              </tr>
+              <tr className="border-b hover:bg-gray-50">
+                <td className="p-4 font-medium">Inter-contrat</td>
+                <td className="text-right p-4">-</td>
+                {metrics.intercontractDays.map((days, i) => (
+                  <td key={i} className="text-right p-4">{days.toFixed(1)}</td>
+                ))}
+              </tr>
+              <tr className="border-b hover:bg-gray-50">
+                <td className="p-4 font-medium">Taux de staffing</td>
+                <td className="text-right p-4">-</td>
+                {metrics.staffingRate.map((rate, i) => (
+                  <td key={i} className="text-right p-4">{rate.toFixed(1)}%</td>
+                ))}
+              </tr>
+              <tr className="border-b hover:bg-gray-50">
+                <td className="p-4 font-medium">Taux de facturation (hors pipe)</td>
+                <td className="text-right p-4">-</td>
+                {metrics.billingRateWithoutPipe.map((rate, i) => (
+                  <td key={i} className="text-right p-4">{rate.toFixed(1)}%</td>
+                ))}
+              </tr>
+              <tr className="border-b hover:bg-gray-50">
+                <td className="p-4 font-medium">Taux de facturation (avec pipe)</td>
+                <td className="text-right p-4">-</td>
+                {metrics.billingRateWithPipe.map((rate, i) => (
+                  <td key={i} className="text-right p-4">{rate.toFixed(1)}%</td>
+                ))}
+              </tr>
+              <tr className="border-b hover:bg-gray-50">
+                <td className="p-4 font-medium">Taux d'invoice (hors pipe)</td>
+                <td className="text-right p-4">-</td>
+                {metrics.invoicingRateWithoutPipe.map((rate, i) => (
+                  <td key={i} className="text-right p-4">{rate.toFixed(1)}%</td>
+                ))}
+              </tr>
+              <tr className="border-b hover:bg-gray-50">
+                <td className="p-4 font-medium">Taux d'invoice (avec pipe)</td>
+                <td className="text-right p-4">-</td>
+                {metrics.invoicingRateWithPipe.map((rate, i) => (
+                  <td key={i} className="text-right p-4">{rate.toFixed(1)}%</td>
+                ))}
+              </tr>
             </tbody>
           </table>
-          
-          {/* Metrics Table added after missions */}
-          <div className="mt-8 mb-4">
-            <h3 className="font-medium text-lg mb-2">Métriques</h3>
-            <table className="w-full text-sm border-collapse">
-              <thead className="bg-gray-100">
-                <tr>
-                  <th className="border p-2 text-left">Métrique</th>
-                  {months.map((m, i) => (
-                    <th key={i} className="border p-2 text-center">{m}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td className="border p-2 font-medium">Jours ouvrés</td>
-                  {metrics.workingDays.map((days, i) => (
-                    <td key={i} className="border p-2 text-center">{days}</td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="border p-2 font-medium">Jours déclarés</td>
-                  {metrics.totalDaysDeclared.map((days, i) => (
-                    <td key={i} className="border p-2 text-center">{days.toFixed(1)}</td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="border p-2 font-medium">Jours facturés</td>
-                  {metrics.totalDaysBilled.map((days, i) => (
-                    <td key={i} className="border p-2 text-center">{days.toFixed(1)}</td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="border p-2 font-medium">Absences</td>
-                  {metrics.absenceDays.map((days, i) => (
-                    <td key={i} className="border p-2 text-center">{days > 0 ? days.toFixed(1) : '-'}</td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="border p-2 font-medium">Inter-contrat</td>
-                  {metrics.intercontractDays.map((days, i) => (
-                    <td key={i} className="border p-2 text-center">{days.toFixed(1)}</td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="border p-2 font-medium">Taux de staffing</td>
-                  {metrics.staffingRate.map((rate, i) => (
-                    <td key={i} className="border p-2 text-center">{rate.toFixed(1)}%</td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="border p-2 font-medium">Taux de facturation (hors pipe)</td>
-                  {metrics.billingRateWithoutPipe.map((rate, i) => (
-                    <td key={i} className="border p-2 text-center">{rate.toFixed(1)}%</td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="border p-2 font-medium">Taux de facturation (avec pipe)</td>
-                  {metrics.billingRateWithPipe.map((rate, i) => (
-                    <td key={i} className="border p-2 text-center">{rate.toFixed(1)}%</td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="border p-2 font-medium">Taux d'invoice (hors pipe)</td>
-                  {metrics.invoicingRateWithoutPipe.map((rate, i) => (
-                    <td key={i} className="border p-2 text-center">{rate.toFixed(1)}%</td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="border p-2 font-medium">Taux d'invoice (avec pipe)</td>
-                  {metrics.invoicingRateWithPipe.map((rate, i) => (
-                    <td key={i} className="border p-2 text-center">{rate.toFixed(1)}%</td>
-                  ))}
-                </tr>
-              </tbody>
-            </table>
-          </div>
         </div>
       </DialogContent>
     </Dialog>
