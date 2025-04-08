@@ -2195,7 +2195,7 @@ export function MissionDetailsDialog({
             Créez un nouveau coût refacturable pour cette mission
           </DialogDescription>
           
-          <div className="grid gap-4 py-4">
+          <div className="grid gap-2 py-4">
             <div className="space-y-2">
               <Label htmlFor="cost-label">Libellé</Label>
               <Input

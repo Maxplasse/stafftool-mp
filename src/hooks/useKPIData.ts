@@ -542,12 +542,147 @@ export function useKPIData(teamId: string | null, year: number) {
           ? Math.round(CAVAYearTotal / yearlyBillableDays)
           : 0;
 
+        // Calculate varCum /cibleCA (cumulative variance from target)
+        let cumulativeVariance = 0;
+        const varCum = monthlyCACible.map((target, index) => {
+          const cava = monthlyCAVA[index];
+          // Calculate difference in thousands of euros (k€)
+          // Negative value means we're below target
+          const monthlyDiff = -Math.round((target - cava) / 1000);
+          // Add to running total
+          cumulativeVariance += monthlyDiff;
+          return cumulativeVariance;
+        });
+
+        // Calculate Pipe Pondéré (Weighted Pipeline)
+        console.log('==== PIPELINE CALCULATION DEBUG ====');
+        console.log('Total missions data length:', missionsData.length);
+        
+        const monthlyPipelineRevenue = Array(12).fill(0); // Store the raw pipeline revenue per month
+        
+        // First, calculate the raw pipeline revenue per month
+        missionsData
+          .filter(mission => {
+            // Only include pipeline missions
+            if (mission.status !== 'pipeline') {
+              return false;
+            }
+            // Skip if not the right team
+            if (teamName && mission.profiles?.[0]?.team !== teamName) {
+              return false;
+            }
+            return true;
+          })
+          .forEach(mission => {
+            const monthlyDays = typeof mission.monthly_days === 'string' 
+              ? JSON.parse(mission.monthly_days) 
+              : mission.monthly_days;
+            
+            if (!monthlyDays || !Array.isArray(monthlyDays)) {
+              console.log(`Skipping mission with invalid monthly_days:`, mission.mission?.id);
+              return;
+            }
+            
+            // Process each month entry in the monthlyDays array
+            monthlyDays.forEach(monthData => {
+              if (!monthData.month || !monthData.days) return;
+              
+              // Extract the month index (0-11) from the month string (format: "YYYY-MM")
+              const dateMatch = monthData.month.match(/^(\d{4})-(\d{1,2})$/);
+              if (!dateMatch) return;
+              
+              const entryYear = parseInt(dateMatch[1]);
+              const entryMonth = parseInt(dateMatch[2]) - 1; // 0-based month index
+              
+              // Skip if not the requested year
+              if (entryYear !== year) return;
+              
+              // Get the days and tjm
+              const days = parseFloat(String(monthData.days).replace(',', '.'));
+              const tjm = monthData.tjm ?? mission.daily_rate; // Use month-specific TJM if available
+              
+              // Calculate raw pipeline revenue
+              const revenue = days * tjm;
+              monthlyPipelineRevenue[entryMonth] += revenue;
+              
+              console.log(`Pipeline mission ${mission.mission?.id}: Month=${monthData.month}, Days=${days}, TJM=${tjm}, Revenue=${revenue}`);
+            });
+          });
+        
+        console.log('Monthly raw pipeline revenue:', monthlyPipelineRevenue);
+        
+        // Apply weighting factor and convert to thousands (k€)
+        const weight = 0.8; // Pipeline weighting factor
+        const pipePondere = monthlyPipelineRevenue.map((revenue, index) => {
+          const weightedValue = Math.round((revenue * weight) / 1000); // Convert to thousands and apply weight
+          console.log(`Month ${index + 1}: Raw=${revenue}€, Weighted=${revenue * weight}€, Final=${weightedValue}k€`);
+          return weightedValue;
+        });
+
+        console.log('Final pipePondere values (k€):', pipePondere);
+        console.log('==== END PIPELINE CALCULATION DEBUG ====');
+
+        // Calculate CA + PipeP
+        console.log('==== CA + PIPE CALCULATION DEBUG ====');
+        const caPlusPipeP = monthlyCAVA.map((cava, index) => {
+          // Convert CAVA to thousands (k€) for consistency with pipePondere
+          const cavaInK = Math.round(cava / 1000);
+          const pipeValue = pipePondere[index];
+          const total = cavaInK + pipeValue;
+          
+          console.log(`Month ${index+1}: CAVA=${cavaInK}k€, Pipe=${pipeValue}k€, Total=${total}k€`);
+          return total;
+        });
+
+        // Calculate CA + PipeP %
+        const caPlusPipePPercent = monthlyCACible.map((target, index) => {
+          // Convert back to euros for percentage calculation
+          const combinedValue = caPlusPipeP[index] * 1000;
+          const percentage = target > 0 ? Math.round((combinedValue / target) * 100) : 0;
+          
+          console.log(`Month ${index+1}: Combined=${combinedValue}€, Target=${target}€, Percentage=${percentage}%`);
+          return percentage;
+        });
+        console.log('==== END CA + PIPE CALCULATION DEBUG ====');
+
+        // For yearly totals
+        const varCumYearly = 0; // Usually this is 0 for the year total
+        const pipePondereYearly = pipePondere.reduce((sum, val) => sum + val, 0);
+        const caPlusPipePYearly = caPlusPipeP.reduce((sum, val) => sum + val, 0);
+        
+        // For yearly percentage, convert values back to euros for percentage calculation
+        const CAVAInK = Math.round(CAVAYearTotal / 1000); // CAVA in thousands
+        const yearlyTotalInK = CAVAInK + pipePondereYearly; // Total in thousands
+        const yearlyTotalInEuros = yearlyTotalInK * 1000; // Convert back to euros
+        
+        const caPlusPipePPercentYearly = CACibleYearTotal > 0 ? 
+          Math.round((yearlyTotalInEuros / CACibleYearTotal) * 100) : 0;
+          
+        // Log yearly totals
+        console.log('==== YEARLY TOTALS ====');
+        console.log('Yearly CAVA:', CAVAYearTotal, '€ =', Math.round(CAVAYearTotal / 1000), 'k€');
+        console.log('Yearly Pipe Pondéré:', pipePondereYearly, 'k€');
+        console.log('Yearly CA + PipeP:', yearlyTotalInK, 'k€ =', yearlyTotalInEuros, '€');
+        console.log('Yearly CA Cible:', CACibleYearTotal, '€');
+        console.log('Yearly CA + PipeP %:', caPlusPipePPercentYearly, '%');
+        console.log('==== END YEARLY TOTALS ====');
+
         // Calculate revenue per consultant (Revenue par CLT)
         const monthlyRevenuePerConsultant = monthlyCAVA.map((revenue, index) => {
           // Use NB CR HA when no team is selected, otherwise use NB Collab Réel
           const nbCRHA = Math.max(0, monthlyConsultants[index] - 3);
-          const divisor = teamId === null ? nbCRHA : monthlyConsultants[index];
-          return divisor > 0 ? Math.round(revenue / divisor) : 0;
+          const baseConsultantCount = teamId === null ? nbCRHA : monthlyConsultants[index];
+          const result = baseConsultantCount > 0 ? Math.round(revenue / baseConsultantCount) : 0;
+          
+          // Debug log for January 2025
+          if (year === 2025 && index === 0) {
+            console.log('===== January 2025 Revenue par CLT (Standard) Calculation =====');
+            console.log('CAVA:', revenue);
+            console.log('Base Consultant Count:', baseConsultantCount);
+            console.log('Calculation:', `${revenue} / ${baseConsultantCount} = ${result}`);
+          }
+          
+          return result;
         });
 
         // Calculate new Revenue par CLT with absence adjustment
@@ -559,12 +694,29 @@ export function useKPIData(teamId: string | null, year: number) {
           // Use NB CR HA when no team is selected, otherwise use NB Collab Réel
           const nbCRHA = Math.max(0, monthlyConsultants[index] - 3);
           const baseConsultantCount = teamId === null ? nbCRHA : monthlyConsultants[index];
-          // Adjust for absences
-          const adjustedConsultantCount = Math.max(0, baseConsultantCount - (absenceDays / workingDays));
-          return adjustedConsultantCount > 0 ? Math.round(revenue / adjustedConsultantCount) : 0;
+          
+          // Calculate the effective consultant count by subtracting absence FTE
+          const absenceFTE = absenceDays / workingDays;
+          const effectiveConsultantCount = Math.max(0, baseConsultantCount - absenceFTE);
+          
+          const result = effectiveConsultantCount > 0 ? Math.round(revenue / effectiveConsultantCount) : 0;
+          
+          // Debug log for January 2025
+          if (year === 2025 && index === 0) {
+            console.log('===== January 2025 Revenue par CLT (new) Calculation =====');
+            console.log('CAVA:', revenue);
+            console.log('Base Consultant Count:', baseConsultantCount);
+            console.log('Working Days:', workingDays);
+            console.log('Absence Days:', absenceDays);
+            console.log('Absence FTE:', absenceFTE);
+            console.log('Effective Consultant Count:', effectiveConsultantCount);
+            console.log('Calculation:', `${revenue} / ${effectiveConsultantCount} = ${result}`);
+          }
+          
+          return result;
         });
 
-        // Yearly average calculation with absence adjustment
+        // Yearly average calculation for Revenue par CLT
         const yearlyRevenuePerConsultant = consultantYearTotal > 0 
           ? Math.round(CAVAYearTotal / (teamId === null ? Math.max(0, consultantYearTotal - 3) : consultantYearTotal))
           : 0;
@@ -588,10 +740,22 @@ export function useKPIData(teamId: string | null, year: number) {
           }
         }, 0) || 0;
 
-        const yearlyConsultantCount = teamId === null ? Math.max(0, consultantYearTotal - 3) : consultantYearTotal;
-        const yearlyRevenuePerConsultantNew = yearlyConsultantCount > 0 
-          ? Math.round(CAVAYearTotal / (yearlyConsultantCount - (yearlyAbsenceDays / yearlyWorkingDays)))
+        // Yearly calculation for Revenue par CLT (new)
+        const yearlyAbsenceFTE = yearlyAbsenceDays / yearlyWorkingDays;
+        const yearlyEffectiveConsultantCount = Math.max(0, (teamId === null ? Math.max(0, consultantYearTotal - 3) : consultantYearTotal) - yearlyAbsenceFTE);
+        const yearlyRevenuePerConsultantNew = yearlyEffectiveConsultantCount > 0 
+          ? Math.round(CAVAYearTotal / yearlyEffectiveConsultantCount)
           : 0;
+
+        // Debug log for yearly calculation
+        console.log('===== Yearly Revenue par CLT (new) Calculation =====');
+        console.log('Yearly CAVA:', CAVAYearTotal);
+        console.log('Yearly Base Consultant Count:', (teamId === null ? Math.max(0, consultantYearTotal - 3) : consultantYearTotal));
+        console.log('Yearly Working Days:', yearlyWorkingDays);
+        console.log('Yearly Absence Days:', yearlyAbsenceDays);
+        console.log('Yearly Absence FTE:', yearlyAbsenceFTE);
+        console.log('Yearly Effective Consultant Count:', yearlyEffectiveConsultantCount);
+        console.log('Calculation:', `${CAVAYearTotal} / ${yearlyEffectiveConsultantCount} = ${yearlyRevenuePerConsultantNew}`);
 
         // Calculate monthly absence days
         const monthlyAbsenceDays = Array(12).fill(0).map((_, index) => {
@@ -618,7 +782,11 @@ export function useKPIData(teamId: string | null, year: number) {
           caCible: [...monthlyCACible, CACibleYearTotal],
           tauxFacturationHorsPipe: [...monthlyRates.map(r => r.withoutPipe), yearlyRates.withoutPipe],
           tauxFacturationAvecPipe: [...monthlyRates.map(r => r.withPipe), yearlyRates.withPipe],
-          tauxProd: [...monthlyRates.map(r => r.prod), yearlyRates.prod]
+          tauxProd: [...monthlyRates.map(r => r.prod), yearlyRates.prod],
+          varCum: [...varCum, varCumYearly],
+          pipePondere: [...pipePondere, pipePondereYearly],
+          caPlusPipeP: [...caPlusPipeP, yearlyTotalInK],
+          caPlusPipePPercent: [...caPlusPipePPercent, caPlusPipePPercentYearly]
         };
       } catch (error) {
         console.error("Error in useKPIData:", error);

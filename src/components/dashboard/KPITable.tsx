@@ -60,6 +60,10 @@ export const kpiGroups: KPIGroup[] = [
       { name: "Taux de facturation hors pipe", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
       { name: "Taux de facturation avec pipe", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
       { name: "Taux de prod", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+      { name: "varCum /cibleCA", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+      { name: "Pipe Pondéré", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+      { name: "CA + PipeP", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+      { name: "CA + PipeP %", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
     ],
   },
 ];
@@ -89,6 +93,10 @@ interface KPIData {
     }>;
   }>;
   revenueCLTNew: number[];
+  varCum: number[];
+  pipePondere: number[];
+  caPlusPipeP: number[];
+  caPlusPipePPercent: number[];
 }
 
 interface KPITableProps {
@@ -199,6 +207,18 @@ export function KPITable({ teamId, year }: KPITableProps) {
             if (metric.name === "Taux de prod") {
               return { ...metric, values: kpiData.tauxProd || metric.values };
             }
+            if (metric.name === "varCum /cibleCA") {
+              return { ...metric, values: kpiData.varCum || metric.values };
+            }
+            if (metric.name === "Pipe Pondéré") {
+              return { ...metric, values: kpiData.pipePondere || metric.values };
+            }
+            if (metric.name === "CA + PipeP") {
+              return { ...metric, values: kpiData.caPlusPipeP || metric.values };
+            }
+            if (metric.name === "CA + PipeP %") {
+              return { ...metric, values: kpiData.caPlusPipePPercent || metric.values };
+            }
             return metric;
           })
         };
@@ -217,7 +237,7 @@ export function KPITable({ teamId, year }: KPITableProps) {
   const formatValue = (value: number | string, metricName: string) => {
     if (typeof value === "number") {
       // Regular percentage for CA%
-      if (metricName === "CA%") {
+      if (metricName === "CA%" || metricName === "CA + PipeP %") {
         return `${value}%`;
       }
       // Red percentage for new rate metrics
