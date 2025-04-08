@@ -184,6 +184,80 @@ export function MissionDetailsDialog({
     }
   };
 
+  const handleReject = async () => {
+    try {
+      if (!consultantId || !month) return;
+
+      console.log('Starting rejection for:', { consultantId, month });
+
+      // Get all CRAs for this consultant that are in 'soumis' status
+      const { data: cras, error: fetchError } = await supabase
+        .from('cra')
+        .select('id, status, days_values, mission_id')
+        .eq('user_id', consultantId)
+        .eq('status', 'soumis');
+
+      if (fetchError) {
+        console.error('Fetch error:', fetchError);
+        throw fetchError;
+      }
+
+      console.log('Found CRAs before filtering:', cras);
+
+      // Filter CRAs that have days in this month
+      const relevantCRAs = cras?.filter(cra => {
+        const daysInMonth = Object.entries(cra.days_values || {})
+          .filter(([date]) => date.startsWith(month))
+          .reduce((sum, [_, value]) => sum + Number(value), 0);
+        return daysInMonth > 0;
+      });
+
+      console.log('Relevant CRAs to reject:', relevantCRAs);
+
+      if (!relevantCRAs?.length) {
+        toast({
+          title: "Aucun CRA à refuser",
+          description: "Aucun CRA n'a été trouvé pour ce mois.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      // Update each CRA individually to better track errors
+      for (const cra of relevantCRAs) {
+        console.log('Rejecting CRA:', cra.id);
+        const { error: updateError } = await supabase
+          .from('cra')
+          .update({ status: 'en_cours' })
+          .eq('id', cra.id)
+          .eq('status', 'soumis'); // Extra safety check
+
+        if (updateError) {
+          console.error('Update error for CRA', cra.id, ':', updateError);
+          throw updateError;
+        }
+      }
+
+      toast({
+        title: "CRAs refusés",
+        description: `${relevantCRAs.length} CRA(s) ont été refusés et peuvent être modifiés.`,
+      });
+
+      // Invalidate queries to refresh the data
+      await queryClient.invalidateQueries({ queryKey: ['missions'] });
+      await queryClient.invalidateQueries({ queryKey: ['cra-status'] });
+      await queryClient.invalidateQueries({ queryKey: ['mission-details'] });
+      onClose();
+    } catch (error) {
+      console.error('Error rejecting CRAs:', error);
+      toast({
+        title: "Erreur",
+        description: "Impossible de refuser les CRAs.",
+        variant: "destructive",
+      });
+    }
+  };
+
   const [year, monthNum] = month?.split('-') || [];
   
   const { data: missionDetails } = useQuery<MissionDetails>({
@@ -261,10 +335,10 @@ export function MissionDetailsDialog({
         const monthData = mission.monthly_days.find(md => md.month === month)!;
         return {
           id: mission.id,
-          missionName: mission.mission.label,
-          clientName: mission.mission.client.name,
+          missionName: (mission.mission as any).label,
+          clientName: (mission.mission as any).client.name,
           plannedDays: monthData.days,
-          reportedDays: reportedDaysPerMission.get(mission.mission.id) || 0,
+          reportedDays: reportedDaysPerMission.get((mission.mission as any).id) || 0,
           isAbsence: false
         };
       }) || [];
@@ -358,9 +432,14 @@ export function MissionDetailsDialog({
               Fermer
             </Button>
             {craStatus === 'soumis' && (
-              <Button onClick={handleValidate} variant="default">
-                Valider
-              </Button>
+              <>
+                <Button onClick={handleReject} variant="destructive">
+                  Refuser
+                </Button>
+                <Button onClick={handleValidate} variant="default">
+                  Valider
+                </Button>
+              </>
             )}
           </div>
         </DialogFooter>

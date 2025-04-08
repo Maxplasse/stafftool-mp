@@ -86,7 +86,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
       // Query similar to useActivitiesData
       const { data, error } = await supabase
         .from('cra')
-        .select('days_values, date, status')  // Also select status
+        .select('days_values, date, status, id')  // Added id to the selection
         .eq('mission_id', mission.id)
         .eq('user_id', session.user.id)
         .gte('date', `${year}-${String(month).padStart(2, '0')}-01`)  // Use date range instead
@@ -101,7 +101,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
   });
 
   // Determine if month is locked (submitted or validated)
-  const isMonthLocked = monthStatus === 'soumis' || monthStatus === 'valide';
+  const isMonthLocked = craData?.status === 'soumis' || craData?.status === 'valide';
 
   // Add a query for other missions' CRAs
   const { data: otherCRAs } = useQuery({
@@ -460,11 +460,13 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
         </DialogHeader>
         
         {isMonthLocked && (
-          <Alert className="mb-4">
-            <AlertCircle className="h-4 w-4" />
-            <AlertDescription>
-              Ce mois a déjà été {monthStatus === 'soumis' ? 'soumis' : 'validé'} et ne peut plus être modifié.
-            </AlertDescription>
+          <Alert variant="destructive" className="my-3">
+            <div className="flex items-center space-x-2">
+              <AlertCircle className="h-4 w-4" />
+              <AlertDescription>
+                Ce CRA a déjà été {craData?.status === 'soumis' ? 'soumis' : 'validé'} et ne peut plus être modifié.
+              </AlertDescription>
+            </div>
           </Alert>
         )}
         

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog } from "@/components/ui/dialog";
@@ -29,29 +29,88 @@ const months = [
   "Juillet", "Aout", "Sept.", "Octobre", "Nov.", "Déc."
 ];
 
+// Christophe's email for identification
+const CHRISTOPHE_EMAIL = "christophe.pelletier@digilityx.com";
+
 export default function Approbation() {
   const [selectedConsultant, setSelectedConsultant] = useState<string | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState(currentYear);
+  const [selectedTeam, setSelectedTeam] = useState<string | null>(null);
+  const [isChristophe, setIsChristophe] = useState(false);
+  const [teams, setTeams] = useState<any[]>([]);
+
+  // Check if current user is Christophe
+  useEffect(() => {
+    const checkCurrentUser = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data } = await supabase
+          .from('profiles')
+          .select('email')
+          .eq('id', user.id)
+          .single();
+        
+        if (data?.email === CHRISTOPHE_EMAIL) {
+          setIsChristophe(true);
+          
+          // Fetch teams for Christophe
+          const { data: teamsData } = await supabase
+            .from('teams')
+            .select('id, name')
+            .order('name');
+          
+          if (teamsData) {
+            setTeams(teamsData);
+          }
+        }
+      }
+    };
+    
+    checkCurrentUser();
+  }, []);
 
   const { data: managedConsultants, error } = useQuery({
-    queryKey: ["managed-consultants", selectedYear],
+    queryKey: ["managed-consultants", selectedYear, selectedTeam],
     queryFn: async () => {
       try {
         const { data: { user } } = await supabase.auth.getUser();
+        const currentDate = new Date().toISOString().split('T')[0];
         
-        // Get managed consultants
+        // Get current user profile
         const { data: currentUserProfile } = await supabase
           .from('profiles')
-          .select('managed')
+          .select('managed, email')
           .eq('id', user.id)
           .single();
+        
+        // Different logic for Christophe vs regular managers
+        let profilesQuery;
+        
+        if (currentUserProfile?.email === CHRISTOPHE_EMAIL) {
+          // For Christophe, get all profiles belonging to teams, not just consultants
+          profilesQuery = supabase
+            .from('profiles')
+            .select('id, full_name, team, departure_date')
+            .or(`departure_date.gt.${currentDate},departure_date.is.null`); // Only active profiles
+          
+          // Apply team filter if selected
+          if (selectedTeam) {
+            profilesQuery.eq('team', selectedTeam);
+          }
+        } else {
+          // For regular managers, get only their managed consultants
+          profilesQuery = supabase
+            .from('profiles')
+            .select('id, full_name, departure_date')
+            .in('id', currentUserProfile?.managed || [])
+            .or(`departure_date.gt.${currentDate},departure_date.is.null`); // Only active consultants
+        }
 
-        const { data: profiles, error: profilesError } = await supabase
-          .from('profiles')
-          .select('id, full_name')
-          .in('id', currentUserProfile?.managed || []);
+        const { data: profiles, error: profilesError } = await profilesQuery;
+        
+        if (profilesError) throw profilesError;
 
         // For each consultant, get their CRAs for the year
         const consultantsWithStatus = await Promise.all(profiles?.map(async (consultant) => {
@@ -120,19 +179,42 @@ export default function Approbation() {
             </TabsTrigger>
           </TabsList>
 
-          <Select
-            value={selectedYear.toString()}
-            onValueChange={(value) => setSelectedYear(parseInt(value))}
-          >
-            <SelectTrigger className="w-[100px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={(currentYear - 1).toString()}>{currentYear - 1}</SelectItem>
-              <SelectItem value={currentYear.toString()}>{currentYear}</SelectItem>
-              <SelectItem value={(currentYear + 1).toString()}>{currentYear + 1}</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="flex items-center gap-4">
+            {/* Team filter for Christophe */}
+            {isChristophe && (
+              <Select
+                value={selectedTeam || "all"}
+                onValueChange={(value) => setSelectedTeam(value === "all" ? null : value)}
+              >
+                <SelectTrigger className="w-[180px]">
+                  <SelectValue placeholder="Toutes les équipes" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Toutes les équipes</SelectItem>
+                  {teams.map((team) => (
+                    <SelectItem key={team.id} value={team.name.toLowerCase()}>
+                      {team.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            
+            {/* Year selector */}
+            <Select
+              value={selectedYear.toString()}
+              onValueChange={(value) => setSelectedYear(parseInt(value))}
+            >
+              <SelectTrigger className="w-[100px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={(currentYear - 1).toString()}>{currentYear - 1}</SelectItem>
+                <SelectItem value={currentYear.toString()}>{currentYear}</SelectItem>
+                <SelectItem value={(currentYear + 1).toString()}>{currentYear + 1}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
         <TabsContent value="cra">

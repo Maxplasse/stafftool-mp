@@ -389,41 +389,12 @@ export function useKPIData(teamId: string | null, year: number) {
 
         const CAVAYearTotal = monthlyCAVA.reduce((sum, revenue) => sum + revenue, 0);
 
-        // First calculate working days
-        const monthlyWorkingDays = months.map((month, index) => {
-          const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-          
-          // Calculate billable days (excluding internal missions and pipeline)
-          return missionsData
-            .filter(mission => {
-              // Skip if not the right team
-              if (teamName && mission.profiles?.team !== teamName) {
-                return false;
-              }
-              // Skip internal missions and pipeline
-              if (mission.mission?.type === 'internal' || mission.status === 'pipeline') {
-                return false;
-              }
-              return true;
-            })
-            .reduce((total, mission) => {
-              const monthlyDays = typeof mission.monthly_days === 'string' 
-                ? JSON.parse(mission.monthly_days) 
-                : mission.monthly_days;
-              return total + (monthlyDays
-                ?.filter(md => md.month === monthStr)
-                ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
-            }, 0);
-        });
+        // Replace the current monthlyWorkingDays calculation with:
+        const monthlyWorkingDays = Array.from({ length: 12 }, (_, monthIndex) => 
+          getWorkingDaysInMonth(year, monthIndex)
+        );
 
-        // Calculate yearly total of billable days
-        const yearlyWorkingDays = monthlyWorkingDays.reduce((sum, days) => sum + days, 0);
-
-        // Calculate CA Cible (fetch from database or use default values)
-        const monthlyCACible = await getRevenueTargets(year, teamName);
-        const CACibleYearTotal = monthlyCACible.reduce((sum, revenue) => sum + revenue, 0);
-
-        // Then calculate rates
+        // Then in the monthlyRates calculation, update the rates calculation:
         const monthlyRates = monthlyWorkingDays.map((workingDays, index) => {
           const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
           
@@ -437,14 +408,9 @@ export function useKPIData(teamId: string | null, year: number) {
           // Calculate billable days (excluding internal missions and pipeline)
           const billableDaysWithoutPipe = missionsData
             .filter(mission => {
-              // Skip if not the right team
-              if (teamName && mission.profiles?.team !== teamName) {
-                return false;
-              }
-              // Skip internal missions and pipeline
-              if (mission.mission?.type === 'internal' || mission.status === 'pipeline') {
-                return false;
-              }
+              if (teamName && mission.profiles?.team !== teamName) return false;
+              if (mission.mission?.type === 'internal') return false;
+              if (mission.status === 'pipeline') return false;
               return true;
             })
             .reduce((total, mission) => {
@@ -456,17 +422,11 @@ export function useKPIData(teamId: string | null, year: number) {
                 ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
             }, 0);
 
-          // Calculate billable days (excluding only internal missions)
+          // Calculate billable days (including pipeline)
           const billableDaysWithPipe = missionsData
             .filter(mission => {
-              // Skip if not the right team
-              if (teamName && mission.profiles?.team !== teamName) {
-                return false;
-              }
-              // Skip internal missions
-              if (mission.mission?.type === 'internal') {
-                return false;
-              }
+              if (teamName && mission.profiles?.team !== teamName) return false;
+              if (mission.mission?.type === 'internal') return false;
               return true;
             })
             .reduce((total, mission) => {
@@ -481,10 +441,7 @@ export function useKPIData(teamId: string | null, year: number) {
           // Calculate all days (including internal missions)
           const allDays = missionsData
             .filter(mission => {
-              // Skip if not the right team
-              if (teamName && mission.profiles?.team !== teamName) {
-                return false;
-              }
+              if (teamName && mission.profiles?.team !== teamName) return false;
               return true;
             })
             .reduce((total, mission) => {
@@ -496,7 +453,7 @@ export function useKPIData(teamId: string | null, year: number) {
                 ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
             }, 0);
 
-          // CHANGED: Use NB CR HA for full view and NB Collab Réel for team view
+          // Use NB CR HA for full view and NB Collab Réel for team view
           const useCollabCount = teamId !== null ? monthlyConsultants[index] : nbCRHA;
           const totalPossibleDays = (workingDays * useCollabCount) - absenceDays;
 
@@ -568,11 +525,11 @@ export function useKPIData(teamId: string | null, year: number) {
 
         // Calculate varCum /cibleCA (cumulative variance from target)
         let cumulativeVariance = 0;
-        const varCum = monthlyCACible.map((target, index) => {
+        const varCum = monthlyRates.map((rate, index) => {
           const cava = monthlyCAVA[index];
           // Calculate difference in thousands of euros (k€)
           // Negative value means we're below target
-          const monthlyDiff = -Math.round((target - cava) / 1000);
+          const monthlyDiff = -Math.round((rate.withoutPipe - cava) / 1000);
           // Add to running total
           cumulativeVariance += monthlyDiff;
           return cumulativeVariance;
@@ -642,6 +599,9 @@ export function useKPIData(teamId: string | null, year: number) {
           console.log(`Month ${index + 1}: Raw=${revenue}€, Weighted=${revenue * weight}€, Final=${weightedValue}k€`);
           return weightedValue;
         });
+        
+        // Calculate the yearly total for pipe pondere
+        const pipePondereYearly = pipePondere.reduce((sum, val) => sum + val, 0);
 
         console.log('Final pipePondere values (k€):', pipePondere);
         console.log('==== END PIPELINE CALCULATION DEBUG ====');
@@ -657,34 +617,39 @@ export function useKPIData(teamId: string | null, year: number) {
           console.log(`Month ${index+1}: CAVA=${cavaInK}k€, Pipe=${pipeValue}k€, Total=${total}k€`);
           return total;
         });
+        
+        // Calculate yearly totals
+        const CAVAInK = Math.round(CAVAYearTotal / 1000); // CAVA in thousands
+        const caPlusPipePYearly = caPlusPipeP.reduce((sum, val) => sum + val, 0);
+        const yearlyTotalInK = CAVAInK + pipePondereYearly; // Total in thousands
+        const yearlyTotalInEuros = yearlyTotalInK * 1000; // Convert back to euros
+        
+        // For yearly variance, it's typically 0
+        const varCumYearly = 0;
 
-        // Calculate CA + PipeP %
+        // Get CA Cible data
+        const monthlyCACible = await getRevenueTargets(year, teamName);
+        const CACibleYearTotal = monthlyCACible.reduce((sum, revenue) => sum + revenue, 0);
+        
+        // Now calculate CA + PipeP % with the correct denominator
         const caPlusPipePPercent = monthlyCACible.map((target, index) => {
-          // Convert back to euros for percentage calculation
+          // Convert caPlusPipeP back to euros for percentage calculation
           const combinedValue = caPlusPipeP[index] * 1000;
           const percentage = target > 0 ? Math.round((combinedValue / target) * 100) : 0;
           
           console.log(`Month ${index+1}: Combined=${combinedValue}€, Target=${target}€, Percentage=${percentage}%`);
           return percentage;
         });
-        console.log('==== END CA + PIPE CALCULATION DEBUG ====');
-
-        // For yearly totals
-        const varCumYearly = 0; // Usually this is 0 for the year total
-        const pipePondereYearly = pipePondere.reduce((sum, val) => sum + val, 0);
-        const caPlusPipePYearly = caPlusPipeP.reduce((sum, val) => sum + val, 0);
         
-        // For yearly percentage, convert values back to euros for percentage calculation
-        const CAVAInK = Math.round(CAVAYearTotal / 1000); // CAVA in thousands
-        const yearlyTotalInK = CAVAInK + pipePondereYearly; // Total in thousands
-        const yearlyTotalInEuros = yearlyTotalInK * 1000; // Convert back to euros
-        
+        // Calculate yearly CA + PipeP %
         const caPlusPipePPercentYearly = CACibleYearTotal > 0 ? 
           Math.round((yearlyTotalInEuros / CACibleYearTotal) * 100) : 0;
           
+        console.log('==== END CA + PIPE CALCULATION DEBUG ====');
+
         // Log yearly totals
         console.log('==== YEARLY TOTALS ====');
-        console.log('Yearly CAVA:', CAVAYearTotal, '€ =', Math.round(CAVAYearTotal / 1000), 'k€');
+        console.log('Yearly CAVA:', CAVAYearTotal, '€ =', CAVAInK, 'k€');
         console.log('Yearly Pipe Pondéré:', pipePondereYearly, 'k€');
         console.log('Yearly CA + PipeP:', yearlyTotalInK, 'k€ =', yearlyTotalInEuros, '€');
         console.log('Yearly CA Cible:', CACibleYearTotal, '€');
@@ -765,7 +730,7 @@ export function useKPIData(teamId: string | null, year: number) {
         }, 0) || 0;
 
         // Yearly calculation for Revenue par CLT (new)
-        const yearlyAbsenceFTE = yearlyAbsenceDays / yearlyWorkingDays;
+        const yearlyAbsenceFTE = yearlyAbsenceDays / monthlyWorkingDays.reduce((sum, days) => sum + days, 0);
         const yearlyEffectiveConsultantCount = Math.max(0, (teamId === null ? Math.max(0, consultantYearTotal - 3) : consultantYearTotal) - yearlyAbsenceFTE);
         const yearlyRevenuePerConsultantNew = yearlyEffectiveConsultantCount > 0 
           ? Math.round(CAVAYearTotal / yearlyEffectiveConsultantCount)
@@ -775,7 +740,7 @@ export function useKPIData(teamId: string | null, year: number) {
         console.log('===== Yearly Revenue par CLT (new) Calculation =====');
         console.log('Yearly CAVA:', CAVAYearTotal);
         console.log('Yearly Base Consultant Count:', (teamId === null ? Math.max(0, consultantYearTotal - 3) : consultantYearTotal));
-        console.log('Yearly Working Days:', yearlyWorkingDays);
+        console.log('Yearly Working Days:', monthlyWorkingDays.reduce((sum, days) => sum + days, 0));
         console.log('Yearly Absence Days:', yearlyAbsenceDays);
         console.log('Yearly Absence FTE:', yearlyAbsenceFTE);
         console.log('Yearly Effective Consultant Count:', yearlyEffectiveConsultantCount);
@@ -800,7 +765,7 @@ export function useKPIData(teamId: string | null, year: number) {
           revenueCLT: [...monthlyRevenuePerConsultant, yearlyRevenuePerConsultant],
           revenueCLTNew: [...monthlyRevenuePerConsultantNew, yearlyRevenuePerConsultantNew],
           tjm: [...monthlyTJM, yearlyTJM],
-          workingDays: [...monthlyWorkingDays, yearlyWorkingDays],
+          workingDays: [...monthlyWorkingDays, monthlyWorkingDays.reduce((sum, days) => sum + days, 0)],
           absenceDays: [...monthlyAbsenceDays, yearlyAbsenceDays],
           cava: [...monthlyCAVA, CAVAYearTotal],
           caCible: [...monthlyCACible, CACibleYearTotal],
@@ -809,7 +774,7 @@ export function useKPIData(teamId: string | null, year: number) {
           tauxProd: [...monthlyRates.map(r => r.prod), yearlyRates.prod],
           varCum: [...varCum, varCumYearly],
           pipePondere: [...pipePondere, pipePondereYearly],
-          caPlusPipeP: [...caPlusPipeP, yearlyTotalInK],
+          caPlusPipeP: [...caPlusPipeP, caPlusPipePYearly],
           caPlusPipePPercent: [...caPlusPipePPercent, caPlusPipePPercentYearly]
         };
       } catch (error) {

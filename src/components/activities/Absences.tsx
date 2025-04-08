@@ -31,6 +31,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 // Constant for monthly accrual rate
 const MONTHLY_ACCRUAL_RATE = 2.08333;
 
+// Current year for dynamic CP labels
+const currentYear = new Date().getFullYear();
+const previousYear = currentYear - 1;
+
 interface AbsencesProps {
   year: number;
   month: number;
@@ -129,6 +133,19 @@ export default function Absences({ year, month }: AbsencesProps) {
       case 'approved': return 'bg-green-100 text-green-800';
       case 'rejected': return 'bg-red-100 text-red-800';
       default: return 'bg-gray-100 text-gray-800';
+    }
+  };
+
+  // Function to get formatted absence type
+  const getFormattedAbsenceType = (type: string) => {
+    switch (type) {
+      case 'holidays_current_year': return `CP ${currentYear}`;
+      case 'holidays_previous_year': return `CP ${previousYear}`;
+      case 'rtt': return 'RTT';
+      case 'sick_leave': return 'Arrêt maladie';
+      case 'exceptional_leave': return 'Congé exceptionnel';
+      case 'unpaid_leave': return 'Congé sans solde';
+      default: return type;
     }
   };
 
@@ -264,6 +281,7 @@ export default function Absences({ year, month }: AbsencesProps) {
               <TableRow>
                 <TableHead>Début</TableHead>
                 <TableHead>Fin</TableHead>
+                <TableHead>Type</TableHead>
                 <TableHead>Statut</TableHead>
               </TableRow>
             </TableHeader>
@@ -275,6 +293,9 @@ export default function Absences({ year, month }: AbsencesProps) {
                   </TableCell>
                   <TableCell>
                     {format(new Date(absence.end_date), 'dd/MM/yyyy')}
+                  </TableCell>
+                  <TableCell>
+                    {getFormattedAbsenceType(absence.type)}
                   </TableCell>
                   <TableCell>
                     <span className={`px-2 py-1 rounded-full text-xs ${getStatusBadgeColor(absence.status)}`}>

@@ -29,12 +29,40 @@ export function CloseMonthDialog({ open, onOpenChange, year, month }: CloseMonth
 
       const monthStr = `${year}-${String(month).padStart(2, '0')}`;
       
-      // Use a raw query with jsonb_object_keys to find CRAs with days in this month
-      const { data: cras, error: fetchError } = await supabase
-        .rpc('get_cras_for_month', {
-          user_id_param: session.user.id,
-          month_str_param: monthStr
-        });
+      // Try to use the get_cras_for_month function, but fall back to direct query if it fails
+      let cras;
+      let fetchError;
+      
+      try {
+        // Try to get CRAs using the RPC function
+        const result = await supabase
+          .rpc('get_cras_for_month', {
+            user_id_param: session.user.id,
+            month_str_param: monthStr
+          });
+          
+        cras = result.data;
+        fetchError = result.error;
+      } catch (error) {
+        console.error('RPC function error:', error);
+        fetchError = {message: 'RPC function failed'};
+      }
+      
+      // If the function call failed, fall back to direct query
+      if (fetchError) {
+        console.log('Falling back to direct query method');
+        // Use a direct query with jsonb_object_keys to find CRAs with days in this month
+        const result = await supabase
+          .from('cra')
+          .select('id, user_id, status')
+          .eq('user_id', session.user.id)
+          .neq('status', 'soumis')
+          .neq('status', 'valide')
+          .filter('days_values', 'cs', `{"${monthStr}`);
+        
+        cras = result.data;
+        fetchError = result.error;
+      }
 
       if (fetchError) throw fetchError;
 

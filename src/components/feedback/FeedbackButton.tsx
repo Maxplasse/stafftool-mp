@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import html2canvas from 'html2canvas';
+import { createPortal } from 'react-dom';
 
 // Airtable configuration from environment variables
 const AIRTABLE_BASE_ID = import.meta.env.VITE_AIRTABLE_BASE_ID;
@@ -360,13 +361,27 @@ const FeedbackButton: FC = () => {
 
   return (
     <>
-      <button
-        className="fixed top-1/2 right-0 transform -translate-y-1/2 rotate-[270deg] origin-right text-white border-none py-3 px-6 rounded-t-lg cursor-pointer z-50 font-medium"
-        onClick={handleOpen}
-        style={{ right: '14px', backgroundColor: '#F44242' }}
-      >
-        Feedback
-      </button>
+      {createPortal(
+        <div 
+          className="fixed top-0 right-0 h-full flex items-center pointer-events-none"
+          style={{ zIndex: 99999 }}
+        >
+          <button
+            className="transform -translate-y-1/2 rotate-[270deg] origin-right text-white border-none py-3 px-6 rounded-t-lg cursor-pointer font-medium pointer-events-auto"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleOpen();
+            }}
+            style={{ 
+              backgroundColor: '#F44242',
+              marginRight: '14px'
+            }}
+          >
+            Feedback
+          </button>
+        </div>,
+        document.body
+      )}
 
       {isOpen && (
         <Dialog open={isOpen} onOpenChange={(open) => {

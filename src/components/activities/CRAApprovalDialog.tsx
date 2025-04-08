@@ -21,6 +21,15 @@ interface CRAApprovalDialogProps {
   status?: string;
 }
 
+interface CRA {
+  id: string;
+  days_values: Record<string, number>;
+  status: string;
+  missions?: {
+    label?: string;
+  };
+}
+
 export function CRAApprovalDialog({ 
   open, 
   onOpenChange, 
@@ -49,10 +58,10 @@ export function CRAApprovalDialog({
   });
 
   // Get CRAs for this month
-  const { data: cras } = useQuery({
+  const { data: cras } = useQuery<CRA[]>({
     queryKey: ['profile-cras', profileId, month],
     queryFn: async () => {
-      if (!profileId || !month) return null;
+      if (!profileId || !month) return [];
       const { data, error } = await supabase
         .from('cra')
         .select(`
@@ -65,7 +74,7 @@ export function CRAApprovalDialog({
         .filter('days_values::text', 'ilike', `%${month?.slice(0, -3)}%`);
       
       if (error) throw error;
-      return data;
+      return data as CRA[];
     },
     enabled: !!profileId && !!month
   });
@@ -109,6 +118,45 @@ export function CRAApprovalDialog({
     }
   };
 
+  const handleReject = async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error("No session");
+
+      if (!cras?.length) {
+        toast({
+          title: "Aucun CRA à refuser",
+          description: "Aucun CRA n'a été trouvé pour ce mois.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      // Update all found CRAs to 'en_cours' status
+      const { error: updateError } = await supabase
+        .from('cra')
+        .update({ status: 'en_cours' })
+        .in('id', cras.map(cra => cra.id));
+
+      if (updateError) throw updateError;
+
+      toast({
+        title: "CRAs refusés",
+        description: `${cras.length} CRA(s) ont été refusés et peuvent être modifiés.`,
+      });
+
+      await queryClient.invalidateQueries({ queryKey: ['cras-status'] });
+      onOpenChange(false);
+    } catch (error) {
+      console.error('Error rejecting CRAs:', error);
+      toast({
+        title: "Erreur",
+        description: "Impossible de refuser les CRAs.",
+        variant: "destructive",
+      });
+    }
+  };
+
   const formatMonth = (monthStr?: string) => {
     if (!monthStr) return '';
     const date = new Date(monthStr);
@@ -128,7 +176,7 @@ export function CRAApprovalDialog({
         <div className="space-y-4">
           {cras?.map(cra => (
             <div key={cra.id} className="p-4 border rounded-lg">
-              <h3 className="font-medium">{cra.missions?.label}</h3>
+              <h3 className="font-medium">{cra.missions?.label || 'Mission sans nom'}</h3>
               <p className="text-sm text-muted-foreground">
                 {Object.keys(cra.days_values || {}).length} jours déclarés
               </p>
@@ -142,9 +190,14 @@ export function CRAApprovalDialog({
             Fermer
           </Button>
           {status === 'soumis' && (
-            <Button onClick={handleValidate}>
-              Valider
-            </Button>
+            <>
+              <Button variant="destructive" onClick={handleReject}>
+                Refuser
+              </Button>
+              <Button onClick={handleValidate}>
+                Valider
+              </Button>
+            </>
           )}
         </DialogFooter>
       </DialogContent>
