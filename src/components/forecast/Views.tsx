@@ -7,6 +7,7 @@ import { useAbsences } from "@/hooks/useAbsences";
 import { ConsultantDetailsModal } from "./ConsultantDetailsModal";
 import { supabase } from "@/integrations/supabase/client";
 import { useForecastData } from "@/hooks/useForecastData";
+import { getWorkingDaysInMonth } from "@/lib/utils/holidays";
 
 interface Mission {
   id: string;
@@ -134,6 +135,67 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
     }, 0) || 0;
   });
 
+  // Calculate metrics for each month
+  const workingDays = Array(12).fill(0).map((_, index) => 
+    getWorkingDaysInMonth(year, index)
+  );
+  
+  // Calculate total days declared per month (all missions)
+  const totalDaysDeclared = Array(12).fill(0).map((_, index) => {
+    const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+    return missions.reduce((total, mission) => {
+      const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+      return total + days;
+    }, 0);
+  });
+  
+  // Calculate billable days per month (excluding internal missions)
+  const totalDaysBilled = Array(12).fill(0).map((_, index) => {
+    const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+    return missions
+      .filter(mission => mission.mission.type === 'billable')
+      .reduce((total, mission) => {
+        const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+        return total + days;
+      }, 0);
+  });
+  
+  // Calculate inter-contract days
+  const intercontractDays = workingDays.map((days, index) => {
+    return Math.max(0, days - totalDaysDeclared[index] - absenceDays[index]);
+  });
+  
+  // Calculate staffing rate (excluding pipeline)
+  const staffingRate = workingDays.map((days, index) => {
+    // Adjust working days by subtracting absence days
+    const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+    return adjustedWorkingDays > 0 ? ((totalDaysDeclared[index]) / adjustedWorkingDays) * 100 : 0;
+  });
+  
+  // Calculate billing rate (including pipeline)
+  const billingRateWithPipe = workingDays.map((days, index) => {
+    // Adjust working days by subtracting absence days for consistent calculation
+    const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+    return adjustedWorkingDays > 0 ? (totalDaysDeclared[index] / adjustedWorkingDays) * 100 : 0;
+  });
+  
+  // Calculate billing rate (excluding pipeline)
+  const billingRateWithoutPipe = workingDays.map((days, index) => {
+    // Adjust working days by subtracting absence days for consistent calculation
+    const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+    return adjustedWorkingDays > 0 ? (totalDaysBilled[index] / adjustedWorkingDays) * 100 : 0;
+  });
+  
+  // Calculate invoicing rate (excluding pipeline)
+  const invoicingRateWithoutPipe = workingDays.map((days, index) => {
+    return days > 0 ? (totalDaysBilled[index] / (days - absenceDays[index])) * 100 : 0;
+  });
+  
+  // Calculate invoicing rate (including pipeline)
+  const invoicingRateWithPipe = workingDays.map((days, index) => {
+    return days > 0 ? (totalDaysDeclared[index] / (days - absenceDays[index])) * 100 : 0;
+  });
+
   return (
     <table className="w-full">
       <thead>
@@ -183,6 +245,83 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
             </tr>
           );
         })}
+        
+        {/* Metrics section with separator */}
+        <tr className="border-b bg-gray-200">
+          <td colSpan={14} className="py-2 px-4 font-semibold">Métriques</td>
+        </tr>
+        
+        {/* Metrics rows */}
+        <tr className="border-b hover:bg-gray-50">
+          <td className="p-4 font-medium">Jours ouvrés</td>
+          <td className="text-right p-4">-</td>
+          {workingDays.map((days, i) => (
+            <td key={i} className="text-right p-4">{days}</td>
+          ))}
+        </tr>
+        <tr className="border-b hover:bg-gray-50">
+          <td className="p-4 font-medium">Jours déclarés</td>
+          <td className="text-right p-4">-</td>
+          {totalDaysDeclared.map((days, i) => (
+            <td key={i} className="text-right p-4">{days.toFixed(1)}</td>
+          ))}
+        </tr>
+        <tr className="border-b hover:bg-gray-50">
+          <td className="p-4 font-medium">Jours facturés</td>
+          <td className="text-right p-4">-</td>
+          {totalDaysBilled.map((days, i) => (
+            <td key={i} className="text-right p-4">{days.toFixed(1)}</td>
+          ))}
+        </tr>
+        <tr className="border-b hover:bg-gray-50">
+          <td className="p-4 font-medium">Absences</td>
+          <td className="text-right p-4">-</td>
+          {absenceDays.map((days, i) => (
+            <td key={i} className="text-right p-4">{days > 0 ? days.toFixed(1) : '-'}</td>
+          ))}
+        </tr>
+        <tr className="border-b hover:bg-gray-50">
+          <td className="p-4 font-medium">Inter-contrat</td>
+          <td className="text-right p-4">-</td>
+          {intercontractDays.map((days, i) => (
+            <td key={i} className="text-right p-4">{days.toFixed(1)}</td>
+          ))}
+        </tr>
+        <tr className="border-b hover:bg-gray-50">
+          <td className="p-4 font-medium">Taux de staffing</td>
+          <td className="text-right p-4">-</td>
+          {staffingRate.map((rate, i) => (
+            <td key={i} className="text-right p-4">{rate.toFixed(1)}%</td>
+          ))}
+        </tr>
+        <tr className="border-b hover:bg-gray-50">
+          <td className="p-4 font-medium">Taux de facturation (hors pipe)</td>
+          <td className="text-right p-4">-</td>
+          {billingRateWithoutPipe.map((rate, i) => (
+            <td key={i} className="text-right p-4">{rate.toFixed(1)}%</td>
+          ))}
+        </tr>
+        <tr className="border-b hover:bg-gray-50">
+          <td className="p-4 font-medium">Taux de facturation (avec pipe)</td>
+          <td className="text-right p-4">-</td>
+          {billingRateWithPipe.map((rate, i) => (
+            <td key={i} className="text-right p-4">{rate.toFixed(1)}%</td>
+          ))}
+        </tr>
+        <tr className="border-b hover:bg-gray-50">
+          <td className="p-4 font-medium">Taux d'invoice (hors pipe)</td>
+          <td className="text-right p-4">-</td>
+          {invoicingRateWithoutPipe.map((rate, i) => (
+            <td key={i} className="text-right p-4">{rate.toFixed(1)}%</td>
+          ))}
+        </tr>
+        <tr className="border-b hover:bg-gray-50">
+          <td className="p-4 font-medium">Taux d'invoice (avec pipe)</td>
+          <td className="text-right p-4">-</td>
+          {invoicingRateWithPipe.map((rate, i) => (
+            <td key={i} className="text-right p-4">{rate.toFixed(1)}%</td>
+          ))}
+        </tr>
       </tbody>
     </table>
   );
