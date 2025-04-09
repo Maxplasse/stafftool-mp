@@ -19,15 +19,51 @@ import Admin from "@/pages/Admin";
 import Profile from "./pages/Profile";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import FeedbackButton from "@/components/feedback/FeedbackButton";
+import { useState, useEffect } from "react";
 
 const queryClient = new QueryClient();
 
-const DashboardLayout = ({ children }: { children: React.ReactNode }) => (
-  <div className="flex h-screen bg-background">
-    <Sidebar />
-    <main className="flex-1 overflow-y-auto p-6">{children}</main>
-  </div>
-);
+const DashboardLayout = ({ children }: { children: React.ReactNode }) => {
+  const [sidebarWidth, setSidebarWidth] = useState(240);
+
+  // Listen for sidebar collapse/expand events
+  useEffect(() => {
+    const handleSidebarResize = () => {
+      // Check the actual width of the sidebar element
+      const sidebarEl = document.querySelector('.sidebar-container');
+      if (sidebarEl) {
+        setSidebarWidth(sidebarEl.getBoundingClientRect().width);
+      }
+    };
+
+    // Initial check
+    handleSidebarResize();
+
+    // Set up observer to detect sidebar width changes
+    const observer = new ResizeObserver(handleSidebarResize);
+    const sidebarEl = document.querySelector('.sidebar-container');
+    if (sidebarEl) {
+      observer.observe(sidebarEl);
+    }
+
+    return () => {
+      if (sidebarEl) {
+        observer.unobserve(sidebarEl);
+      }
+    };
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-background">
+      <div className="fixed left-0 top-0 h-screen z-30 sidebar-container">
+        <Sidebar />
+      </div>
+      <main style={{ marginLeft: `${sidebarWidth}px` }} className="p-6">
+        {children}
+      </main>
+    </div>
+  );
+};
 
 const App = () => (
   <QueryClientProvider client={queryClient}>

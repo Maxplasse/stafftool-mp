@@ -124,7 +124,7 @@ export function MissionsList({ missions, isLoading, onMissionSelect, onDeleteMis
     : null;
 
   return (
-    <div className="divide-y">
+    <div className="divide-y max-h-none" style={{ overflow: 'visible', maxHeight: 'none', overflowY: 'visible' }}>
       <div className="grid grid-cols-12 p-2 bg-accent/50 font-medium">
         <div className="col-span-3">Mission</div>
         <div className="col-span-2">Client</div>

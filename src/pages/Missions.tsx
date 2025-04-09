@@ -368,7 +368,7 @@ export default function Missions() {
         {isLoading ? (
           <TableSkeleton />
         ) : (
-          <div className="rounded-lg border bg-card">
+          <div className="rounded-lg border bg-card" style={{ maxHeight: 'none' }}>
             <MissionsList
               missions={paginatedMissions}
               isLoading={isLoading}

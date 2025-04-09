@@ -1744,7 +1744,7 @@ export function MissionDetailsDialog({
               </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="general" className="space-y-6 h-[calc(85vh-8rem)] overflow-y-auto pr-2">
+            <TabsContent value="general" className="space-y-6 pr-2">
               <div className="border rounded-lg p-4 space-y-4">
                 <div className="space-y-2">
                   <Label>Nom de la mission</Label>
@@ -1836,7 +1836,7 @@ export function MissionDetailsDialog({
             </TabsContent>
 
             <TabsContent value="financial">
-              <div className="grid gap-4 h-[calc(85vh-8rem)] overflow-y-auto pr-2 pb-16">
+              <div className="grid gap-4 pr-2 pb-16">
                 <div className="space-y-2">
                   <Label>Budget consultant pipe (€)</Label>
                   <div className="p-2 border rounded-md bg-muted">
@@ -1931,13 +1931,13 @@ export function MissionDetailsDialog({
               </div>
             </TabsContent>
 
-            <TabsContent value="consultants" className="flex-1 h-[calc(85vh-8rem)] overflow-y-auto pr-2">
+            <TabsContent value="consultants" className="flex-1 pr-2">
               <div className="pb-16">
                 <ConsultantsTab mission={mission} setFormData={setFormData} />
               </div>
             </TabsContent>
 
-            <TabsContent value="profitability" className="h-[600px] max-h-[95vh] overflow-y-auto relative">
+            <TabsContent value="profitability" className="pr-2">
               <div className="space-y-4 py-6 pb-[200px]">
                 <Table>
                   <TableHeader>
