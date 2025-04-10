@@ -3,12 +3,18 @@ import { MissionConsultant } from "@/lib/forecast";
 import React, { useEffect, useState } from "react";
 import { useAbsences } from "@/hooks/useAbsences";
 import { getWorkingDaysInMonth } from "@/lib/utils/holidays";
+import { supabase } from "@/integrations/supabase/client";
+
+// Extended interface to include status property
+interface ExtendedMissionConsultant extends MissionConsultant {
+  status?: 'pipeline' | 'signed' | 'completed';
+}
 
 interface ConsultantDetailsModalProps {
   consultant: {
     id: string;
     full_name: string;
-    missions: MissionConsultant[];
+    missions: ExtendedMissionConsultant[];
   } | null;
   year: number;
   month?: number;
@@ -32,10 +38,8 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
     workingDays: number[];
     intercontractDays: number[];
     staffingRate: number[];
-    billingRateWithPipe: number[];
     billingRateWithoutPipe: number[];
-    invoicingRateWithoutPipe: number[];
-    invoicingRateWithPipe: number[];
+    billingRateWithPipe: number[];
   }>({
     totalDaysDeclared: Array(12).fill(0),
     totalDaysBilled: Array(12).fill(0),
@@ -43,10 +47,8 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
     workingDays: Array(12).fill(0),
     intercontractDays: Array(12).fill(0),
     staffingRate: Array(12).fill(0),
-    billingRateWithPipe: Array(12).fill(0),
     billingRateWithoutPipe: Array(12).fill(0),
-    invoicingRateWithoutPipe: Array(12).fill(0),
-    invoicingRateWithPipe: Array(12).fill(0)
+    billingRateWithPipe: Array(12).fill(0)
   });
 
   // Get user_id from the consultant data
@@ -105,74 +107,199 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
       getWorkingDaysInMonth(year, index)
     );
     
-    // Calculate total days declared per month (all missions)
-    const totalDaysDeclared = Array(12).fill(0).map((_, index) => {
-      const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-      return consultant.missions.reduce((total, mission) => {
-        const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
-        return total + days;
-      }, 0);
-    });
+    // Function to check if a month is in the past
+    const isPastMonth = (monthIndex: number) => {
+      const currentDate = new Date();
+      const currentYear = currentDate.getFullYear();
+      const currentMonth = currentDate.getMonth(); // 0-indexed
+      
+      return (year < currentYear) || (year === currentYear && monthIndex <= currentMonth);
+    };
     
-    // Calculate billable days per month (excluding internal missions)
-    const totalDaysBilled = Array(12).fill(0).map((_, index) => {
-      const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-      return consultant.missions
-        .filter(mission => mission.mission.type === 'billable')
-        .reduce((total, mission) => {
-          const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
-          return total + days;
-        }, 0);
-    });
+    // Fetch CRA data for consultant
+    const fetchCraData = async () => {
+      // Initialize arrays to hold data for each month
+      const totalDaysDeclaredFromCra = Array(12).fill(0);
+      
+      try {
+        // Get CRA data for this consultant for the selected year
+        const { data: craData, error } = await supabase
+          .from('cra')
+          .select('*')
+          .eq('user_id', consultant.id)
+          .in('status', ['soumis', 'en_cours'])
+          .ilike('date', `${year}-%`);
+        
+        if (error) {
+          console.error('Error fetching CRA data:', error);
+        } else if (craData.length > 0) {
+          // Process CRA data for each month
+          craData.forEach(cra => {
+            if (cra.date) {
+              const craDate = new Date(cra.date);
+              const monthIndex = craDate.getMonth(); // 0-indexed
+              const daysCount = parseFloat(cra.days_count) || 0;
+              totalDaysDeclaredFromCra[monthIndex] += daysCount;
+            }
+          });
+        }
+        
+        // Calculate days from mission allocations for all months
+        const totalDaysDeclaredFromMissions = Array(12).fill(0).map((_, index) => {
+          const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+          return consultant.missions.reduce((total, mission) => {
+            const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+            return total + days;
+          }, 0);
+        });
+        
+        // Calculate billable days per month (excluding internal missions)
+        const totalDaysBilled = Array(12).fill(0).map((_, index) => {
+          const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+          return consultant.missions
+            .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
+            .reduce((total, mission) => {
+              const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+              return total + days;
+            }, 0);
+        });
+        
+        // Calculate pipeline days per month (only billable missions with pipeline status)
+        const pipelineDays = Array(12).fill(0).map((_, index) => {
+          const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+          return consultant.missions
+            .filter(mission => mission.mission.type === 'billable' && mission.status === 'pipeline')
+            .reduce((total, mission) => {
+              const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+              return total + days;
+            }, 0);
+        });
+        
+        // Calculate total valid mission days for billing rate calculation
+        // Excludes internal missions with pipeline status
+        const totalValidMissionDays = Array(12).fill(0).map((_, index) => {
+          const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+          return consultant.missions
+            .filter(mission => !(mission.mission.type === 'internal' && mission.status === 'pipeline'))
+            .reduce((total, mission) => {
+              const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+              return total + days;
+            }, 0);
+        });
+        
+        // Use CRA data for past months and mission allocations for future months
+        const totalDaysDeclared = Array(12).fill(0).map((_, index) => {
+          if (isPastMonth(index) && totalDaysDeclaredFromCra[index] > 0) {
+            return totalDaysDeclaredFromCra[index];
+          } else {
+            return totalDaysDeclaredFromMissions[index];
+          }
+        });
+        
+        // Calculate inter-contract days
+        const intercontractDays = workingDays.map((days, index) => {
+          return Math.max(0, days - totalDaysDeclared[index] - absenceDays[index]);
+        });
+        
+        // Calculate staffing rate (production rate)
+        const staffingRate = workingDays.map((days, index) => {
+          // Adjust working days by subtracting absence days
+          const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+          return adjustedWorkingDays > 0 ? (totalDaysDeclared[index] / adjustedWorkingDays) * 100 : 0;
+        });
+        
+        // Calculate billing rate (excluding pipeline)
+        const billingRateWithoutPipe = workingDays.map((days, index) => {
+          const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+          return adjustedWorkingDays > 0 ? (totalDaysBilled[index] / adjustedWorkingDays) * 100 : 0;
+        });
+        
+        // Calculate billing rate (including pipeline but excluding internal pipeline)
+        const billingRateWithPipe = workingDays.map((days, index) => {
+          const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+          // Use totalValidMissionDays which excludes internal pipeline missions
+          return adjustedWorkingDays > 0 ? (totalValidMissionDays[index] / adjustedWorkingDays) * 100 : 0;
+        });
+        
+        setMetrics({
+          totalDaysDeclared,
+          totalDaysBilled,
+          absenceDays,
+          workingDays,
+          intercontractDays,
+          staffingRate,
+          billingRateWithPipe,
+          billingRateWithoutPipe
+        });
+        
+      } catch (error) {
+        console.error('Error fetching or processing CRA data:', error);
+        
+        // Fallback to mission allocation data if CRA fetch fails
+        const totalDaysDeclared = Array(12).fill(0).map((_, index) => {
+          const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+          return consultant.missions.reduce((total, mission) => {
+            const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+            return total + days;
+          }, 0);
+        });
+        
+        // Calculate other metrics as before
+        const totalDaysBilled = Array(12).fill(0).map((_, index) => {
+          const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+          return consultant.missions
+            .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
+            .reduce((total, mission) => {
+              const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+              return total + days;
+            }, 0);
+        });
+        
+        // Calculate total valid mission days for billing rate calculation
+        const totalValidMissionDays = Array(12).fill(0).map((_, index) => {
+          const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+          return consultant.missions
+            .filter(mission => !(mission.mission.type === 'internal' && mission.status === 'pipeline'))
+            .reduce((total, mission) => {
+              const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+              return total + days;
+            }, 0);
+        });
+        
+        // Calculate other metrics based on mission data
+        const intercontractDays = workingDays.map((days, index) => {
+          return Math.max(0, days - totalDaysDeclared[index] - absenceDays[index]);
+        });
+        
+        const staffingRate = workingDays.map((days, index) => {
+          const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+          return adjustedWorkingDays > 0 ? (totalDaysDeclared[index] / adjustedWorkingDays) * 100 : 0;
+        });
+        
+        const billingRateWithoutPipe = workingDays.map((days, index) => {
+          const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+          return adjustedWorkingDays > 0 ? (totalDaysBilled[index] / adjustedWorkingDays) * 100 : 0;
+        });
+        
+        const billingRateWithPipe = workingDays.map((days, index) => {
+          const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+          return adjustedWorkingDays > 0 ? (totalValidMissionDays[index] / adjustedWorkingDays) * 100 : 0;
+        });
+        
+        setMetrics({
+          totalDaysDeclared,
+          totalDaysBilled,
+          absenceDays,
+          workingDays,
+          intercontractDays,
+          staffingRate,
+          billingRateWithPipe,
+          billingRateWithoutPipe
+        });
+      }
+    };
     
-    // Calculate inter-contract days
-    const intercontractDays = workingDays.map((days, index) => {
-      return Math.max(0, days - totalDaysDeclared[index] - absenceDays[index]);
-    });
-    
-    // Calculate staffing rate (excluding pipeline)
-    const staffingRate = workingDays.map((days, index) => {
-      // Adjust working days by subtracting absence days
-      const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
-      return adjustedWorkingDays > 0 ? ((totalDaysDeclared[index]) / adjustedWorkingDays) * 100 : 0;
-    });
-    
-    // Calculate billing rate (including pipeline)
-    const billingRateWithPipe = workingDays.map((days, index) => {
-      // Adjust working days by subtracting absence days for consistent calculation
-      const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
-      return adjustedWorkingDays > 0 ? (totalDaysDeclared[index] / adjustedWorkingDays) * 100 : 0;
-    });
-    
-    // Calculate billing rate (excluding pipeline)
-    const billingRateWithoutPipe = workingDays.map((days, index) => {
-      // Adjust working days by subtracting absence days for consistent calculation
-      const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
-      return adjustedWorkingDays > 0 ? (totalDaysBilled[index] / adjustedWorkingDays) * 100 : 0;
-    });
-    
-    // Calculate invoicing rate (excluding pipeline)
-    const invoicingRateWithoutPipe = workingDays.map((days, index) => {
-      return days > 0 ? (totalDaysBilled[index] / (days - absenceDays[index])) * 100 : 0;
-    });
-    
-    // Calculate invoicing rate (including pipeline)
-    const invoicingRateWithPipe = workingDays.map((days, index) => {
-      return days > 0 ? (totalDaysDeclared[index] / (days - absenceDays[index])) * 100 : 0;
-    });
-    
-    setMetrics({
-      totalDaysDeclared,
-      totalDaysBilled,
-      absenceDays,
-      workingDays,
-      intercontractDays,
-      staffingRate,
-      billingRateWithPipe,
-      billingRateWithoutPipe,
-      invoicingRateWithoutPipe,
-      invoicingRateWithPipe
-    });
+    fetchCraData();
   }, [consultant, year, absenceDays]);
 
   // Display all consultant missions without any filtering
@@ -209,9 +336,14 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                   </td>
                 ))}
               </tr>
-              {allMissions.map(mission => (
-                <tr key={mission.id} className="border-b hover:bg-gray-50">
-                  <td className="p-4 max-w-[250px] break-words">{mission.mission.label}</td>
+              {allMissions.map((mission: ExtendedMissionConsultant) => (
+                <tr 
+                  key={mission.id} 
+                  className={`border-b hover:bg-gray-50 ${mission.status === 'pipeline' ? 'bg-blue-50' : ''}`}
+                >
+                  <td className="p-4 max-w-[250px] break-words">
+                    {mission.mission.label}{mission.status === 'pipeline' ? ' (pipe)' : ''}
+                  </td>
                   <td className="text-right p-4">{mission.mission.tjm}€</td>
                   {months.map((_, index) => {
                     const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
@@ -267,7 +399,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
-                <td className="p-4 font-medium max-w-[250px]">Taux de staffing</td>
+                <td className="p-4 font-medium max-w-[250px]">Taux de production</td>
                 <td className="text-right p-4">-</td>
                 {metrics.staffingRate.map((rate, i) => (
                   <td key={i} className="text-right p-2">{rate.toFixed(1)}%</td>
@@ -284,20 +416,6 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                 <td className="p-4 font-medium max-w-[250px]">Taux de facturation (avec pipe)</td>
                 <td className="text-right p-4">-</td>
                 {metrics.billingRateWithPipe.map((rate, i) => (
-                  <td key={i} className="text-right p-2">{rate.toFixed(1)}%</td>
-                ))}
-              </tr>
-              <tr className="border-b hover:bg-gray-50">
-                <td className="p-4 font-medium max-w-[250px]">Taux d'invoice (hors pipe)</td>
-                <td className="text-right p-4">-</td>
-                {metrics.invoicingRateWithoutPipe.map((rate, i) => (
-                  <td key={i} className="text-right p-2">{rate.toFixed(1)}%</td>
-                ))}
-              </tr>
-              <tr className="border-b hover:bg-gray-50">
-                <td className="p-4 font-medium max-w-[250px]">Taux d'invoice (avec pipe)</td>
-                <td className="text-right p-4">-</td>
-                {metrics.invoicingRateWithPipe.map((rate, i) => (
                   <td key={i} className="text-right p-2">{rate.toFixed(1)}%</td>
                 ))}
               </tr>
