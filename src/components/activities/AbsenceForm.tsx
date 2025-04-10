@@ -21,9 +21,10 @@ type DurationType = 'half_day' | 'full_day' | 'multiple_days';
 interface AbsenceFormProps {
   onSuccess: () => void;
   balances: AbsenceBalance[];
+  selectedMonth?: Date;
 }
 
-export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
+export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormProps) {
   const [type, setType] = useState<AbsenceType>();
   const [durationType, setDurationType] = useState<DurationType>('full_day');
   const [date, setDate] = useState<Date>();
@@ -251,8 +252,10 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
   const renderDatePicker = () => {
     // Render a calendar with clickable days directly
     const today = new Date();
-    const month = date?.getMonth() || today.getMonth();
-    const year = date?.getFullYear() || today.getFullYear();
+    const month = selectedMonth ? selectedMonth.getMonth() :
+                 date?.getMonth() || today.getMonth();
+    const year = selectedMonth ? selectedMonth.getFullYear() :
+                date?.getFullYear() || today.getFullYear();
     
     // Create a calendar grid for the current month
     const firstDay = new Date(year, month, 1);
@@ -281,37 +284,11 @@ export function AbsenceForm({ onSuccess, balances }: AbsenceFormProps) {
     return (
       <div className="border rounded-md p-3">
         <div className="flex justify-between items-center mb-4">
-          <button 
-            type="button"
-            className="p-1 rounded-md hover:bg-gray-100"
-            onClick={() => {
-              const newDate = new Date(year, month - 1, 1);
-              if (durationType === 'full_day' || durationType === 'half_day') {
-                setDate(undefined);
-              } else {
-                setDateRange(undefined);
-              }
-            }}
-          >
-            <ChevronLeftIcon className="h-4 w-4" />
-          </button>
+          <div className="w-4"></div>
           <div className="font-medium">
             {new Date(year, month).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}
           </div>
-          <button 
-            type="button"
-            className="p-1 rounded-md hover:bg-gray-100"
-            onClick={() => {
-              const newDate = new Date(year, month + 1, 1);
-              if (durationType === 'full_day' || durationType === 'half_day') {
-                setDate(undefined);
-              } else {
-                setDateRange(undefined);
-              }
-            }}
-          >
-            <ChevronRightIcon className="h-4 w-4" />
-          </button>
+          <div className="w-4"></div>
         </div>
         
         <div className="grid grid-cols-7 gap-1 mb-2">

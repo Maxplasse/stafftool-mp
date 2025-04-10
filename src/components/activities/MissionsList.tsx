@@ -8,7 +8,7 @@ interface MissionsListProps {
       id: string;
       label: string;
       type: string;
-      clients: Array<{ name: string }>;
+      client: { name: string }; // Updated to match the actual structure
     };
     monthly_days?: number;
     reported_days: number;
@@ -42,22 +42,31 @@ export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
       .reduce((sum, entry) => sum + entry.days_count, 0);
   };
 
+  // Helper function to get client name from mission data
+  const getClientName = (mission: any) => {
+    if (mission.client && mission.client.name) {
+      return mission.client.name;
+    } else {
+      return "-";
+    }
+  };
+
   return (
     <div className="rounded-lg border bg-card mt-4">
-      {missions.length === 0 ? (
+      {!missions || missions.length === 0 ? (
         <div className="p-4 text-muted-foreground">Aucune mission pour le moment.</div>
       ) : (
         <div className="divide-y">
           <div className="grid grid-cols-4 p-2 bg-accent/50 font-medium">
-            <div>Mission</div>
-            <div>Client</div>
-            <div>Type</div>
-            <div>CRA (reportés / prévus)</div>
+            <div key="header-mission">Mission</div>
+            <div key="header-client">Client</div>
+            <div key="header-type">Type</div>
+            <div key="header-cra">CRA (reportés / prévus)</div>
           </div>
           
-          {missions.map((missionConsultant) => (
+          {missions.map((missionConsultant, index) => (
             <div
-              key={missionConsultant.id}
+              key={`mission-${missionConsultant?.id ?? index}`}
               onClick={() => onMissionClick({ 
                 id: missionConsultant.mission.id, 
                 label: missionConsultant.mission.label 
@@ -71,7 +80,7 @@ export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
                 <div className="font-medium">{missionConsultant.mission.label}</div>
               </div>
               <div className="text-muted-foreground">
-                {missionConsultant.mission.clients?.[0]?.name}
+                {getClientName(missionConsultant.mission)}
               </div>
               <div>
                 <Badge className={getTypeColor(missionConsultant.mission.type)}>

@@ -131,7 +131,7 @@ export default function Activities() {
 
   const filteredMissions = selectedType === "all" 
     ? userMissions 
-    : userMissions.filter((m: Mission) => m.mission.type === selectedType);
+    : userMissions.filter((m) => m.mission.type === selectedType);
 
   const handleActivityAdded = () => {
     setSelectedDate(undefined);

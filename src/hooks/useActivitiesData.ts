@@ -3,11 +3,11 @@ import { supabase } from "@/integrations/supabase/client";
 
 interface MissionConsultant {
   id: string;  // mission_consultant id
-  mission: {
+  mission: {   // mission data
     id: string;
     label: string;
     type: string;
-    clients: Array<{ name: string }>;
+    client: { name: string }; // Updated to match the actual structure
   };
   monthly_days?: number;
   reported_days: number;
@@ -32,23 +32,33 @@ export function useActivitiesData(year: number, month: number): UseActivitiesDat
       const monthStr = `${year}-${String(month).padStart(2, '0')}`;
       const monthDate = `${monthStr}-01`;
 
-      // Get missions
+      // Get missions with proper client relationship
+      console.log('Fetching mission consultants data for user:', session.user.id);
       const { data: missionsData, error: missionsError } = await supabase
         .from("mission_consultants")
         .select(`
-          mission:missions(
+          id,
+          mission_id,
+          monthly_days,
+          mission:missions (
             id,
             label,
             type,
-            clients (
+            client_id,
+            client:clients (
+              id, 
               name
             )
-          ),
-          monthly_days
+          )
         `)
         .eq('consultant_id', session.user.id);
 
-      if (missionsError) throw missionsError;
+      if (missionsError) {
+        console.error('Error fetching missions:', missionsError);
+        throw missionsError;
+      }
+      
+      console.log('Fetched mission data:', missionsData);
 
       // Get CRAs for this month
       const { data: crasData, error: crasError } = await supabase
@@ -68,11 +78,6 @@ export function useActivitiesData(year: number, month: number): UseActivitiesDat
       console.log('CRA data:', crasData);
 
       if (crasError) throw crasError;
-
-      // Helper function to get last day of previous month
-      function getLastDayOfPrevMonth(year: number, month: number) {
-        return new Date(year, month - 1, 0).toISOString().split('T')[0];
-      }
 
       // Transform the data
       return missionsData
@@ -96,21 +101,18 @@ export function useActivitiesData(year: number, month: number): UseActivitiesDat
             missionId: (item.mission as any).id,
             missionLabel: (item.mission as any).label,
             monthlyDays: monthlyDaysEntry.days,
+            clientName: (item.mission as any).client?.name,
             craFound: craForMission,
-            totalDaysReported: totalDays,
-            dateRange: {
-              start: `${year}-${String(month).padStart(2, '0')}-01`,
-              end: `${year}-${String(month + 1).padStart(2, '0')}-01`
-            }
+            totalDaysReported: totalDays
           });
 
           return {
             id: item.id,  // mission_consultant id
-            mission: item.mission as {
-              id: string;
-              label: string;
-              type: string;
-              clients: Array<{ name: string }>;
+            mission: {
+              id: (item.mission as any).id,
+              label: (item.mission as any).label,
+              type: (item.mission as any).type,
+              client: (item.mission as any).client
             },
             monthly_days: monthlyDaysEntry.days,
             reported_days: totalDays

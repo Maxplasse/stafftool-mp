@@ -270,6 +270,7 @@ export default function Absences({ year, month }: AbsencesProps) {
               <AbsenceForm 
                 onSuccess={handleAbsenceSuccess} 
                 balances={balances || []} 
+                selectedMonth={new Date(year, month - 1)}
               />
             </SheetContent>
           </Sheet>
@@ -311,17 +312,23 @@ export default function Absences({ year, month }: AbsencesProps) {
       </div>
 
       <div className="border rounded-lg p-4">
+        <div className="text-center mb-4 font-medium">
+          {format(selectedMonth, 'MMMM yyyy', { locale: fr })}
+        </div>
         <Calendar
           mode="multiple"
           selected={selectedDates}
           onSelect={setSelectedDates}
-          className="rounded-md border"
+          className="rounded-md"
           locale={fr}
           weekStartsOn={1}
           month={selectedMonth}
           defaultMonth={selectedMonth}
           disabled={(date) => date.getDay() === 0 || date.getDay() === 6}
+          hideCaption
           components={{
+            IconLeft: () => <></>,
+            IconRight: () => <></>,
             Day: ({ date, displayMonth, ...props }) => {
               const dateStr = date.toISOString().split('T')[0];
               const hasAbsence = isAbsenceDay(date);

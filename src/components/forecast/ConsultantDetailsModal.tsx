@@ -342,7 +342,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                   className={`border-b hover:bg-gray-50 ${mission.status === 'pipeline' ? 'bg-blue-50' : ''}`}
                 >
                   <td className="p-4 max-w-[250px] break-words">
-                    {mission.mission.label}{mission.status === 'pipeline' ? ' (pipe)' : ''}
+                    {mission.mission.label}{mission.status === 'pipeline' ? <span className="text-red-500"> (pipe)</span> : ''}
                   </td>
                   <td className="text-right p-4">{mission.mission.tjm}€</td>
                   {months.map((_, index) => {

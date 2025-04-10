@@ -7,6 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 
 export type CalendarProps = React.ComponentProps<typeof DayPicker> & {
   onRangeSelect?: (start: Date, end: Date) => void;
+  hideCaption?: boolean;
 };
 
 function Calendar({
@@ -14,6 +15,7 @@ function Calendar({
   classNames,
   showOutsideDays = true,
   onRangeSelect,
+  hideCaption,
   ...props
 }: CalendarProps) {
   const [isDragging, setIsDragging] = React.useState(false);
@@ -59,12 +61,13 @@ function Calendar({
       classNames={{
         months: "flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0 w-full",
         month: "space-y-4 w-full",
-        caption: "flex justify-center pt-1 relative items-center",
-        caption_label: "text-sm font-medium",
-        nav: "space-x-1 flex items-center",
+        caption: cn("flex justify-center pt-1 relative items-center", hideCaption && "hidden"),
+        caption_label: cn("text-sm font-medium", hideCaption && "hidden"),
+        nav: cn("space-x-1 flex items-center", hideCaption && "hidden"),
         nav_button: cn(
           buttonVariants({ variant: "outline" }),
-          "h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100"
+          "h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100",
+          hideCaption && "hidden"
         ),
         nav_button_previous: "absolute left-1",
         nav_button_next: "absolute right-1",
@@ -74,10 +77,9 @@ function Calendar({
           "text-muted-foreground rounded-md w-full font-normal text-[0.8rem]",
         row: "flex w-full my-12",
         cell: "text-center text-sm p-0 relative h-9 w-full [&:has([aria-selected].day-range-end)]:rounded-r-md [&:has([aria-selected].day-outside)]:bg-accent/50 [&:has([aria-selected])]:bg-accent first:[&:has([aria-selected])]:rounded-l-md last:[&:has([aria-selected])]:rounded-r-md focus-within:relative focus-within:z-20",
-        day: (props) => cn(
+        day: cn(
           buttonVariants({ variant: "ghost" }),
-          "h-9 w-full p-0 font-normal aria-selected:opacity-100",
-          isInRange(props.date) && "bg-accent"
+          "h-9 w-full p-0 font-normal aria-selected:opacity-100"
         ),
         day_range_end: "day-range-end",
         day_selected:
@@ -92,8 +94,8 @@ function Calendar({
         ...classNames,
       }}
       components={{
-        IconLeft: ({ ..._props }) => <ChevronLeft className="h-4 w-4" />,
-        IconRight: ({ ..._props }) => <ChevronRight className="h-4 w-4" />,
+        IconLeft: () => <></>,
+        IconRight: () => <></>,
         Day: ({ date, ...dayProps }) => (
           <button
             {...dayProps}

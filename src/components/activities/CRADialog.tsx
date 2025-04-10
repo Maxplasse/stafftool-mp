@@ -188,6 +188,9 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
     // If month is locked, do nothing
     if (isMonthLocked) return;
 
+    // Skip days that don't belong to the current month
+    if (date.getMonth() !== selectedMonth.getMonth()) return;
+
     const dateStr = date.toISOString().split('T')[0];
     const otherMissionCRAs = getOtherMissionCRAs(date);
     const holiday = isHoliday(date);
@@ -495,6 +498,8 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
           disabled={(date) => {
             // Disable the calendar if the month is locked
             if (isMonthLocked) return true;
+            // Disable days not in current month
+            if (date.getMonth() !== selectedMonth.getMonth()) return true;
             // Otherwise, just disable weekends
             return date.getDay() === 0 || date.getDay() === 6;
           }}
@@ -511,6 +516,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
                   onClick={() => handleDayClick(date)}
                   disabled={
                     isMonthLocked ||
+                    date.getMonth() !== selectedMonth.getMonth() ||
                     holiday.isFullDay || 
                     holiday.isHalfDay || 
                     (getTotalDaysForDate(date, otherMissionCRAs) >= 1 && !hasCurrentMissionDays(date))
@@ -523,6 +529,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
                     "h-20 w-20 p-1",
                     "rounded-md",
                     isMonthLocked && "opacity-75 cursor-not-allowed",
+                    date.getMonth() !== selectedMonth.getMonth() && "opacity-30 text-gray-400 cursor-not-allowed",
                     (holiday.isFullDay || holiday.isHalfDay) && "bg-blue-100 text-blue-600 cursor-not-allowed",
                     getTotalDaysForDate(date, otherMissionCRAs) >= 1 && !hasCurrentMissionDays(date) && "bg-gray-100 text-gray-600 cursor-not-allowed",
                     otherMissionCRAs.some(cra => cra.days_values[dateStr] === 0.5) && "bg-gray-100/50 text-gray-600",
