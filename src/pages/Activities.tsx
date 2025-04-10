@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useActivitiesData } from "@/hooks/useActivitiesData";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FileText, Calendar as CalendarIcon, Clock } from "lucide-react";
+import { FileText, Calendar as CalendarIcon, Clock, CheckCircle } from "lucide-react";
 import { ActivityDialog } from "@/components/activities/ActivityDialog";
 import { ActivityFilters } from "@/components/activities/ActivityFilters";
 import { MissionsList } from "@/components/activities/MissionsList";
@@ -55,6 +55,40 @@ export default function Activities() {
 
   // Add this derived value at the top level
   const monthStr = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`;
+
+  // Query to check if the month is already closed/submitted - improved version
+  const { data: monthStatus } = useQuery({
+    queryKey: ['month-status', monthStr],
+    queryFn: async () => {
+      // Get current user
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return 'en_cours';
+      
+      // This matches the logic in CRADialog.tsx
+      const { data, error } = await supabase
+        .from('cra')
+        .select('status')
+        .eq('user_id', user.id)
+        .gte('date', `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-01`)
+        .lt('date', `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-01`);
+      
+      if (error) {
+        console.error('Error checking month status:', error);
+        return 'en_cours';
+      }
+      
+      // If any CRA is validated, the month is validated
+      if (data?.some(cra => cra.status === 'valide')) return 'valide';
+      
+      // If any CRA is submitted, the month is submitted
+      if (data?.some(cra => cra.status === 'soumis')) return 'soumis';
+      
+      return 'en_cours';
+    }
+  });
+  
+  // Derive if the month is closed (submitted or validated)
+  const isMonthClosed = monthStatus === 'soumis' || monthStatus === 'valide';
 
   // Update the query and add logging
   const { data: missions, isLoading } = useQuery({
@@ -218,12 +252,22 @@ export default function Activities() {
             </TabsTrigger>
           </TabsList>
           
-          <Button 
-            variant="default"
-            onClick={() => setIsCloseMonthDialogOpen(true)}
-          >
-            Clôturer mois
-          </Button>
+          {isMonthClosed ? (
+            <Button 
+              variant="outline"
+              className="bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800 border-green-300"
+            >
+              <CheckCircle className="h-4 w-4 mr-2" />
+              Mois cloturé
+            </Button>
+          ) : (
+            <Button 
+              variant="default"
+              onClick={() => setIsCloseMonthDialogOpen(true)}
+            >
+              Clôturer mois
+            </Button>
+          )}
         </div>
 
         <TabsContent value="cra" className="space-y-8">
