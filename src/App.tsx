@@ -20,6 +20,7 @@ import Profile from "./pages/Profile";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import FeedbackButton from "@/components/feedback/FeedbackButton";
 import { useState, useEffect } from "react";
+import { NotificationProvider } from "@/contexts/NotificationContext";
 
 const queryClient = new QueryClient();
 
@@ -71,88 +72,90 @@ const App = () => (
       <Toaster />
       <Sonner />
       <BrowserRouter>
-        <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/forgot-password" element={<ForgotPassword />} />
-          <Route path="/reset-password" element={<ResetPassword />} />
-          <Route
-            path="/dashboard"
-            element={
-              <DashboardLayout>
-                <Dashboard />
-              </DashboardLayout>
-            }
-          />
-          <Route
-            path="/forecast"
-            element={
-              <DashboardLayout>
-                <Forecast />
-              </DashboardLayout>
-            }
-          />
-          <Route
-            path="/missions"
-            element={
-              <DashboardLayout>
-                <Missions />
-              </DashboardLayout>
-            }
-          />
-          <Route
-            path="/activities"
-            element={
-              <DashboardLayout>
-                <Activities />
-              </DashboardLayout>
-            }
-          />
-          <Route
-            path="/clients"
-            element={
-              <DashboardLayout>
-                <Clients />
-              </DashboardLayout>
-            }
-          />
-          <Route
-            path="/approbation"
-            element={
-              <DashboardLayout>
-                <Approbation />
-              </DashboardLayout>
-            }
-          />
-          <Route
-            path="/expertises"
-            element={
-              <DashboardLayout>
-                <Expertises />
-              </DashboardLayout>
-            }
-          />
-          <Route
-            path="/profile"
-            element={
-              <DashboardLayout>
-                <Profile />
-              </DashboardLayout>
-            }
-          />
-          <Route
-            path= "/admin"
-            element={
-              <ProtectedRoute>
-                <Admin />
-              </ProtectedRoute>
-            }
+        <NotificationProvider>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
+            <Route
+              path="/dashboard"
+              element={
+                <DashboardLayout>
+                  <Dashboard />
+                </DashboardLayout>
+              }
             />
-          <Route path="/" element={<Navigate to="/login" replace />} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-        
-        {/* Feedback button displayed on all pages */}
-        <FeedbackButton />
+            <Route
+              path="/forecast"
+              element={
+                <DashboardLayout>
+                  <Forecast />
+                </DashboardLayout>
+              }
+            />
+            <Route
+              path="/missions"
+              element={
+                <DashboardLayout>
+                  <Missions />
+                </DashboardLayout>
+              }
+            />
+            <Route
+              path="/activities"
+              element={
+                <DashboardLayout>
+                  <Activities />
+                </DashboardLayout>
+              }
+            />
+            <Route
+              path="/clients"
+              element={
+                <DashboardLayout>
+                  <Clients />
+                </DashboardLayout>
+              }
+            />
+            <Route
+              path="/approbation"
+              element={
+                <DashboardLayout>
+                  <Approbation />
+                </DashboardLayout>
+              }
+            />
+            <Route
+              path="/expertises"
+              element={
+                <DashboardLayout>
+                  <Expertises />
+                </DashboardLayout>
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <DashboardLayout>
+                  <Profile />
+                </DashboardLayout>
+              }
+            />
+            <Route
+              path= "/admin"
+              element={
+                <ProtectedRoute>
+                  <Admin />
+                </ProtectedRoute>
+              }
+              />
+            <Route path="/" element={<Navigate to="/login" replace />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+          
+          {/* Feedback button displayed on all pages */}
+          <FeedbackButton />
+        </NotificationProvider>
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>

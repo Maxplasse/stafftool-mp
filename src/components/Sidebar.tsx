@@ -30,6 +30,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useNotifications } from "@/contexts/NotificationContext";
 
 type NavItem = {
   title: string;
@@ -93,6 +94,7 @@ export function Sidebar() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
+  const { notifications } = useNotifications();
 
   useEffect(() => {
     const fetchProfile = async () => {
@@ -150,6 +152,9 @@ export function Sidebar() {
     item.roles.includes(userRole)
   );
 
+  // Calculate total notifications
+  const totalNotifications = notifications.cra + notifications.absence;
+
   return (
     <div
       className={cn(
@@ -174,19 +179,29 @@ export function Sidebar() {
         <nav className="grid gap-1 px-2">
           {filteredNavItems.map((item, index) => {
             const isActive = location.pathname === item.href;
+            const isApprobation = item.title === "Approbation";
+            const hasNotifications = isApprobation && totalNotifications > 0;
+            
             return (
-              <Button
-                key={index}
-                variant={isActive ? "secondary" : "ghost"}
-                className={cn(
-                  "w-full justify-start gap-2",
-                  isCollapsed && "justify-center"
-                )}
-                onClick={() => navigate(item.href)}
-              >
-                <item.icon className="h-4 w-4" />
-                {!isCollapsed && <span>{item.title}</span>}
-              </Button>
+              <Link key={index} to={item.href}>
+                <Button
+                  variant={isActive ? "secondary" : "ghost"}
+                  className={cn(
+                    "w-full justify-start gap-2 relative",
+                    isCollapsed && "justify-center"
+                  )}
+                >
+                  <item.icon className="h-4 w-4" />
+                  {!isCollapsed && <span>{item.title}</span>}
+                  
+                  {/* Notification Badge */}
+                  {hasNotifications && (
+                    <span className="absolute top-0 right-0 -mt-1 -mr-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-[10px] font-medium text-white">
+                      {totalNotifications}
+                    </span>
+                  )}
+                </Button>
+              </Link>
             );
           })}
         </nav>

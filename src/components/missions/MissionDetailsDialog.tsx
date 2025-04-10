@@ -8,7 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Info, DollarSign, Users, ChevronDown, ChevronRight, Plus, X, Trash2, TrendingUp, MessageSquare, Star, Loader2, FileIcon, ExternalLink, Paperclip } from "lucide-react";
+import { Info, DollarSign, Users, ChevronDown, ChevronRight, Plus, X, Trash2, TrendingUp, MessageSquare, Star, Loader2, FileIcon, ExternalLink, Paperclip, ChevronsUpDown } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -29,6 +29,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import React from "react";
 import { Textarea } from "@/components/ui/textarea";
 import { sendFeedbackToAssistant } from "@/integrations/openai/client";
+import { cn } from "@/lib/utils";
 
 interface MissionConsultant {
   consultant: {
@@ -878,6 +879,33 @@ export function MissionDetailsDialog({
       tjm: number;
     } | null>(null);
 
+    // Add these states for the dropdown
+    const [consultantOpen, setConsultantOpen] = useState(false);
+    const [consultantSearch, setConsultantSearch] = useState("");
+    const consultantDropdownRef = useRef<HTMLDivElement>(null);
+    
+    // Add event listener for clicks outside the dropdown
+    useEffect(() => {
+      const handleClickOutside = (event: MouseEvent) => {
+        if (consultantDropdownRef.current && !consultantDropdownRef.current.contains(event.target as Node)) {
+          setConsultantOpen(false);
+        }
+      };
+
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => {
+        document.removeEventListener('mousedown', handleClickOutside);
+      };
+    }, []);
+    
+    // Filter consultants based on search
+    const filteredConsultants = React.useMemo(() => {
+      if (!consultantSearch.trim()) return availableConsultants;
+      return availableConsultants.filter(consultant => 
+        consultant.full_name.toLowerCase().includes(consultantSearch.toLowerCase())
+      );
+    }, [availableConsultants, consultantSearch]);
+
     const handleAddConsultant = async (consultantId: string) => {
       const consultant = availableConsultants.find(c => c.id === consultantId);
       if (!consultant) return;
@@ -921,7 +949,8 @@ export function MissionDetailsDialog({
           daily_rate: tjm,
           monthly_days: [],
           revenue: 0,
-          validated: false
+          validated: false,
+          status: 'pipeline' // Add default status to satisfy not-null constraint
         });
 
       if (insertError) {
@@ -1023,19 +1052,56 @@ export function MissionDetailsDialog({
 
     return (
       <div className="flex flex-col space-y-4">
-        <div className="flex-shrink-0">
-          <Select onValueChange={handleAddConsultant}>
-            <SelectTrigger>
-              <SelectValue placeholder="Ajouter un consultant..." />
-            </SelectTrigger>
-            <SelectContent>
-              {availableConsultants.map((consultant) => (
-                <SelectItem key={consultant.id} value={consultant.id}>
-                  {consultant.full_name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="flex-shrink-0 relative" ref={consultantDropdownRef}>
+          <Button
+            type="button"
+            variant="outline"
+            role="combobox"
+            className="w-full justify-between border-2"
+            onClick={() => setConsultantOpen(!consultantOpen)}
+            disabled={availableConsultants.length === 0}
+          >
+            <span>Ajouter un consultant...</span>
+            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          </Button>
+          
+          {consultantOpen && (
+            <div className="absolute z-50 mt-1 w-full rounded-md border border-gray-200 bg-white shadow-lg">
+              <div className="p-2">
+                <Input
+                  placeholder="Rechercher un consultant..."
+                  value={consultantSearch}
+                  onChange={(e) => setConsultantSearch(e.target.value)}
+                  onClick={(e) => e.stopPropagation()}
+                  className="border-gray-300"
+                />
+              </div>
+              <div className="max-h-60 overflow-auto p-1">
+                {filteredConsultants.length === 0 ? (
+                  <div className="py-2 px-2 text-sm text-gray-500">
+                    Aucun consultant trouvé
+                  </div>
+                ) : (
+                  filteredConsultants.map((consultant) => (
+                    <div
+                      key={consultant.id}
+                      className={cn(
+                        "flex cursor-pointer items-center rounded-md px-2 py-1.5 text-sm",
+                        "hover:bg-gray-100"
+                      )}
+                      onClick={() => {
+                        handleAddConsultant(consultant.id);
+                        setConsultantSearch("");
+                        setConsultantOpen(false);
+                      }}
+                    >
+                      {consultant.full_name}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="h-[400px] border rounded-lg overflow-auto">

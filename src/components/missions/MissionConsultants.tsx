@@ -18,16 +18,36 @@ import {
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, Check, ChevronsUpDown } from "lucide-react";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import React from "react";
+import { cn } from "@/lib/utils";
 
 interface Props {
   form: UseFormReturn<MissionFormValues>;
 }
 
 export function MissionConsultants({ form }: Props) {
+  // UI states
+  const [consultantOpen, setConsultantOpen] = React.useState(false);
+  const [consultantSearch, setConsultantSearch] = React.useState("");
+  const consultantDropdownRef = React.useRef<HTMLDivElement>(null);
+  
+  // Event listener for clicks outside the dropdown
+  React.useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (consultantDropdownRef.current && !consultantDropdownRef.current.contains(event.target as Node)) {
+        setConsultantOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
+
   const { data: consultants = [], isLoading } = useQuery({
     queryKey: ["consultants"],
     queryFn: async () => {
@@ -113,6 +133,14 @@ export function MissionConsultants({ form }: Props) {
   const availableConsultants = consultants.filter(
     c => !selectedConsultants.includes(c.id)
   );
+  
+  // Filter consultants based on search
+  const filteredConsultants = React.useMemo(() => {
+    if (!consultantSearch.trim()) return availableConsultants;
+    return availableConsultants.filter(consultant => 
+      consultant.full_name.toLowerCase().includes(consultantSearch.toLowerCase())
+    );
+  }, [availableConsultants, consultantSearch]);
 
   // Add a function to calculate revenue
   const calculateRevenue = (consultantId: string) => {
@@ -125,22 +153,57 @@ export function MissionConsultants({ form }: Props) {
     <div className="space-y-4 p-[1px]">
       <div className="space-y-2">
         <FormLabel>Consultants</FormLabel>
-        <Select
-          value=""
-          onValueChange={addConsultant}
-          disabled={isLoading || availableConsultants.length === 0}
-        >
-          <SelectTrigger className="border-2">
-            <SelectValue placeholder="Ajouter un consultant..." />
-          </SelectTrigger>
-          <SelectContent>
-            {availableConsultants.map((consultant) => (
-              <SelectItem key={consultant.id} value={consultant.id}>
-                {consultant.full_name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="relative" ref={consultantDropdownRef}>
+          <Button
+            type="button"
+            variant="outline"
+            role="combobox"
+            className="w-full justify-between border-2"
+            onClick={() => setConsultantOpen(!consultantOpen)}
+            disabled={isLoading || availableConsultants.length === 0}
+          >
+            <span>Ajouter un consultant...</span>
+            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          </Button>
+          
+          {consultantOpen && (
+            <div className="absolute z-50 mt-1 w-full rounded-md border border-gray-200 bg-white shadow-lg">
+              <div className="p-2">
+                <Input
+                  placeholder="Rechercher un consultant..."
+                  value={consultantSearch}
+                  onChange={(e) => setConsultantSearch(e.target.value)}
+                  onClick={(e) => e.stopPropagation()}
+                  className="border-gray-300"
+                />
+              </div>
+              <div className="max-h-60 overflow-auto p-1">
+                {filteredConsultants.length === 0 ? (
+                  <div className="py-2 px-2 text-sm text-gray-500">
+                    Aucun consultant trouvé
+                  </div>
+                ) : (
+                  filteredConsultants.map((consultant) => (
+                    <div
+                      key={consultant.id}
+                      className={cn(
+                        "flex cursor-pointer items-center rounded-md px-2 py-1.5 text-sm",
+                        "hover:bg-gray-100"
+                      )}
+                      onClick={() => {
+                        addConsultant(consultant.id);
+                        setConsultantSearch("");
+                        setConsultantOpen(false);
+                      }}
+                    >
+                      {consultant.full_name}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {selectedConsultants.map((consultantId) => {
