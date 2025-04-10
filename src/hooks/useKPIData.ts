@@ -87,35 +87,71 @@ const getRevenueTargets = async (year: number, teamName: string | null) => {
     .select('*')
     .eq('year', year);
   
-  // Note: The 'team' column doesn't exist in the revenue_targets table
-  // So we don't filter by team here
-  
   const { data, error } = await query;
   
   if (error) {
     console.error('Error fetching revenue targets:', error);
-    return null;
+    return Array(12).fill(0); // Return zeros on error
   }
 
   // If we have data, extract the monthly values
   if (data && data.length > 0) {
-    // Organize by category if needed
-    const targetData = teamName 
-      ? data.find(target => target.category && target.category.toLowerCase() === teamName.toLowerCase())
-      : data.find(target => target.category === 'total');
+    console.log('Revenue targets data:', data);
     
-    if (targetData) {
-      // Process by month
+    // Convert teamName to lowercase for case-insensitive comparison
+    const normalizedTeamName = teamName?.toLowerCase();
+    
+    // Find the matching category for the team name
+    let targetCategory = 'total'; // Default to total
+    
+    if (normalizedTeamName) {
+      // Check if there's a direct matching category
+      if (data.some(target => target.category?.toLowerCase() === normalizedTeamName)) {
+        targetCategory = normalizedTeamName;
+      } else {
+        // Map team names to categories
+        if (normalizedTeamName === 'marketing' || normalizedTeamName === 'brand_experience') {
+          targetCategory = 'marketing';
+        } else if (normalizedTeamName === 'product' || normalizedTeamName === 'software') {
+          targetCategory = 'product';
+        } else if (normalizedTeamName === 'ux' || normalizedTeamName === 'ux_design') {
+          targetCategory = 'ux';
+        } else if (normalizedTeamName === 'transvers' || normalizedTeamName === 'transverse') {
+          targetCategory = 'transvers';
+        }
+        // If no match is found, we'll use 'total' as default
+      }
+    }
+    
+    console.log(`Using target category "${targetCategory}" for team "${teamName}"`);
+    
+    // Find targets for the selected category
+    const categoryTargets = data.filter(target => target.category === targetCategory);
+    
+    if (categoryTargets.length > 0) {
+      // Process by month to get the target value for each month
       return Array(12).fill(0).map((_, idx) => {
         const month = idx + 1;
-        const monthValue = data
-          .filter(item => item.category === targetData.category && item.month === month)
-          .reduce((sum, item) => sum + (item.value || 0), 0);
-        return monthValue;
+        const monthTarget = categoryTargets.find(item => item.month === month);
+        return monthTarget?.value || 0;
       });
+    }
+    
+    // Fallback to total category if specific category doesn't have data
+    if (targetCategory !== 'total') {
+      const totalTargets = data.filter(target => target.category === 'total');
+      if (totalTargets.length > 0) {
+        console.log('Falling back to total category targets');
+        return Array(12).fill(0).map((_, idx) => {
+          const month = idx + 1;
+          const monthTarget = totalTargets.find(item => item.month === month);
+          return monthTarget?.value || 0;
+        });
+      }
     }
   }
 
+  console.log('Using hardcoded revenue targets for year:', year);
   // Fallback to hardcoded values if no data in database or no match found
   return year === 2024 
     ? [
@@ -160,14 +196,25 @@ export function useKPIData(teamId: string | null, year: number) {
         // First get team name if teamId is provided
         let teamName = null;
         if (teamId) {
+          console.log(`Fetching team data for ID: ${teamId}`);
           const { data: teamData, error: teamError } = await supabase
             .from('teams')
             .select('name')
             .eq('id', teamId)
             .single();
 
-          if (teamError) throw teamError;
-          teamName = teamData.name.toLowerCase(); // team enum values are lowercase
+          if (teamError) {
+            console.error('Error fetching team data:', teamError);
+            throw teamError;
+          }
+          if (teamData && teamData.name) {
+            teamName = teamData.name.toLowerCase(); // team enum values are lowercase
+            console.log(`Team name retrieved: ${teamData.name} (normalized to: ${teamName})`);
+          } else {
+            console.log('Team data not found or has no name');
+          }
+        } else {
+          console.log('No teamId provided, using null for teamName');
         }
 
         // Fetch absences data
@@ -549,7 +596,7 @@ export function useKPIData(teamId: string | null, year: number) {
               return false;
             }
             // Skip if not the right team
-            if (teamName && mission.profiles?.[0]?.team !== teamName) {
+            if (teamName && mission.profiles?.team !== teamName) {
               return false;
             }
             return true;

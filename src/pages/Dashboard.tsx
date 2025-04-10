@@ -166,11 +166,13 @@ export default function Dashboard() {
                             maximumFractionDigits: 0
                           })}k€
                         </p>
-                        <p className="mt-2 text-sm text-muted-foreground">
-                          Cible: {((kpiData?.caCible?.[12] || 0) / 1000).toLocaleString(undefined, {
-                            maximumFractionDigits: 0
-                          })}k€
-                        </p>
+                        {kpiData?.caCible && (
+                          <p className="mt-2 text-sm text-muted-foreground">
+                            Cible: {((kpiData?.caCible?.[12] || 0) / 1000).toLocaleString(undefined, {
+                              maximumFractionDigits: 0
+                            })}k€
+                          </p>
+                        )}
                       </div>
                     </div>
                   </CardContent>

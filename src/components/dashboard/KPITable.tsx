@@ -60,8 +60,8 @@ export const kpiGroups: KPIGroup[] = [
       { name: "Taux de facturation hors pipe", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
       { name: "Taux de facturation avec pipe", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
       { name: "Taux de prod", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
-      { name: "varCum /cibleCA", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
-      { name: "Pipe Pondéré", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+      { name: "varCum /cibleCA (en k€)", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+      { name: "Pipe Pondéré (en k€)", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
       { name: "CA + PipeP", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
       { name: "CA + PipeP %", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
     ],
@@ -207,10 +207,31 @@ export function KPITable({ teamId, year }: KPITableProps) {
             if (metric.name === "Taux de prod") {
               return { ...metric, values: kpiData.tauxProd || metric.values };
             }
-            if (metric.name === "varCum /cibleCA") {
-              return { ...metric, values: kpiData.varCum || metric.values };
+            if (metric.name === "varCum /cibleCA (en k€)") {
+              // Calculate varCum values without including total
+              let cumulativeDifference = 0;
+              const varCum = [];
+              
+              for (let i = 0; i < (kpiData.caCible || []).length - 1; i++) {
+                const caCible = (kpiData.caCible || [])[i] || 0;
+                const cava = (kpiData.cava || [])[i] || 0;
+                
+                // Calculate difference for current month
+                const difference = caCible - cava;
+                
+                // Add to cumulative total
+                cumulativeDifference += difference;
+                
+                // Push to varCum array divided by 1000
+                varCum.push(cumulativeDifference / 1000);
+              }
+              
+              // Add null or empty value for the total column
+              varCum.push('');
+
+              return { ...metric, values: varCum.length ? varCum : metric.values };
             }
-            if (metric.name === "Pipe Pondéré") {
+            if (metric.name === "Pipe Pondéré (en k€)") {
               return { ...metric, values: kpiData.pipePondere || metric.values };
             }
             if (metric.name === "CA + PipeP") {
@@ -401,9 +422,11 @@ export function KPITable({ teamId, year }: KPITableProps) {
                     </TableCell>
                     {metric.values.map((value, i) => (
                       <TableCell key={i} className="text-right">
-                        {React.isValidElement(formatValue(value, metric.name)) 
-                          ? formatValue(value, metric.name)
-                          : formatValue(value, metric.name)}
+                        {(metric.name === "varCum /cibleCA (en k€)" && i === metric.values.length - 1) 
+                         ? "-" 
+                         : React.isValidElement(formatValue(value, metric.name)) 
+                           ? formatValue(value, metric.name)
+                           : formatValue(value, metric.name)}
                       </TableCell>
                     ))}
                   </TableRow>
