@@ -74,6 +74,7 @@ export default function Missions() {
   const currentYear = new Date().getFullYear();
   const years = [currentYear - 2, currentYear - 1, currentYear];
 
+  // Set default view filter based on user role
   const { data: userProfile } = useQuery({
     queryKey: ['user-profile'],
     queryFn: async () => {
@@ -90,6 +91,11 @@ export default function Missions() {
         `)
         .eq('id', session.user.id)
         .single();
+      
+      // Set default view filter for consultants
+      if (data?.user_roles?.[0]?.role === 'consultant') {
+        setViewFilter('mine');
+      }
       
       return data;
     }
@@ -323,8 +329,22 @@ export default function Missions() {
               </SelectContent>
             </Select>
 
-            {(userProfile?.user_roles?.[0]?.role === 'admin' || 
-              userProfile?.user_roles?.[0]?.role === 'manager') && (
+            {userProfile?.user_roles?.[0]?.role === 'consultant' ? (
+              <Select
+                value={viewFilter}
+                onValueChange={(value: ViewFilter) => setViewFilter(value)}
+              >
+                <SelectTrigger className="w-[180px]">
+                  <SelectValue placeholder="Filtrer les missions" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="mine">Mes missions</SelectItem>
+                  <SelectItem value="assigned">Missions assignées</SelectItem>
+                  <SelectItem value="managed">Missions gérées</SelectItem>
+                </SelectContent>
+              </Select>
+            ) : (userProfile?.user_roles?.[0]?.role === 'admin' || 
+               userProfile?.user_roles?.[0]?.role === 'manager') && (
               <Select
                 value={viewFilter}
                 onValueChange={(value: ViewFilter) => setViewFilter(value)}
@@ -354,10 +374,14 @@ export default function Missions() {
             </div>
           </div>
 
-          <Button onClick={() => setIsDialogOpen(true)}>
-            <Plus className="h-4 w-4 mr-2" />
-            Nouvelle mission
-          </Button>
+          {/* Hide button for consultants */}
+          {(!userProfile?.user_roles?.[0]?.role || 
+           userProfile?.user_roles?.[0]?.role !== 'consultant') && (
+            <Button onClick={() => setIsDialogOpen(true)}>
+              <Plus className="h-4 w-4 mr-2" />
+              Nouvelle mission
+            </Button>
+          )}
         </div>
 
         {/* Add mission count */}

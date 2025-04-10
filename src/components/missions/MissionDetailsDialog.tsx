@@ -1938,15 +1938,15 @@ export function MissionDetailsDialog({
             </TabsContent>
 
             <TabsContent value="profitability" className="pr-2">
-              <div className="space-y-4 py-6 pb-[200px]">
-                <Table>
+              <div className="space-y-2 py-4">
+                <Table className="text-sm">
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="w-[300px]">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium">Mois :</span>
+                      <TableHead className="w-[220px]">
+                        <div className="flex items-center gap-1">
+                          <span className="text-xs font-medium">Mois :</span>
                           <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-                            <SelectTrigger className="w-[150px]">
+                            <SelectTrigger className="w-[120px] h-8 text-xs">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -1969,29 +1969,29 @@ export function MissionDetailsDialog({
                       <TableHead className="text-right">Réel</TableHead>
                     </TableRow>
                   </TableHeader>
-                  <TableBody>
+                  <TableBody className="text-xs">
                     <TableRow>
-                      <TableCell className="font-medium flex items-center gap-2">
+                      <TableCell className="font-medium flex items-center gap-1 py-2">
                         Budget consultant
-                        <Info className="h-4 w-4 text-muted-foreground" />
+                        <Info className="h-3 w-3 text-muted-foreground" />
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right py-2">
                         €{(calculateBudgetConsultant(profitabilityData, selectedMonth) || 0).toLocaleString()}
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right py-2">
                         €{(calculateBudgetConsultant(profitabilityData, selectedMonth) || 0).toLocaleString()}
                       </TableCell>
                     </TableRow>
 
                     <TableRow>
-                      <TableCell className="font-medium flex items-center gap-2">
+                      <TableCell className="font-medium flex items-center gap-1 py-2">
                         Coûts consultant
-                        <Info className="h-4 w-4 text-muted-foreground" />
+                        <Info className="h-3 w-3 text-muted-foreground" />
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right py-2">
                         €{(calculateConsultantCosts(profitabilityData, selectedMonth) || 0).toLocaleString()}
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right py-2">
                         <ActualConsultantCost
                           consultants={profitabilityData}
                           month={selectedMonth}
@@ -2000,27 +2000,27 @@ export function MissionDetailsDialog({
                     </TableRow>
 
                     <TableRow>
-                      <TableCell className="font-medium flex items-center gap-2">
+                      <TableCell className="font-medium flex items-center gap-1 py-2">
                         Rentabilité consultant
-                        <Info className="h-4 w-4 text-muted-foreground" />
+                        <Info className="h-3 w-3 text-muted-foreground" />
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right py-2">
                         {(calculateConsultantProfitability(profitabilityData, selectedMonth) * 100).toFixed(0)}%
                       </TableCell>
-                      <TableCell className="text-right">-</TableCell>
+                      <TableCell className="text-right py-2">-</TableCell>
                     </TableRow>
 
                     <TableRow>
-                      <TableCell className="font-medium flex items-center gap-2">
+                      <TableCell className="font-medium flex items-center gap-1 py-2">
                         Coûts outils, ads, prestas
-                        <Info className="h-4 w-4 text-muted-foreground" />
+                        <Info className="h-3 w-3 text-muted-foreground" />
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right py-2">
                         {
                           `€${(refacturableCosts?.totalAmount || 0).toLocaleString()}`
                         }
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right py-2">
                         {
                           `€${(refacturableCosts?.totalAmount || 0).toLocaleString()}`
                         }
@@ -2028,16 +2028,16 @@ export function MissionDetailsDialog({
                     </TableRow>
 
                     <TableRow>
-                      <TableCell className="font-medium flex items-center gap-2">
+                      <TableCell className="font-medium flex items-center gap-1 py-2">
                         Montant refacturable
-                        <Info className="h-4 w-4 text-muted-foreground" />
+                        <Info className="h-3 w-3 text-muted-foreground" />
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right py-2">
                         {
                           `€${(refacturableCosts?.totalRefactured || 0).toLocaleString()}`
                         }
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right py-2">
                         {
                           `€${(refacturableCosts?.totalRefactured || 0).toLocaleString()}`
                         }
@@ -2045,16 +2045,16 @@ export function MissionDetailsDialog({
                     </TableRow>
 
                     <TableRow>
-                      <TableCell className="font-medium flex items-center gap-2">
+                      <TableCell className="font-medium flex items-center gap-1 py-2">
                         Rentabilité refacturables
-                        <Info className="h-4 w-4 text-muted-foreground" />
+                        <Info className="h-3 w-3 text-muted-foreground" />
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right py-2">
                         {
                           `€${((refacturableCosts?.totalRefactured || 0) - (refacturableCosts?.totalAmount || 0)).toLocaleString()}`
                         }
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right py-2">
                         {
                           `€${((refacturableCosts?.totalRefactured || 0) - (refacturableCosts?.totalAmount || 0)).toLocaleString()}`
                         }
@@ -2062,17 +2062,17 @@ export function MissionDetailsDialog({
                     </TableRow>
 
                     <TableRow>
-                      <TableCell className="font-medium flex items-center gap-2">
+                      <TableCell className="font-medium flex items-center gap-1 py-2">
                         Rentabilité nette
-                        <Info className="h-4 w-4 text-muted-foreground" />
+                        <Info className="h-3 w-3 text-muted-foreground" />
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right py-2">
                         {
                           `€${(calculateConsultantProfitability(profitabilityData, selectedMonth) * calculateBudgetConsultant(profitabilityData, selectedMonth) + 
                             ((refacturableCosts?.totalRefactured || 0) - (refacturableCosts?.totalAmount || 0))).toLocaleString()}`
                         }
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right py-2">
                         {
                           `€${((refacturableCosts?.totalRefactured || 0) - (refacturableCosts?.totalAmount || 0)).toLocaleString()}`
                         }
@@ -2080,11 +2080,11 @@ export function MissionDetailsDialog({
                     </TableRow>
 
                     <TableRow>
-                      <TableCell className="font-medium flex items-center gap-2">
+                      <TableCell className="font-medium flex items-center gap-1 py-2">
                         Taux de rentabilité
-                        <Info className="h-4 w-4 text-muted-foreground" />
+                        <Info className="h-3 w-3 text-muted-foreground" />
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right py-2">
                         {
                           (() => {
                             const consultantProfit = calculateConsultantProfitability(profitabilityData, selectedMonth) * calculateBudgetConsultant(profitabilityData, selectedMonth);
@@ -2096,7 +2096,7 @@ export function MissionDetailsDialog({
                           })()
                         }
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right py-2">
                         {
                           (() => {
                             const refacturableProfit = (refacturableCosts?.totalRefactured || 0) - (refacturableCosts?.totalAmount || 0);

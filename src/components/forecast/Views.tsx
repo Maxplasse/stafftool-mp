@@ -167,6 +167,13 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
   
   // Calculate staffing rate (excluding pipeline)
   const staffingRate = workingDays.map((days, index) => {
+    // Debug log to verify absence days
+    console.log(`DEBUG - Staffing rate calculation for month ${index + 1}:`, {
+      workingDays: days,
+      absenceDays: absenceDays[index],
+      adjustedWorkingDays: Math.max(0, days - absenceDays[index])
+    });
+    
     // Adjust working days by subtracting absence days
     const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
     return adjustedWorkingDays > 0 ? ((totalDaysDeclared[index]) / adjustedWorkingDays) * 100 : 0;
@@ -689,6 +696,52 @@ export function AllForecastView({
                 invoicingRatesInclPipe[consultantId] = 0;
               }
               
+              // Special detailed logging for consultant with ID 41ada571-4efa-4158-9b00-ff94ddeac31f or named "Clément Schoofs"
+              const isTargetConsultant = consultantId === '41ada571-4efa-4158-9b00-ff94ddeac31f' || 
+                                        consultant.full_name.includes('Clément Schoofs');
+              
+              if (isTargetConsultant && (selectedMonth === 0 || selectedMonth === 5)) { // Check for all months or specifically May (5)
+                console.log(`==================== DETAILED CALCULATION FOR ${consultant.full_name} (${selectedMonth === 5 ? 'MAI' : 'ALL MONTHS'}) ====================`);
+                console.log(`CONSULTANT ID: ${consultantId}`);
+                
+                console.log(`TAUX DE PRODUCTION RAW DATA:`, {
+                  consultantName: consultant.full_name,
+                  totalMissionDays,
+                  workingDaysInPeriod,
+                  absenceDays: consultantAbsenceDays,
+                  adjustedWorkingDays,
+                  formula: `(${totalMissionDays} / (${workingDaysInPeriod} - ${consultantAbsenceDays})) * 100`,
+                  calculation: `(${totalMissionDays} / ${adjustedWorkingDays}) * 100 = ${productionRates[consultantId].toFixed(1)}%`
+                });
+                
+                // List all missions with their days
+                console.log(`MISSIONS BREAKDOWN:`, consultant.missions.map(m => ({
+                  id: m.id,
+                  label: m.mission?.label,
+                  type: m.mission?.type,
+                  status: (m as any).status,
+                  daysInPeriod: selectedMonth > 0 
+                    ? m.monthly_days.find(md => md.month === `${year}-${String(selectedMonth).padStart(2, '0')}`)?.days || 0
+                    : m.monthly_days.filter(md => md.month.startsWith(`${year}-`))
+                        .reduce((sum, md) => sum + md.days, 0)
+                })));
+                
+                // Also show additional key calculations
+                console.log(`ADDITIONAL METRICS:`, {
+                  // Taux de facturation calculations
+                  invoicingRateExclPipe: {
+                    formula: `(${totalDaysBilled} / ${adjustedWorkingDays}) * 100`,
+                    result: `${invoicingRatesExclPipe[consultantId].toFixed(1)}%`
+                  },
+                  invoicingRateInclPipe: {
+                    formula: `(${totalMissionDays} / ${adjustedWorkingDays}) * 100`,
+                    result: `${invoicingRatesInclPipe[consultantId].toFixed(1)}%`
+                  }
+                });
+                
+                console.log(`==================== END CALCULATION FOR ${consultant.full_name} ====================`);
+              }
+              
               console.log(`DEBUG - Invoicing rates for ${consultant.full_name}:`, {
                 id: consultant.id,
                 stringId: consultantId,
@@ -760,6 +813,52 @@ export function AllForecastView({
               invoicingRatesInclPipe[consultantId] = adjustedWorkingDays > 0
                 ? (totalValidMissionDays / adjustedWorkingDays) * 100
                 : 0;
+              
+              // Special detailed logging for consultant with ID 41ada571-4efa-4158-9b00-ff94ddeac31f or named "Clément Schoofs"
+              const isTargetConsultant = consultantId === '41ada571-4efa-4158-9b00-ff94ddeac31f' || 
+                                        consultant.full_name.includes('Clément Schoofs');
+              
+              if (isTargetConsultant && (selectedMonth === 0 || selectedMonth === 5)) { // Check for all months or specifically May (5)
+                console.log(`==================== DETAILED CALCULATION FOR ${consultant.full_name} (${selectedMonth === 5 ? 'MAI' : 'ALL MONTHS'}) ====================`);
+                console.log(`CONSULTANT ID: ${consultantId}`);
+                
+                console.log(`TAUX DE PRODUCTION RAW DATA:`, {
+                  consultantName: consultant.full_name,
+                  totalMissionDays,
+                  workingDaysInPeriod,
+                  absenceDays: consultantAbsenceDays,
+                  adjustedWorkingDays,
+                  formula: `(${totalMissionDays} / (${workingDaysInPeriod} - ${consultantAbsenceDays})) * 100`,
+                  calculation: `(${totalMissionDays} / ${adjustedWorkingDays}) * 100 = ${productionRates[consultantId].toFixed(1)}%`
+                });
+                
+                // List all missions with their days
+                console.log(`MISSIONS BREAKDOWN:`, consultant.missions.map(m => ({
+                  id: m.id,
+                  label: m.mission?.label,
+                  type: m.mission?.type,
+                  status: (m as any).status,
+                  daysInPeriod: selectedMonth > 0 
+                    ? m.monthly_days.find(md => md.month === `${year}-${String(selectedMonth).padStart(2, '0')}`)?.days || 0
+                    : m.monthly_days.filter(md => md.month.startsWith(`${year}-`))
+                        .reduce((sum, md) => sum + md.days, 0)
+                })));
+                
+                // Also show additional key calculations
+                console.log(`ADDITIONAL METRICS:`, {
+                  // Taux de facturation calculations
+                  invoicingRateExclPipe: {
+                    formula: `(${totalBillableDays} / ${adjustedWorkingDays}) * 100`,
+                    result: `${invoicingRatesExclPipe[consultantId].toFixed(1)}%`
+                  },
+                  invoicingRateInclPipe: {
+                    formula: `(${totalValidMissionDays} / ${adjustedWorkingDays}) * 100`,
+                    result: `${invoicingRatesInclPipe[consultantId].toFixed(1)}%`
+                  }
+                });
+                
+                console.log(`==================== END CALCULATION FOR ${consultant.full_name} ====================`);
+              }
               
               console.log(`DEBUG - Production and invoicing rates from MISSION ALLOCATION for ${consultant.full_name}:`, {
                 id: consultant.id,
