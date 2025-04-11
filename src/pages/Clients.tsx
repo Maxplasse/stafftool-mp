@@ -29,11 +29,22 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+
+// Define the client interface
+interface Client {
+  id: string;
+  name: string;
+  sector: string;
+  type: string;
+  contact_name?: string;
+  logo_url?: string;
+}
 
 export default function Clients() {
   useAuthCheck();
   const [isOpen, setIsOpen] = useState(false);
-  const [selectedClient, setSelectedClient] = useState<any>(null);
+  const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
@@ -46,7 +57,7 @@ export default function Clients() {
         .select("*", { count: "exact" })
         .order('name', { ascending: true });
       if (error) throw error;
-      return { clients: data || [], total: count || 0 };
+      return { clients: data as Client[] || [], total: count || 0 };
     },
   });
 
@@ -116,7 +127,7 @@ export default function Clients() {
     return colors[type] || "bg-gray-100 text-gray-800";
   };
 
-  const handleClientSelect = (client: any) => {
+  const handleClientSelect = (client: Client) => {
     setSelectedClient(client);
     setIsOpen(true);
   };
@@ -192,16 +203,19 @@ export default function Clients() {
               <TableRow
                 key={client.id}
                 className="cursor-pointer hover:bg-muted/50 border-b last:border-b-0"
-                onClick={() => {
-                  setSelectedClient(client);
-                  setIsOpen(true);
-                }}
+                onClick={() => handleClientSelect(client)}
               >
                 <TableCell className="py-4">
                   <div className="flex items-center gap-4">
-                    <div className="h-10 w-10 bg-slate-100 rounded-full flex items-center justify-center">
-                      <Building2 className="h-5 w-5 text-slate-600" />
-                    </div>
+                    <Avatar className="h-10 w-10">
+                      {client.logo_url ? (
+                        <AvatarImage src={client.logo_url} alt={client.name} />
+                      ) : (
+                        <AvatarFallback className="bg-slate-100">
+                          <Building2 className="h-5 w-5 text-slate-600" />
+                        </AvatarFallback>
+                      )}
+                    </Avatar>
                     <div className="space-y-1">
                       <div className="font-medium text-base">{client.name}</div>
                       <div className="text-sm text-slate-500">
@@ -216,11 +230,7 @@ export default function Clients() {
                 <TableCell className="py-4">
                   <Badge 
                     variant="secondary" 
-                    className={
-                      client.type === "Startup" 
-                        ? "bg-green-100 text-green-800 hover:bg-green-100" 
-                        : "bg-blue-100 text-blue-800 hover:bg-blue-100"
-                    }
+                    className={getTypeColor(client.type)}
                   >
                     {client.type}
                   </Badge>

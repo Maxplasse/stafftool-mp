@@ -1,10 +1,10 @@
-
 import * as z from "zod";
 
 export const clientSchema = z.object({
   name: z.string().min(1, "Le nom est requis"),
   sector: z.string().min(1, "Le secteur est requis"),
   type: z.string().min(1, "La typologie est requise"),
+  logo: z.instanceof(File).optional(),
 });
 
 export type ClientFormValues = z.infer<typeof clientSchema>;
@@ -34,5 +34,6 @@ export interface ClientFormProps {
     name: string;
     sector: string;
     type: string;
+    logo_url?: string;
   };
 }
