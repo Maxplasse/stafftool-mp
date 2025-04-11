@@ -24,7 +24,7 @@ interface CRADialogProps {
 
 // New component for viewing locked CRAs
 export function CRAViewDialog({ mission, open, onOpenChange, selectedMonth }: CRADialogProps) {
-  const { data: craData } = useQuery({
+  const { data: craData, isLoading } = useQuery({
     queryKey: ['cra', mission.id, `${selectedMonth.getFullYear()}-${String(selectedMonth.getMonth() + 1).padStart(2, '0')}`],
     queryFn: async () => {
       const { data: { session } } = await supabase.auth.getSession();
@@ -83,6 +83,10 @@ export function CRAViewDialog({ mission, open, onOpenChange, selectedMonth }: CR
       })
       .sort((a, b) => a.dayOfMonth - b.dayOfMonth);
   };
+
+  // Don't render until data is loaded
+  if (!open) return null;
+  if (isLoading) return null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -158,7 +162,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
   const monthStr = `${selectedMonth.getFullYear()}-${String(selectedMonth.getMonth() + 1).padStart(2, '0')}`;
 
   // Add a query to check if CRAs for this month are already submitted or validated
-  const { data: monthStatus } = useQuery({
+  const { data: monthStatus, isLoading: isMonthStatusLoading } = useQuery({
     queryKey: ['cra-status', monthStr],
     queryFn: async () => {
       const { data: { session } } = await supabase.auth.getSession();
@@ -191,7 +195,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
   });
 
   // Use React Query for CRA data
-  const { data: craData } = useQuery({
+  const { data: craData, isLoading: isCraDataLoading } = useQuery({
     queryKey: ['cra', mission.id, monthStr],
     queryFn: async () => {
       const { data: { session } } = await supabase.auth.getSession();
@@ -224,16 +228,8 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
     enabled: open
   });
 
-  // Determine if month is locked (submitted or validated) at the MONTH level, not just this mission
-  const isMonthLocked = monthStatus === 'valide' || monthStatus === 'soumis' || craData?.status === 'soumis' || craData?.status === 'valide';
-
-  // If the month is locked, show the CRAViewDialog instead
-  if (isMonthLocked) {
-    return <CRAViewDialog mission={mission} open={open} onOpenChange={onOpenChange} selectedMonth={selectedMonth} />;
-  }
-
   // Add a query for other missions' CRAs
-  const { data: otherCRAs } = useQuery({
+  const { data: otherCRAs, isLoading: isOtherCRAsLoading } = useQuery({
     queryKey: ['all-cras', monthStr],
     queryFn: async () => {
       const { data: { session } } = await supabase.auth.getSession();
@@ -283,9 +279,10 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
     console.log('Current selectedDays:', selectedDays);
   }, [selectedDays]);
 
+  // All the other functions and handlers
   const isHoliday = (date: Date) => {
     if (!absences) return { isFullDay: false, isHalfDay: false };
-    
+     
     const holiday = absences.find(absence => {
       const startDate = new Date(absence.start_date);
       const endDate = new Date(absence.end_date);
@@ -299,17 +296,9 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
       return checkDate >= startDate && checkDate <= endDate;
     });
 
-    // Add debug logging
-    console.log('Holiday check:', {
-      date: date.toISOString(),
-      holiday,
-      isFullDay: holiday && !holiday.half_day,
-      isHalfDay: holiday?.half_day === 'morning' || holiday?.half_day === 'afternoon'
-    });
-
     return {
-      isFullDay: Boolean(holiday) && !holiday.half_day,  // Make sure holiday exists and has no half_day value
-      isHalfDay: Boolean(holiday?.half_day)  // Any value in half_day indicates it's a half day
+      isFullDay: Boolean(holiday) && !holiday.half_day,
+      isHalfDay: Boolean(holiday?.half_day)
     };
   };
 
@@ -387,47 +376,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
     return (selectedDays[dateStr] || 0) > 0;
   };
 
-  // Helper function to split text into two lines with smarter truncation
-  const splitIntoTwoLines = (text: string, maxLength: number) => {
-    // If text fits in one line, return just one line
-    if (text.length <= maxLength) return [text];
-    
-    // If text is longer than 2 lines worth, we'll need to truncate the second line
-    const totalMaxLength = maxLength * 2;
-    const needsTruncation = text.length > totalMaxLength;
-    
-    // Find the best split point near the middle
-    const midPoint = Math.floor(maxLength);
-    const firstSpaceAfterMid = text.indexOf(' ', midPoint);
-    const lastSpaceBeforeMid = text.lastIndexOf(' ', midPoint);
-    
-    let splitPoint;
-    if (firstSpaceAfterMid === -1 && lastSpaceBeforeMid === -1) {
-      // No spaces found, force split at midPoint
-      splitPoint = midPoint;
-    } else if (firstSpaceAfterMid === -1) {
-      splitPoint = lastSpaceBeforeMid;
-    } else if (lastSpaceBeforeMid === -1) {
-      splitPoint = firstSpaceAfterMid;
-    } else {
-      // Use the closest space to the midpoint
-      splitPoint = (midPoint - lastSpaceBeforeMid < firstSpaceAfterMid - midPoint)
-        ? lastSpaceBeforeMid
-        : firstSpaceAfterMid;
-    }
-    
-    const firstLine = text.slice(0, splitPoint).trim();
-    let secondLine = text.slice(splitPoint).trim();
-    
-    // Only truncate second line if total text is too long
-    if (needsTruncation && secondLine.length > maxLength) {
-      secondLine = secondLine.slice(0, maxLength - 3) + '...';
-    }
-    
-    return [firstLine, secondLine];
-  };
-
-  // Helper to truncate text with ellipsis
+  // Helper for text handling
   const truncateText = (text: string, limit: number) => {
     if (text.length <= limit) return text;
     return text.slice(0, limit) + '...';
@@ -445,8 +394,6 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
         });
         return;
       }
-
-      console.log('Saving days:', selectedDays); // Debug log
 
       // Group CRAs by month
       const crasByMonth = Object.entries(selectedDays).reduce((acc, [date, days]) => {
@@ -468,20 +415,17 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
         return acc;
       }, {} as Record<string, { dates: string[], totalDays: number, daysValues: Record<string, number> }>);
 
-      console.log('CRAs by month:', crasByMonth); // Debug log
-
       // Create/Update one CRA per month
       const cras = Object.entries(crasByMonth).map(([monthKey, { dates, totalDays, daysValues }]) => {
         const [year, month] = monthKey.split('-').map(Number);
         const firstDayOfMonth = `${year}-${String(month).padStart(2, '0')}-01`;
-        const lastDayOfMonth = new Date(year, month, 0).toISOString().split('T')[0];
-
+        
         const cra = {
           mission_id: mission.id,
           user_id: session.user.id,
           date: firstDayOfMonth,
           days_count: totalDays,
-          days_list: dates,  // Already in YYYY-MM-DD format
+          days_list: dates,
           days_values: daysValues,
           status: 'en_cours',
           revenue: 0,
@@ -558,7 +502,25 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
     }
   };
 
-  return (
+  // Determine if month is locked (submitted or validated) at the MONTH level, not just this mission
+  const isMonthLocked = monthStatus === 'valide' || monthStatus === 'soumis' || craData?.status === 'soumis' || craData?.status === 'valide';
+  
+  // Check if we're still loading status data
+  const isLoading = isMonthStatusLoading || isCraDataLoading || (isMonthLocked ? false : isOtherCRAsLoading);
+
+  // Don't render anything until loading is complete to prevent flashing
+  if (!open) return null;
+  if (isLoading) return null;
+
+  // Use conditional rendering that doesn't break the Rules of Hooks
+  return isMonthLocked ? (
+    <CRAViewDialog 
+      mission={mission} 
+      open={open} 
+      onOpenChange={onOpenChange} 
+      selectedMonth={selectedMonth} 
+    />
+  ) : (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl">
         <DialogHeader>
