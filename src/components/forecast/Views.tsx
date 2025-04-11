@@ -204,23 +204,23 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
   });
 
   return (
-    <table className="w-full">
+    <table className="w-full text-sm">
       <thead>
         <tr className="border-b">
-          <th className="text-left p-4">Missions / Absences</th>
-          <th className="text-right p-4">TJM</th>
+          <th className="text-left p-2.5">Missions / Absences</th>
+          <th className="text-right p-2.5">TJM</th>
           {months.map(month => (
-            <th key={month} className="text-right p-4">{month}</th>
+            <th key={month} className="text-right p-2.5">{month}</th>
           ))}
         </tr>
       </thead>
       <tbody>
           {/* Add Absences row */}
           <tr className="border-b bg-gray-50">
-          <td className="p-4 font-medium">Absences</td>
-          <td className="text-right p-4">-</td>
+          <td className="p-2.5 font-medium">Absences</td>
+          <td className="text-right p-2.5">-</td>
           {absenceDays.map((days, index) => (
-            <td key={index} className="text-right p-4">
+            <td key={index} className="text-right p-2.5">
               {days > 0 ? days : '-'}
             </td>
           ))}
@@ -229,7 +229,7 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
           const isPipeline = mission.status === 'pipeline';
           return (
             <tr key={mission.id} className={`border-b ${isPipeline ? 'bg-gray-50' : ''}`}>
-              <td className="p-4">
+              <td className="p-2.5">
                 <div className="flex items-center gap-2">
                   {mission.mission.label}
                   {isPipeline && (
@@ -239,12 +239,12 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
                   )}
                 </div>
               </td>
-              <td className="text-right p-4">{mission.mission.tjm}€</td>
+              <td className="text-right p-2.5">{mission.mission.tjm}€</td>
               {months.map((_, index) => {
                 const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
                 const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
                 return (
-                  <td key={monthStr} className="text-right p-4">
+                  <td key={monthStr} className="text-right p-2.5">
                     {days || '-'}
                   </td>
                 );
@@ -254,81 +254,67 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
         })}
         
         {/* Metrics section with separator */}
-        <tr className="border-b bg-gray-200">
-          <td colSpan={14} className="py-2 px-4 font-semibold">Métriques</td>
+        <tr className="border-b bg-blue-100">
+          <td colSpan={14} className="py-1.5 px-2.5 font-semibold text-blue-800">Métriques</td>
         </tr>
         
         {/* Metrics rows */}
         <tr className="border-b hover:bg-gray-50">
-          <td className="p-4 font-medium">Jours ouvrés</td>
-          <td className="text-right p-4">-</td>
+          <td className="p-2.5 font-medium">Jours ouvrés</td>
+          <td className="text-right p-2.5">-</td>
           {workingDays.map((days, i) => (
-            <td key={i} className="text-right p-4">{days}</td>
+            <td key={i} className="text-right p-2.5">{days}</td>
           ))}
         </tr>
         <tr className="border-b hover:bg-gray-50">
-          <td className="p-4 font-medium">Jours déclarés</td>
-          <td className="text-right p-4">-</td>
+          <td className="p-2.5 font-medium">Jours déclarés</td>
+          <td className="text-right p-2.5">-</td>
           {totalDaysDeclared.map((days, i) => (
-            <td key={i} className="text-right p-4">{days.toFixed(1)}</td>
+            <td key={i} className="text-right p-2.5">{days.toFixed(1)}</td>
           ))}
         </tr>
         <tr className="border-b hover:bg-gray-50">
-          <td className="p-4 font-medium">Jours facturés</td>
-          <td className="text-right p-4">-</td>
+          <td className="p-2.5 font-medium">Jours facturés</td>
+          <td className="text-right p-2.5">-</td>
           {totalDaysBilled.map((days, i) => (
-            <td key={i} className="text-right p-4">{days.toFixed(1)}</td>
+            <td key={i} className="text-right p-2.5">{days.toFixed(1)}</td>
           ))}
         </tr>
         <tr className="border-b hover:bg-gray-50">
-          <td className="p-4 font-medium">Absences</td>
-          <td className="text-right p-4">-</td>
+          <td className="p-2.5 font-medium">Absences</td>
+          <td className="text-right p-2.5">-</td>
           {absenceDays.map((days, i) => (
-            <td key={i} className="text-right p-4">{days > 0 ? days.toFixed(1) : '-'}</td>
+            <td key={i} className="text-right p-2.5">{days > 0 ? days.toFixed(1) : '-'}</td>
           ))}
         </tr>
         <tr className="border-b hover:bg-gray-50">
-          <td className="p-4 font-medium">Inter-contrat</td>
-          <td className="text-right p-4">-</td>
+          <td className="p-2.5 font-medium">Inter-contrat</td>
+          <td className="text-right p-2.5">-</td>
           {intercontractDays.map((days, i) => (
-            <td key={i} className="text-right p-4">{days.toFixed(1)}</td>
+            <td key={i} className="text-right p-2.5">{days.toFixed(1)}</td>
           ))}
         </tr>
         <tr className="border-b hover:bg-gray-50">
-          <td className="p-4 font-medium">Taux de staffing</td>
-          <td className="text-right p-4">-</td>
+          <td className="p-2.5 font-medium">Taux de staffing</td>
+          <td className="text-right p-2.5">-</td>
           {staffingRate.map((rate, i) => (
-            <td key={i} className="text-right p-4">{rate.toFixed(1)}%</td>
+            <td key={i} className="text-right p-2.5">{rate.toFixed(1)}%</td>
           ))}
         </tr>
         <tr className="border-b hover:bg-gray-50">
-          <td className="p-4 font-medium">Taux de facturation (hors pipe)</td>
-          <td className="text-right p-4">-</td>
+          <td className="p-2.5 font-medium">Taux de facturation (hors pipe)</td>
+          <td className="text-right p-2.5">-</td>
           {billingRateWithoutPipe.map((rate, i) => (
-            <td key={i} className="text-right p-4">{rate.toFixed(1)}%</td>
+            <td key={i} className="text-right p-2.5">{rate.toFixed(1)}%</td>
           ))}
         </tr>
         <tr className="border-b hover:bg-gray-50">
-          <td className="p-4 font-medium">Taux de facturation (avec pipe)</td>
-          <td className="text-right p-4">-</td>
+          <td className="p-2.5 font-medium">Taux de facturation (avec pipe)</td>
+          <td className="text-right p-2.5">-</td>
           {billingRateWithPipe.map((rate, i) => (
-            <td key={i} className="text-right p-4">{rate.toFixed(1)}%</td>
+            <td key={i} className="text-right p-2.5">{rate.toFixed(1)}%</td>
           ))}
         </tr>
-        {/* <tr className="border-b hover:bg-gray-50">
-          <td className="p-4 font-medium">Taux d'invoice (hors pipe)</td>
-          <td className="text-right p-4">-</td>
-          {invoicingRateWithoutPipe.map((rate, i) => (
-            <td key={i} className="text-right p-4">{rate.toFixed(1)}%</td>
-          ))}
-        </tr>
-        <tr className="border-b hover:bg-gray-50">
-          <td className="p-4 font-medium">Taux d'invoice (avec pipe)</td>
-          <td className="text-right p-4">-</td>
-          {invoicingRateWithPipe.map((rate, i) => (
-            <td key={i} className="text-right p-4">{rate.toFixed(1)}%</td>
-          ))}
-        </tr> */}
       </tbody>
     </table>
   );
@@ -1088,15 +1074,15 @@ export function AllForecastView({
 
   return (
     <>
-      <table className="w-full">
+      <table className="w-full text-sm">
         <thead>
           <tr className="border-b">
-            <th className="text-left p-4">Consultant</th>
-            <th className="text-right p-4">Nb missions</th>
-            <th className="text-right p-4">Absences</th>
-            <th className="text-right p-4">Taux de production</th>
-            <th className="text-right p-4">Taux de facturation (hors pipe)</th>
-            <th className="text-right p-4">Taux de facturation (avec pipe)</th>
+            <th className="text-left p-2.5">Consultant</th>
+            <th className="text-right p-2.5">Nb missions</th>
+            <th className="text-right p-2.5">Absences</th>
+            <th className="text-right p-2.5">Taux de production</th>
+            <th className="text-right p-2.5">Taux de facturation (hors pipe)</th>
+            <th className="text-right p-2.5">Taux de facturation (avec pipe)</th>
           </tr>
         </thead>
         <tbody>
@@ -1134,16 +1120,16 @@ export function AllForecastView({
                 className="border-b hover:bg-gray-50 cursor-pointer"
                 onClick={() => handleConsultantClick(consultant)}
               >
-                <td className="p-4">
+                <td className="p-2.5">
                   <div className="flex items-center gap-2">
                     {consultant.full_name}
                   </div>
                 </td>
-                <td className="text-right p-4">{missionsCount}</td>
-                <td className="text-right p-4">{(absenceDays).toFixed(1)}</td>
-                <td className="text-right p-4">{(productionRates[consultantStringId] || 0).toFixed(1)}%</td>
-                <td className="text-right p-4">{(invoicingRatesExclPipe[consultantStringId] || 0).toFixed(1)}%</td>
-                <td className="text-right p-4">{(invoicingRatesInclPipe[consultantStringId] || 0).toFixed(1)}%</td>
+                <td className="text-right p-2.5">{missionsCount}</td>
+                <td className="text-right p-2.5">{(absenceDays).toFixed(1)}</td>
+                <td className="text-right p-2.5">{(productionRates[consultantStringId] || 0).toFixed(1)}%</td>
+                <td className="text-right p-2.5">{(invoicingRatesExclPipe[consultantStringId] || 0).toFixed(1)}%</td>
+                <td className="text-right p-2.5">{(invoicingRatesInclPipe[consultantStringId] || 0).toFixed(1)}%</td>
               </tr>
             );
           })}
@@ -1185,13 +1171,13 @@ export function TeamForecastView({ data, year, isLoading, error }: TeamViewProps
 
   return (
     <>
-      <table className="w-full">
+      <table className="w-full text-sm">
         <thead>
           <tr className="border-b">
-            <th className="text-left p-4">Consultant</th>
-            <th className="text-right p-4">TJM Moyen</th>
+            <th className="text-left p-2.5">Consultant</th>
+            <th className="text-right p-2.5">TJM Moyen</th>
             {months.map(month => (
-              <th key={month} className="text-right p-4">{month}</th>
+              <th key={month} className="text-right p-2.5">{month}</th>
             ))}
           </tr>
         </thead>
@@ -1214,14 +1200,14 @@ export function TeamForecastView({ data, year, isLoading, error }: TeamViewProps
 
             return (
               <tr key={consultant.id} className="border-b hover:bg-gray-50 cursor-pointer" onClick={() => handleConsultantClick(consultant)}>
-                <td className="p-4">
+                <td className="p-2.5">
                   <div className="flex items-center gap-2">
                     {consultant.full_name}
                   </div>
                 </td>
-                <td className="text-right p-4">{Math.round(avgTjm)}€</td>
+                <td className="text-right p-2.5">{Math.round(avgTjm)}€</td>
                 {monthlyTotals.map((total, index) => (
-                  <td key={index} className="text-right p-4">
+                  <td key={index} className="text-right p-2.5">
                     {total || '-'}
                   </td>
                 ))}

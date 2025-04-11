@@ -318,8 +318,8 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
           <table className="w-full text-sm min-w-max">
             <thead className="sticky top-0 bg-white">
               <tr className="border-b">
-                <th className="text-left p-4 max-w-[250px]">Missions / Absences / Métriques</th>
-                <th className="text-right p-4 whitespace-nowrap w-20">TJM</th>
+                <th className="text-left p-2.5 max-w-[220px]">Missions / Absences / Métriques</th>
+                <th className="text-right p-2.5 whitespace-nowrap w-20">TJM</th>
                 {months.map(month => (
                   <th key={month} className="text-right p-2 whitespace-nowrap w-16">{month}</th>
                 ))}
@@ -328,8 +328,8 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
             <tbody>
               {/* Add Absences row */}
               <tr className="border-b bg-gray-50">
-                <td className="p-4 font-medium max-w-[250px]">Absences</td>
-                <td className="text-right p-4">-</td>
+                <td className="p-2.5 font-medium max-w-[220px]">Absences</td>
+                <td className="text-right p-2.5">-</td>
                 {absenceDays.map((days, index) => (
                   <td key={index} className="text-right p-2">
                     {days > 0 ? days : '-'}
@@ -341,10 +341,10 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                   key={mission.id} 
                   className={`border-b hover:bg-gray-50 ${mission.status === 'pipeline' ? 'bg-blue-50' : ''}`}
                 >
-                  <td className="p-4 max-w-[250px] break-words">
+                  <td className="p-2.5 max-w-[220px] break-words">
                     {mission.mission.label}{mission.status === 'pipeline' ? <span className="text-red-500"> (pipe)</span> : ''}
                   </td>
-                  <td className="text-right p-4">{mission.mission.tjm}€</td>
+                  <td className="text-right p-2.5">{mission.mission.tjm}€</td>
                   {months.map((_, index) => {
                     const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
                     const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
@@ -358,63 +358,63 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
               ))}
               
               {/* Metrics section with separator */}
-              <tr className="border-b bg-gray-200">
-                <td colSpan={14} className="py-2 px-4 font-semibold">Métriques</td>
+              <tr className="border-b bg-blue-100">
+                <td colSpan={14} className="py-1.5 px-2.5 font-semibold text-blue-800">Métriques</td>
               </tr>
               
               {/* Metrics rows */}
               <tr className="border-b hover:bg-gray-50">
-                <td className="p-4 font-medium max-w-[250px]">Jours ouvrés</td>
-                <td className="text-right p-4">-</td>
+                <td className="p-2.5 font-medium max-w-[220px]">Jours ouvrés</td>
+                <td className="text-right p-2.5">-</td>
                 {metrics.workingDays.map((days, i) => (
                   <td key={i} className="text-right p-2">{days}</td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
-                <td className="p-4 font-medium max-w-[250px]">Jours déclarés</td>
-                <td className="text-right p-4">-</td>
+                <td className="p-2.5 font-medium max-w-[220px]">Jours déclarés</td>
+                <td className="text-right p-2.5">-</td>
                 {metrics.totalDaysDeclared.map((days, i) => (
                   <td key={i} className="text-right p-2">{days.toFixed(1)}</td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
-                <td className="p-4 font-medium max-w-[250px]">Jours facturés</td>
-                <td className="text-right p-4">-</td>
+                <td className="p-2.5 font-medium max-w-[220px]">Jours facturés</td>
+                <td className="text-right p-2.5">-</td>
                 {metrics.totalDaysBilled.map((days, i) => (
                   <td key={i} className="text-right p-2">{days.toFixed(1)}</td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
-                <td className="p-4 font-medium max-w-[250px]">Absences</td>
-                <td className="text-right p-4">-</td>
+                <td className="p-2.5 font-medium max-w-[220px]">Absences</td>
+                <td className="text-right p-2.5">-</td>
                 {metrics.absenceDays.map((days, i) => (
                   <td key={i} className="text-right p-2">{days > 0 ? days.toFixed(1) : '-'}</td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
-                <td className="p-4 font-medium max-w-[250px]">Inter-contrat</td>
-                <td className="text-right p-4">-</td>
+                <td className="p-2.5 font-medium max-w-[220px]">Inter-contrat</td>
+                <td className="text-right p-2.5">-</td>
                 {metrics.intercontractDays.map((days, i) => (
                   <td key={i} className="text-right p-2">{days.toFixed(1)}</td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
-                <td className="p-4 font-medium max-w-[250px]">Taux de production</td>
-                <td className="text-right p-4">-</td>
+                <td className="p-2.5 font-medium max-w-[220px]">Taux de production</td>
+                <td className="text-right p-2.5">-</td>
                 {metrics.staffingRate.map((rate, i) => (
                   <td key={i} className="text-right p-2">{rate.toFixed(1)}%</td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
-                <td className="p-4 font-medium max-w-[250px]">Taux de facturation (hors pipe)</td>
-                <td className="text-right p-4">-</td>
+                <td className="p-2.5 font-medium max-w-[220px]">Taux de facturation (hors pipe)</td>
+                <td className="text-right p-2.5">-</td>
                 {metrics.billingRateWithoutPipe.map((rate, i) => (
                   <td key={i} className="text-right p-2">{rate.toFixed(1)}%</td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
-                <td className="p-4 font-medium max-w-[250px]">Taux de facturation (avec pipe)</td>
-                <td className="text-right p-4">-</td>
+                <td className="p-2.5 font-medium max-w-[220px]">Taux de facturation (avec pipe)</td>
+                <td className="text-right p-2.5">-</td>
                 {metrics.billingRateWithPipe.map((rate, i) => (
                   <td key={i} className="text-right p-2">{rate.toFixed(1)}%</td>
                 ))}
