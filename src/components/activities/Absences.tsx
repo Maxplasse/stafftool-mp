@@ -263,7 +263,7 @@ export default function Absences({ year, month }: AbsencesProps) {
                 Ajouter une absence
               </Button>
             </SheetTrigger>
-            <SheetContent className="w-[400px]">
+            <SheetContent className="w-[400px] overflow-y-auto">
               <SheetHeader>
                 <SheetTitle>Nouvelle absence</SheetTitle>
               </SheetHeader>

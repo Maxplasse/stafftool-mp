@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -6,10 +6,10 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { AbsenceBalance, AbsenceType } from '@/lib/types/absence';
-import { differenceInBusinessDays, format } from 'date-fns';
+import { differenceInBusinessDays, format, addMonths, subMonths, startOfMonth, endOfMonth } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
-import { CalendarIcon } from 'lucide-react';
+import { CalendarIcon, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fr } from 'date-fns/locale';
 import { DayPicker, DateRange } from "react-day-picker";
@@ -24,41 +24,230 @@ interface AbsenceFormProps {
   selectedMonth?: Date;
 }
 
+interface ExistingAbsence {
+  date: string;
+  days: number;
+  type: AbsenceType;
+}
+
 export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormProps) {
   const [type, setType] = useState<AbsenceType>();
   const [durationType, setDurationType] = useState<DurationType>('full_day');
   const [date, setDate] = useState<Date>();
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [halfDayPeriod, setHalfDayPeriod] = useState<'morning' | 'afternoon'>('morning');
+  const [currentMonth, setCurrentMonth] = useState<Date>(selectedMonth || new Date());
+  const [existingAbsences, setExistingAbsences] = useState<ExistingAbsence[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
+
+  // Fetch existing absences when the month changes
+  useEffect(() => {
+    const fetchExistingAbsences = async () => {
+      try {
+        setIsLoading(true);
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+
+        const start = startOfMonth(currentMonth);
+        const end = endOfMonth(currentMonth);
+        
+        // Log fetch parameters for debugging
+        console.log('Fetching absences for period:', {
+          start: start.toISOString().split('T')[0],
+          end: end.toISOString().split('T')[0],
+          userId: user.id
+        });
+        
+        // First fetch all absences that overlap with this month (similar to Absences.tsx)
+        const startMonthStr = start.toISOString().split('T')[0];
+        const endMonthStr = end.toISOString().split('T')[0];
+        const nextMonthStr = addMonths(start, 1).toISOString().split('T')[0];
+        
+        // Get absences that overlap with the current month
+        const { data: absencesData, error: absencesError } = await supabase
+          .from('absences')
+          .select('*, dates_with_values')
+          .eq('user_id', user.id)
+          .or(`and(start_date.gte.${startMonthStr},start_date.lt.${nextMonthStr}),and(end_date.gte.${startMonthStr},end_date.lt.${nextMonthStr}),and(start_date.lte.${startMonthStr},end_date.gte.${nextMonthStr})`);
+          
+        if (absencesError) {
+          console.error('Error fetching absences:', absencesError);
+          return;
+        }
+        
+        console.log('Raw absences data:', absencesData);
+        
+        // Convert to the format we need for the calendar
+        // Extract all the individual dates from the absences
+        const formattedData: ExistingAbsence[] = [];
+        
+        absencesData?.forEach(absence => {
+          // Use dates_with_values if available
+          if (absence.dates_with_values && Array.isArray(absence.dates_with_values)) {
+            absence.dates_with_values.forEach((dateValue: { date: string, days: number }) => {
+              // Adjust for the day offset by subtracting one day from the date
+              const rawDateStr = dateValue.date.split('T')[0];
+              const dateObj = new Date(rawDateStr);
+              dateObj.setDate(dateObj.getDate() - 1); // Subtract one day to fix offset
+              const correctedDateStr = dateObj.toISOString().split('T')[0];
+              
+              // Only add dates within the current month
+              const absDate = new Date(correctedDateStr + 'T12:00:00Z');
+              
+              if (absDate >= start && absDate <= end) {
+                formattedData.push({
+                  date: correctedDateStr,
+                  days: dateValue.days,
+                  type: absence.type as AbsenceType
+                });
+              }
+            });
+          } else {
+            // Fallback: Generate dates between start_date and end_date
+            // Fix the date shifting by properly parsing the dates without timezone issues
+            const startDateStr = absence.start_date.split('T')[0];
+            const endDateStr = absence.end_date.split('T')[0];
+            
+            // Create dates and adjust by subtracting one day
+            const startDateObj = new Date(startDateStr);
+            const endDateObj = new Date(endDateStr);
+            startDateObj.setDate(startDateObj.getDate() - 1);
+            endDateObj.setDate(endDateObj.getDate() - 1);
+            
+            const startDate = new Date(startDateObj.toISOString().split('T')[0] + 'T12:00:00Z');
+            const endDate = new Date(endDateObj.toISOString().split('T')[0] + 'T12:00:00Z');
+            
+            const current = new Date(startDate);
+            
+            while (current <= endDate) {
+              // Only add dates within the current month
+              if (current >= start && current <= end) {
+                formattedData.push({
+                  date: current.toISOString().split('T')[0],
+                  days: 1, // Default to full day if no detailed info
+                  type: absence.type as AbsenceType
+                });
+              }
+              current.setDate(current.getDate() + 1);
+            }
+          }
+        });
+        
+        console.log('Formatted absence dates with adjusted dates:', formattedData.map(item => {
+          const originalDate = new Date(item.date);
+          const nextDay = new Date(originalDate);
+          nextDay.setDate(nextDay.getDate() + 1);
+          
+          return {
+            ...item,
+            jsDate: originalDate.toISOString(),
+            nextDayDate: nextDay.toISOString(),
+            localDate: originalDate.toLocaleDateString()
+          };
+        }));
+        
+        // Log the calendar date range we're displaying
+        console.log('Calendar date range:', {
+          startOfMonth: start.toISOString(),
+          endOfMonth: end.toISOString()
+        });
+        
+        setExistingAbsences(formattedData);
+      } catch (error) {
+        console.error('Error in fetchExistingAbsences:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchExistingAbsences();
+  }, [currentMonth]);
 
   // Direct handlers with explicit inline rendering
   const handleDateClick = useCallback((selectedDate: Date) => {
     console.log('Date directly clicked:', selectedDate);
+    // Check if date has an existing absence
+    const dateString = selectedDate.toISOString().split('T')[0];
+    const hasExistingAbsence = existingAbsences.some(absence => absence.date === dateString);
+    
+    if (hasExistingAbsence) {
+      toast({
+        title: "Date non disponible",
+        description: "Vous avez déjà une absence à cette date",
+        variant: "destructive"
+      });
+      return false;
+    }
+    
     if (isWorkingDay(selectedDate)) {
       setDate(selectedDate);
       return true; // indicate success
     }
     return false; // not a working day
-  }, []);
+  }, [existingAbsences, toast]);
   
   const handleRangeStartClick = useCallback((selectedDate: Date) => {
     console.log('Range start directly clicked:', selectedDate);
+    // Check if date has an existing absence
+    const dateString = selectedDate.toISOString().split('T')[0];
+    const hasExistingAbsence = existingAbsences.some(absence => absence.date === dateString);
+    
+    if (hasExistingAbsence) {
+      toast({
+        title: "Date non disponible",
+        description: "Vous avez déjà une absence à cette date",
+        variant: "destructive"
+      });
+      return false;
+    }
+    
     if (isWorkingDay(selectedDate)) {
       setDateRange({ from: selectedDate, to: dateRange?.to });
       return true;
     }
     return false;
-  }, [dateRange]);
+  }, [dateRange, existingAbsences, toast]);
   
   const handleRangeEndClick = useCallback((selectedDate: Date) => {
     console.log('Range end directly clicked:', selectedDate);
-    if (isWorkingDay(selectedDate) && dateRange?.from && selectedDate >= dateRange.from) {
+    // For range end, we need to check all dates between start and end
+    if (!dateRange?.from) return false;
+    
+    if (isWorkingDay(selectedDate) && dateRange.from && selectedDate >= dateRange.from) {
+      // Check if any date in the range has an existing absence
+      const start = new Date(dateRange.from);
+      const end = new Date(selectedDate);
+      const current = new Date(start);
+      
+      while (current <= end) {
+        const dateString = current.toISOString().split('T')[0];
+        const hasExistingAbsence = existingAbsences.some(absence => absence.date === dateString);
+        
+        if (hasExistingAbsence) {
+          toast({
+            title: "Période non disponible",
+            description: `Vous avez déjà une absence le ${new Date(dateString).toLocaleDateString('fr-FR')}`,
+            variant: "destructive"
+          });
+          return false;
+        }
+        current.setDate(current.getDate() + 1);
+      }
+      
       setDateRange({ from: dateRange.from, to: selectedDate });
       return true;
     }
     return false;
-  }, [dateRange]);
+  }, [dateRange, existingAbsences, toast]);
+
+  const handlePreviousMonth = () => {
+    setCurrentMonth(prev => subMonths(prev, 1));
+  };
+
+  const handleNextMonth = () => {
+    setCurrentMonth(prev => addMonths(prev, 1));
+  };
 
   const calculateDaysCount = (): number => {
     switch (durationType) {
@@ -252,10 +441,8 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
   const renderDatePicker = () => {
     // Render a calendar with clickable days directly
     const today = new Date();
-    const month = selectedMonth ? selectedMonth.getMonth() :
-                 date?.getMonth() || today.getMonth();
-    const year = selectedMonth ? selectedMonth.getFullYear() :
-                date?.getFullYear() || today.getFullYear();
+    const month = currentMonth.getMonth();
+    const year = currentMonth.getFullYear();
     
     // Create a calendar grid for the current month
     const firstDay = new Date(year, month, 1);
@@ -284,11 +471,23 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
     return (
       <div className="border rounded-md p-3">
         <div className="flex justify-between items-center mb-4">
-          <div className="w-4"></div>
+          <button 
+            type="button" 
+            onClick={handlePreviousMonth}
+            className="w-8 h-8 flex items-center justify-center hover:bg-gray-100 rounded-full"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
           <div className="font-medium">
             {new Date(year, month).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}
           </div>
-          <div className="w-4"></div>
+          <button 
+            type="button" 
+            onClick={handleNextMonth}
+            className="w-8 h-8 flex items-center justify-center hover:bg-gray-100 rounded-full"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
         </div>
         
         <div className="grid grid-cols-7 gap-1 mb-2">
@@ -321,7 +520,17 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
               day >= dateRange.from && 
               day <= dateRange.to;
             
-            const isDisabled = !isWorkingDay(day);
+            // Check if this day has an existing absence
+            const dateString = day.toISOString().split('T')[0];
+            
+            // Simple direct match now that we've already adjusted the dates
+            const existingAbsence = existingAbsences.find(absence => 
+              absence.date.split('T')[0] === dateString
+            );
+            
+            const hasExistingAbsence = Boolean(existingAbsence);
+            
+            const isDisabled = !isWorkingDay(day) || hasExistingAbsence;
             
             // Handle click based on current mode
             const handleClick = () => {
@@ -341,19 +550,45 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
               }
             };
             
+            // Determine background color for existing absences by type
+            let absenceTypeColor = "";
+            if (hasExistingAbsence && existingAbsence) {
+              console.log(`Coloring day ${dateString} for absence type:`, existingAbsence.type);
+              
+              // Use a simple mapping approach for the type to color
+              const typeToColor = {
+                'holidays_current_year': 'bg-green-200',
+                'holidays_previous_year': 'bg-green-200',
+                'unpaid_leave': 'bg-orange-200', 
+                'sick_leave': 'bg-red-200',
+                'rtt': 'bg-purple-200',
+                'exceptional_leave': 'bg-yellow-200'
+              };
+              
+              // Get the color from the mapping or use gray as fallback
+              absenceTypeColor = typeToColor[existingAbsence.type as keyof typeof typeToColor] || 'bg-gray-200';
+              console.log(`Applied color for ${dateString}:`, absenceTypeColor);
+            }
+            
+            const buttonClasses = cn(
+              "h-8 w-8 rounded-full flex items-center justify-center text-sm",
+              // Apply styles in order of priority
+              hasExistingAbsence ? absenceTypeColor : "", // Absence color has highest priority
+              hasExistingAbsence && "font-bold !text-black", // Make text bold and force black color with higher specificity
+              !hasExistingAbsence && isSelected && "bg-blue-600 text-white",
+              !hasExistingAbsence && !isSelected && isInRange && "bg-blue-100",
+              !hasExistingAbsence && !isSelected && !isInRange && isToday && "bg-gray-100",
+              isDisabled ? "text-gray-300 cursor-not-allowed" : "hover:bg-gray-100 cursor-pointer"
+            );
+            
             return (
               <button
                 key={day.getTime()}
                 type="button"
                 onClick={handleClick}
-                className={cn(
-                  "h-8 w-8 rounded-full flex items-center justify-center text-sm",
-                  isToday && "bg-gray-100",
-                  isSelected && "bg-blue-600 text-white",
-                  isInRange && !isSelected && "bg-blue-100",
-                  isDisabled ? "text-gray-300 cursor-not-allowed" : "hover:bg-gray-100 cursor-pointer"
-                )}
+                className={buttonClasses}
                 disabled={isDisabled}
+                title={hasExistingAbsence ? `Absence: ${balances.find(b => b.type === existingAbsence?.type)?.label || 'Absence'}` : ''}
               >
                 {day.getDate()}
               </button>
@@ -375,6 +610,33 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
           ) : date ? (
             <div>Sélection: {date.toLocaleDateString('fr-FR')}</div>
           ) : null}
+        </div>
+        
+        {/* Show legend for absence types */}
+        <div className="mt-4 text-xs space-y-1">
+          <div className="font-medium">Légende:</div>
+          <div className="flex flex-wrap gap-2">
+            <div className="flex items-center space-x-1">
+              <div className="w-3 h-3 rounded-full bg-green-200"></div>
+              <span>Congés payés</span>
+            </div>
+            <div className="flex items-center space-x-1">
+              <div className="w-3 h-3 rounded-full bg-orange-200"></div>
+              <span>Congés sans solde</span>
+            </div>
+            <div className="flex items-center space-x-1">
+              <div className="w-3 h-3 rounded-full bg-red-200"></div>
+              <span>Maladie</span>
+            </div>
+            <div className="flex items-center space-x-1">
+              <div className="w-3 h-3 rounded-full bg-purple-200"></div>
+              <span>RTT</span>
+            </div>
+            <div className="flex items-center space-x-1">
+              <div className="w-3 h-3 rounded-full bg-yellow-200"></div>
+              <span>Congé exceptionnel</span>
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -418,7 +680,13 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
       {(durationType === 'half_day' || durationType === 'full_day' || durationType === 'multiple_days') && (
         <div className="space-y-4">
           <Label>{durationType === 'multiple_days' ? 'Période' : 'Date'}</Label>
-          {renderDatePicker()}
+          {isLoading ? (
+            <div className="flex justify-center p-4">
+              <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+            </div>
+          ) : (
+            renderDatePicker()
+          )}
           
           {durationType === 'half_day' && date && (
             <RadioGroup value={halfDayPeriod} onValueChange={(v) => setHalfDayPeriod(v as 'morning' | 'afternoon')}>
