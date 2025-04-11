@@ -453,6 +453,26 @@ export function MissionDetailsDialog({
   };
 
   const MonthlyAllocations = ({ consultantId, monthlyDays, daily_rate, onUpdate, missionId }: MonthlyAllocationsProps & { missionId: string }) => {
+    // Get user role information to check permissions
+    const { data: userRole } = useQuery({
+      queryKey: ['user-role-allocations'],
+      queryFn: async () => {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) return null;
+
+        const { data } = await supabase
+          .from('user_roles')
+          .select('role')
+          .eq('user_id', session.user.id)
+          .single();
+        
+        return data?.role || null;
+      }
+    });
+
+    // Check if user has permission to modify consultants
+    const canModifyConsultants = userRole !== 'consultant';
+
     const updateMissionBudgets = async (revenue: number, status: 'pipeline' | 'signed') => {
       const { data: currentBudgets } = await supabase
         .from('missions')
@@ -642,6 +662,31 @@ export function MissionDetailsDialog({
       new Date(a.month).getTime() - new Date(b.month).getTime()
     );
 
+    // Read-only view for consultants
+    if (!canModifyConsultants) {
+      return (
+        <div className="pl-8 space-y-2">
+          {sortedMonthlyDays.map((monthData) => (
+            <div key={monthData.month} className="flex items-center gap-4">
+              <div className="w-[200px]">
+                {new Date(monthData.month + "-01").toLocaleDateString("fr", {
+                  month: "long",
+                  year: "numeric"
+                })}
+              </div>
+              <div className="w-[120px] text-right">
+                {monthData.tjm || daily_rate}€
+              </div>
+              <div className="w-[100px] text-right">
+                {monthData.days}
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    // Interactive view for admins and managers
     return (
       <div className="pl-8 space-y-2">
         {sortedMonthlyDays.map((monthData) => (
@@ -719,6 +764,26 @@ export function MissionDetailsDialog({
       
       return totalDays * mc.daily_rate;
     };
+
+    // Get user role information to check permissions
+    const { data: userRole } = useQuery({
+      queryKey: ['user-role-consultants'],
+      queryFn: async () => {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) return null;
+
+        const { data } = await supabase
+          .from('user_roles')
+          .select('role')
+          .eq('user_id', session.user.id)
+          .single();
+        
+        return data?.role || null;
+      }
+    });
+
+    // Check if user has permission to modify consultants
+    const canModifyConsultants = userRole !== 'consultant';
 
     const updateMissionBudgets = async () => {
       const { data: consultants } = await supabase
@@ -1052,57 +1117,59 @@ export function MissionDetailsDialog({
 
     return (
       <div className="flex flex-col space-y-4">
-        <div className="flex-shrink-0 relative" ref={consultantDropdownRef}>
-          <Button
-            type="button"
-            variant="outline"
-            role="combobox"
-            className="w-full justify-between border-2"
-            onClick={() => setConsultantOpen(!consultantOpen)}
-            disabled={availableConsultants.length === 0}
-          >
-            <span>Ajouter un consultant...</span>
-            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-          </Button>
-          
-          {consultantOpen && (
-            <div className="absolute z-50 mt-1 w-full rounded-md border border-gray-200 bg-white shadow-lg">
-              <div className="p-2">
-                <Input
-                  placeholder="Rechercher un consultant..."
-                  value={consultantSearch}
-                  onChange={(e) => setConsultantSearch(e.target.value)}
-                  onClick={(e) => e.stopPropagation()}
-                  className="border-gray-300"
-                />
-              </div>
-              <div className="max-h-60 overflow-auto p-1">
-                {filteredConsultants.length === 0 ? (
-                  <div className="py-2 px-2 text-sm text-gray-500">
-                    Aucun consultant trouvé
-                  </div>
-                ) : (
-                  filteredConsultants.map((consultant) => (
-                    <div
-                      key={consultant.id}
-                      className={cn(
-                        "flex cursor-pointer items-center rounded-md px-2 py-1.5 text-sm",
-                        "hover:bg-gray-100"
-                      )}
-                      onClick={() => {
-                        handleAddConsultant(consultant.id);
-                        setConsultantSearch("");
-                        setConsultantOpen(false);
-                      }}
-                    >
-                      {consultant.full_name}
+        {canModifyConsultants && (
+          <div className="flex-shrink-0 relative" ref={consultantDropdownRef}>
+            <Button
+              type="button"
+              variant="outline"
+              role="combobox"
+              className="w-full justify-between border-2"
+              onClick={() => setConsultantOpen(!consultantOpen)}
+              disabled={availableConsultants.length === 0}
+            >
+              <span>Ajouter un consultant...</span>
+              <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+            </Button>
+            
+            {consultantOpen && (
+              <div className="absolute z-50 mt-1 w-full rounded-md border border-gray-200 bg-white shadow-lg">
+                <div className="p-2">
+                  <Input
+                    placeholder="Rechercher un consultant..."
+                    value={consultantSearch}
+                    onChange={(e) => setConsultantSearch(e.target.value)}
+                    onClick={(e) => e.stopPropagation()}
+                    className="border-gray-300"
+                  />
+                </div>
+                <div className="max-h-60 overflow-auto p-1">
+                  {filteredConsultants.length === 0 ? (
+                    <div className="py-2 px-2 text-sm text-gray-500">
+                      Aucun consultant trouvé
                     </div>
-                  ))
-                )}
+                  ) : (
+                    filteredConsultants.map((consultant) => (
+                      <div
+                        key={consultant.id}
+                        className={cn(
+                          "flex cursor-pointer items-center rounded-md px-2 py-1.5 text-sm",
+                          "hover:bg-gray-100"
+                        )}
+                        onClick={() => {
+                          handleAddConsultant(consultant.id);
+                          setConsultantSearch("");
+                          setConsultantOpen(false);
+                        }}
+                      >
+                        {consultant.full_name}
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
         <div className="h-[400px] border rounded-lg overflow-auto">
           {!missionConsultants || missionConsultants.length === 0 ? (
@@ -1150,28 +1217,36 @@ export function MissionDetailsDialog({
                         {(calculateRevenue(mc) || 0).toLocaleString()}€
                       </TableCell>
                       <TableCell className="text-right" onClick={e => e.stopPropagation()}>
-                        <Select
-                          value={mc.status}
-                          onValueChange={(value: 'pipeline' | 'signed') => handleStatusChange(mc.id, value)}
-                        >
-                          <SelectTrigger className="w-[100px] ml-auto">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="pipeline">Pipeline</SelectItem>
-                            <SelectItem value="signed">Signé</SelectItem>
-                          </SelectContent>
-                        </Select>
+                        {canModifyConsultants ? (
+                          <Select
+                            value={mc.status}
+                            onValueChange={(value: 'pipeline' | 'signed') => handleStatusChange(mc.id, value)}
+                          >
+                            <SelectTrigger className="w-[100px] ml-auto">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="pipeline">Pipeline</SelectItem>
+                              <SelectItem value="signed">Signé</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <div className="w-[100px] ml-auto text-right">
+                            {mc.status === 'pipeline' ? 'Pipeline' : 'Signé'}
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell onClick={e => e.stopPropagation()}>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="invisible group-hover:visible text-destructive transition-opacity"
-                          onClick={() => handleRemoveConsultant(mc.id)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        {canModifyConsultants && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="invisible group-hover:visible text-destructive transition-opacity"
+                            onClick={() => handleRemoveConsultant(mc.id)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
                       </TableCell>
                     </TableRow>
                     {expandedRows.includes(mc.id) && (
