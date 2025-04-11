@@ -26,8 +26,57 @@ const FeedbackButton: FC = () => {
   const [isCapturing, setIsCapturing] = useState(false);
   const [screenshotData, setScreenshotData] = useState<string | null>(null);
   const selectionBoxRef = useRef<HTMLDivElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
   const { toast } = useToast();
   const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+
+  // Use a global click handler to capture clicks on modals
+  useEffect(() => {
+    const handleGlobalClick = (e: MouseEvent) => {
+      if (!buttonRef.current) return;
+      
+      // Get feedback button position
+      const buttonRect = buttonRef.current.getBoundingClientRect();
+      
+      // Check if click is in the area of the feedback button
+      // Add a little extra space around the button for easier clicking
+      const buffer = 10;
+      const isInButtonArea = (
+        e.clientX >= buttonRect.left - buffer &&
+        e.clientX <= buttonRect.right + buffer &&
+        e.clientY >= buttonRect.top - buffer &&
+        e.clientY <= buttonRect.bottom + buffer
+      );
+      
+      if (isInButtonArea) {
+        // Prevent the original click and trigger our feedback button
+        e.stopPropagation();
+        e.preventDefault();
+        
+        // If there's a dialog overlay active, this will stop it from closing
+        if (e.target instanceof HTMLElement && 
+           (e.target.classList.contains('dialog-overlay') || 
+            e.target.getAttribute('data-state') === 'open' && 
+            (e.target.getAttribute('role') === 'dialog' || 
+             e.target.classList.contains('backdrop')))) {
+          e.stopImmediatePropagation();
+        }
+        
+        // Trigger the feedback dialog
+        setIsOpen(true);
+        
+        return false;
+      }
+    };
+    
+    // Capture clicks at the document level, in the capture phase
+    // This ensures we get the click before other handlers
+    document.addEventListener('click', handleGlobalClick, { capture: true });
+    
+    return () => {
+      document.removeEventListener('click', handleGlobalClick, { capture: true });
+    };
+  }, []);
 
   const handleOpen = () => {
     setIsOpen(true);
@@ -367,6 +416,7 @@ const FeedbackButton: FC = () => {
           style={{ zIndex: 99999 }}
         >
           <button
+            ref={buttonRef}
             className="transform -translate-y-1/2 rotate-[270deg] origin-right text-white border-none py-3 px-6 rounded-t-lg cursor-pointer font-medium pointer-events-auto"
             onClick={(e) => {
               e.stopPropagation();

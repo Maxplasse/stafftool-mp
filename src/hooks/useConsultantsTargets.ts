@@ -82,7 +82,9 @@ export function useConsultantsTargets(year: number) {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['consultants-targets', year]);
+      queryClient.invalidateQueries({ queryKey: ['consultants-targets', year] });
+      // Also invalidate the KPI data query to update the dashboard
+      queryClient.invalidateQueries({ queryKey: ['kpi'] });
     },
     onError: (error) => {
       console.error('Mutation error:', error);

@@ -829,13 +829,13 @@ export function useKPIData(teamId: string | null, year: number) {
         throw error;
       }
     },
-    staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
     // Remove suspense mode
     // suspense: true,
     // Keep reduced network requests
     refetchOnWindowFocus: false,
-    refetchOnMount: false,
+    refetchOnMount: true,
     refetchOnReconnect: false,
+    staleTime: 30 * 1000, // Reduce from 5 minutes to 30 seconds for more frequent refreshing
   });
 }

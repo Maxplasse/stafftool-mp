@@ -315,7 +315,7 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
             <td key={i} className="text-right p-4">{rate.toFixed(1)}%</td>
           ))}
         </tr>
-        <tr className="border-b hover:bg-gray-50">
+        {/* <tr className="border-b hover:bg-gray-50">
           <td className="p-4 font-medium">Taux d'invoice (hors pipe)</td>
           <td className="text-right p-4">-</td>
           {invoicingRateWithoutPipe.map((rate, i) => (
@@ -328,7 +328,7 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
           {invoicingRateWithPipe.map((rate, i) => (
             <td key={i} className="text-right p-4">{rate.toFixed(1)}%</td>
           ))}
-        </tr>
+        </tr> */}
       </tbody>
     </table>
   );

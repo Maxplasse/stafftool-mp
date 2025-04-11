@@ -35,7 +35,7 @@ export default function Dashboard() {
   const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState("kpi");
   const [searchQuery, setSearchQuery] = useState("");
-  const { data: kpiData, isLoading } = useKPIData(selectedTeam, selectedYear);
+  const { data: kpiData, isLoading: kpiLoading, refetch: refetchKpi } = useKPIData(selectedTeam, selectedYear);
 
   useEffect(() => {
     if (kpiData && selectedYear === 2024) {
