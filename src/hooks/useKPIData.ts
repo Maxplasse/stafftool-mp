@@ -586,7 +586,7 @@ export function useKPIData(teamId: string | null, year: number) {
         console.log('==== PIPELINE CALCULATION DEBUG ====');
         console.log('Total missions data length:', missionsData.length);
         
-        const monthlyPipelineRevenue = Array(12).fill(0); // Store the raw pipeline revenue per month
+        const monthlyPipelineRevenue = Array(12).fill(0);
         
         // First, calculate the raw pipeline revenue per month
         missionsData

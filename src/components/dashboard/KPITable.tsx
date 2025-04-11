@@ -222,8 +222,8 @@ export function KPITable({ teamId, year }: KPITableProps) {
                 // Add to cumulative total
                 cumulativeDifference += difference;
                 
-                // Push to varCum array divided by 1000
-                varCum.push(cumulativeDifference / 1000);
+                // Push to varCum array divided by 1000 and rounded to an integer
+                varCum.push(Math.round(cumulativeDifference / 1000));
               }
               
               // Add null or empty value for the total column
@@ -266,6 +266,10 @@ export function KPITable({ teamId, year }: KPITableProps) {
           metricName === "Taux de facturation avec pipe" || 
           metricName === "Taux de prod") {
         return <span className="">{value}%</span>;
+      }
+      // Format values in k€ without decimal places
+      if (metricName === "varCum /cibleCA (en k€)" || metricName === "Pipe Pondéré (en k€)") {
+        return Math.round(value).toLocaleString();
       }
       if (value > 1000) return value.toLocaleString();
       if (Number.isInteger(value)) return value.toString();

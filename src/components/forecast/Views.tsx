@@ -1811,6 +1811,14 @@ export function ForecastApp({ data, year: initialYear }: { data: ForecastData | 
   const [selectedMonth, setSelectedMonth] = useState(prevMonth);
   const [tab, setTab] = useState("all"); // "all" | "personal" | "team"
   
+  // For debugging purposes
+  console.log('FORECAST APP STATE:', { 
+    tab, 
+    selectedMonth, 
+    year,
+    monthFilterShouldBeVisible: tab === "all" || tab === "team"
+  });
+
   const { data: forecastData, isLoading, error } = useForecastData(year) as unknown as { 
     data: ForecastData, 
     isLoading: boolean, 
@@ -1903,6 +1911,11 @@ export function ForecastApp({ data, year: initialYear }: { data: ForecastData | 
             {/* Month filter with prominent styling */}
             {(() => {
               const shouldShowMonthFilter = tab === "all" || tab === "team";
+              console.log('MONTH FILTER RENDERING:', { 
+                tab, 
+                shouldShowMonthFilter,
+                condition: '(tab === "all" || tab === "team")'
+              });
               return shouldShowMonthFilter && (
                 <div className="flex items-center bg-blue-50 p-2 rounded-md border-2 border-blue-300">
                   <span className="font-bold mr-2 text-blue-700">Mois:</span>
