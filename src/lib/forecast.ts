@@ -79,13 +79,19 @@ function formatMissionConsultant(mc: MissionConsultantRow, year: number, include
     return null; // Skip missions that don't have data for the selected year
   }
 
+  // Ensure mission type is one of the expected values
+  let missionType: 'billable' | 'internal' | 'other' = 'other';
+  if (mc.missions.type === 'billable' || mc.missions.type === 'internal') {
+    missionType = mc.missions.type;
+  }
+
   return {
     id: mc.id,
     mission: {
       id: mc.missions.id,
       label: mc.missions.label,
       tjm: mc.daily_rate,
-      type: mc.missions.type || 'other',
+      type: missionType,
       client: {
         name: ''
       }
@@ -183,12 +189,20 @@ export async function fetchPersonalForecast(userId: string, year: number): Promi
     return { consultants: [], metrics: defaultMetrics };
   }
 
+  const consultant: ConsultantWithMissions = {
+    id: userId,
+    full_name: data[0]?.profile?.full_name || 'Unknown',
+    missions: formattedMissions,
+    metrics: {
+      productionRate: 0,
+      billingRateExclPipe: 0,
+      billingRateInclPipe: 0,
+      workingDays: 0
+    }
+  };
+
   return {
-    consultants: [{
-      id: userId,
-      full_name: data[0]?.profile?.full_name || 'Unknown',
-      missions: formattedMissions
-    }],
+    consultants: [consultant],
     metrics: {
       occupancyRate: 0,
       staffedDays: 0,
@@ -298,8 +312,26 @@ export async function fetchTeamForecast(managerId: string, year: number): Promis
     .single();
 
   const managedIds = profile?.managed || [];
+  
+  // If no managed IDs and not an admin, return empty result
+  if (!managedIds.length) {
+    console.log('No managed consultants found for', managerId);
+    // For admin users, we'll fetch all consultants instead
+    const { data: isAdmin } = await supabase
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', managerId)
+      .single();
+      
+    if (isAdmin?.role !== 'admin') {
+      return { consultants: [], metrics: defaultMetrics };
+    }
+    
+    // Admin users can see all consultants (handled below)
+  }
 
-  const { data, error } = await supabase
+  // Build query for managed consultants or all consultants for admin users
+  const query = supabase
     .from('mission_consultants')
     .select(`
       id,
@@ -307,17 +339,26 @@ export async function fetchTeamForecast(managerId: string, year: number): Promis
       consultant_id,
       monthly_days,
       daily_rate,
-      missions!mission_id (
+      status,
+      missions!inner (
         id,
         label,
-        client_id
+        client_id,
+        type
       ),
-      profile:profiles!consultant_id (
+      profile:profiles!inner (
         id,
-        full_name
+        full_name,
+        team
       )
-    `)
-    .in('consultant_id', managedIds);
+    `);
+    
+  // Only filter by managed IDs if there are any
+  if (managedIds.length > 0) {
+    query.in('consultant_id', managedIds);
+  }
+
+  const { data, error } = await query;
 
   if (error) throw error;
   if (!data) return { consultants: [], metrics: defaultMetrics };
@@ -327,12 +368,22 @@ export async function fetchTeamForecast(managerId: string, year: number): Promis
   data.forEach(mc => {
     const formattedMission = formatMissionConsultant(mc, year);
     if (!formattedMission) return; // Skip if no data for this year
+    
+    // Add status to the mission
+    (formattedMission as any).status = mc.status;
 
     if (!consultantMap.has(mc.consultant_id)) {
       consultantMap.set(mc.consultant_id, {
         id: mc.consultant_id,
         full_name: mc.profile.full_name,
-        missions: []
+        team: mc.profile.team,
+        missions: [],
+        metrics: {
+          productionRate: 0,
+          billingRateExclPipe: 0,
+          billingRateInclPipe: 0,
+          workingDays: 0
+        }
       });
     }
     
@@ -341,7 +392,12 @@ export async function fetchTeamForecast(managerId: string, year: number): Promis
 
   // Remove consultants with no missions for this year
   const consultants = Array.from(consultantMap.values())
-    .filter(c => c.missions.length > 0);
+    .filter(c => c.missions.length > 0)
+    .map(c => {
+      // Calculate metrics for each consultant
+      c.metrics = calculateMetrics(c, year);
+      return c;
+    });
 
   return {
     consultants,

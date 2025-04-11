@@ -115,7 +115,7 @@ export default function Forecast() {
             )}
             
             {/* Month filter dropdown */}
-            {view === "all" && (
+            {(view === "all" || view === "team") && (
               <Select
                 value={selectedMonth.toString()}
                 onValueChange={(value) => handleMonthChange(parseInt(value))}
@@ -202,6 +202,8 @@ export default function Forecast() {
                 year={year}
                 isLoading={isLoading}
                 error={error as Error | null}
+                selectedMonth={selectedMonth}
+                onMonthChange={handleMonthChange}
               />
             </TabsContent>
           </Tabs>

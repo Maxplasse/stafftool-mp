@@ -57,7 +57,8 @@ interface ForecastViewProps {
 }
 
 interface TeamViewProps extends ForecastViewProps {
-  // No need for expandedConsultants and onToggleConsultant anymore
+  selectedMonth: number;
+  onMonthChange: (month: number) => void;
 }
 
 interface AllForecastViewProps extends ForecastViewProps {
@@ -768,6 +769,11 @@ export function AllForecastView({
                   });
                 }
                 
+                // Skip if there are no days in the period
+                if (missionDays <= 0) {
+                  return;
+                }
+                
                 // Skip pipeline missions for internal projects
                 if (mission.mission.type === 'internal' && missionWithStatus.status === 'pipeline') {
                   return;
@@ -1147,22 +1153,584 @@ export function AllForecastView({
   );
 }
 
-export function TeamForecastView({ data, year, isLoading, error }: TeamViewProps) {
+export function TeamForecastView({ 
+  data, 
+  year, 
+  isLoading, 
+  error,
+  selectedMonth,
+  onMonthChange = () => {}
+}: TeamViewProps) {
   const [selectedConsultant, setSelectedConsultant] = useState<ConsultantWithMissions | null>(null);
+  const [missionsCountMap, setMissionsCountMap] = useState<Record<string, number>>({});
+  const [absenceDaysMap, setAbsenceDaysMap] = useState<Record<string, number>>({});
+  const [productionRates, setProductionRates] = useState<Record<string, number>>({});
+  const [invoicingRatesExclPipe, setInvoicingRatesExclPipe] = useState<Record<string, number>>({});
+  const [invoicingRatesInclPipe, setInvoicingRatesInclPipe] = useState<Record<string, number>>({});
+  const [managedConsultants, setManagedConsultants] = useState<string[]>([]);
+  const [isDataLoaded, setIsDataLoaded] = useState(false);
   
-  if (isLoading) return <div></div>;
+  // Fetch current user's managed consultants
+  useEffect(() => {
+    const fetchManagedConsultants = async () => {
+      try {
+        // Get current user
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) {
+          console.log('No authenticated user found');
+          setIsDataLoaded(true);
+          return;
+        }
+        
+        console.log('Current user:', user.id);
+        
+        try {
+          // Get user profile to check managed users
+          const { data: profileData, error: profileError } = await supabase
+            .from('profiles')
+            .select('managed')
+            .eq('id', user.id)
+            .single();
+            
+          if (profileError) {
+            console.error('Error fetching profile data:', profileError);
+            // Even if there's an error, we'll show all consultants
+            setIsDataLoaded(true);
+            return;
+          }
+          
+          console.log('Profile data:', profileData);
+          
+          // Check if user has managed consultants
+          if (profileData?.managed && Array.isArray(profileData.managed) && profileData.managed.length > 0) {
+            console.log('Setting managed consultants:', profileData.managed);
+            setManagedConsultants(profileData.managed);
+          } else {
+            console.log('No managed consultants found, showing all consultants');
+            setManagedConsultants([]);
+          }
+          
+          setIsDataLoaded(true);
+        } catch (profileError) {
+          console.error('Error processing profile data:', profileError);
+          setManagedConsultants([]);
+          setIsDataLoaded(true);
+        }
+      } catch (error) {
+        console.error('Error fetching managed consultants:', error);
+        // Default to showing all consultants on error
+        setManagedConsultants([]);
+        setIsDataLoaded(true);
+      }
+    };
+    
+    fetchManagedConsultants();
+  }, []);
+  
+  // Fetch missions count and absence days for each consultant
+  useEffect(() => {
+    const fetchConsultantData = async () => {
+      if (!data?.consultants?.length) return;
+      
+      // Initialize empty maps
+      const missionsCount: Record<string, number> = {};
+      const absenceDays: Record<string, number> = {};
+      const productionRates: Record<string, number> = {};
+      const invoicingRatesExclPipe: Record<string, number> = {};
+      const invoicingRatesInclPipe: Record<string, number> = {};
+      
+      // Create a lookup map for all consultants to use throughout the function
+      const consultantsByStringId = new Map();
+      data.consultants.forEach(c => {
+        const stringId = c.id.toString();
+        consultantsByStringId.set(stringId, c);
+      });
+      
+      // Calculate working days for the selected month or year
+      let workingDaysInPeriod = 0;
+      
+      if (selectedMonth > 0) {
+        // For a specific month, calculate working days
+        const daysInMonth = new Date(year, selectedMonth, 0).getDate();
+        for (let day = 1; day <= daysInMonth; day++) {
+          const date = new Date(year, selectedMonth - 1, day);
+          const dayOfWeek = date.getDay();
+          // 0 = Sunday, 6 = Saturday
+          if (dayOfWeek !== 0 && dayOfWeek !== 6) {
+            workingDaysInPeriod++;
+          }
+        }
+      } else {
+        // For the entire year, sum up working days for each month
+        for (let month = 1; month <= 12; month++) {
+          const daysInMonth = new Date(year, month, 0).getDate();
+          for (let day = 1; day <= daysInMonth; day++) {
+            const date = new Date(year, month - 1, day);
+            const dayOfWeek = date.getDay();
+            // 0 = Sunday, 6 = Saturday
+            if (dayOfWeek !== 0 && dayOfWeek !== 6) {
+              workingDaysInPeriod++;
+            }
+          }
+        }
+      }
+      
+      // FIRST fetch absences data for all consultants
+      try {
+        const { data: absencesData, error } = await supabase
+          .from('absences')
+          .select('user_id, days_count, dates_with_values, start_date, end_date')
+          .eq('status', 'approved');
+        
+        if (error) throw error;
+        
+        // Group absences by consultant ID
+        const absencesByConsultant = new Map();
+        
+        (absencesData || []).forEach(absence => {
+          if (!absence.user_id) return;
+          
+          const userId = absence.user_id.toString();
+          
+          if (!consultantsByStringId.has(userId)) return;
+          
+          if (!absencesByConsultant.has(userId)) {
+            absencesByConsultant.set(userId, []);
+          }
+          
+          absencesByConsultant.get(userId).push(absence);
+        });
+        
+        // Calculate total absence days for each consultant
+        data.consultants.forEach(consultant => {
+          const consultantId = consultant.id.toString();
+          const consultantAbsences = absencesByConsultant.get(consultantId) || [];
+          let totalAbsenceDays = 0;
+          
+          consultantAbsences.forEach(absence => {
+            // Use dates_with_values if available for more accurate counting
+            if (absence.dates_with_values?.length) {
+              absence.dates_with_values.forEach(item => {
+                // Apply month/year filter
+                if (selectedMonth > 0) {
+                  const monthStr = `${year}-${String(selectedMonth).padStart(2, '0')}`;
+                  if (item.date.startsWith(monthStr)) {
+                    totalAbsenceDays += parseFloat(item.days.toString()) || 0;
+                  }
+                } else if (item.date.startsWith(`${year}`)) {
+                  totalAbsenceDays += parseFloat(item.days.toString()) || 0;
+                }
+              });
+            } else {
+              // Fallback to days_count if dates_with_values not available
+              const startDate = new Date(absence.start_date);
+              const endDate = new Date(absence.end_date);
+              
+              // Check if the absence period overlaps with our selected time period
+              if (selectedMonth > 0) {
+                // For specific month
+                const monthStart = new Date(year, selectedMonth - 1, 1);
+                const monthEnd = new Date(year, selectedMonth, 0);
+                
+                if (startDate <= monthEnd && endDate >= monthStart) {
+                  // Calculate overlap
+                  totalAbsenceDays += absence.days_count || 0;
+                }
+              } else {
+                // For whole year
+                const yearStart = new Date(year, 0, 1);
+                const yearEnd = new Date(year, 11, 31);
+                
+                if (startDate <= yearEnd && endDate >= yearStart) {
+                  totalAbsenceDays += absence.days_count || 0;
+                }
+              }
+            }
+          });
+          
+          // Store the total
+          absenceDays[consultantId] = totalAbsenceDays;
+        });
+        
+        // Store absences first so they're available for production rate calculations
+        setAbsenceDaysMap(absenceDays);
+        
+        // SECOND - process CRA data for production rate AFTER we have absence data
+        try {
+          // Get ALL CRA data without filtering by consultant IDs first
+          const { data: craData, error: craError } = await supabase
+            .from('cra')
+            .select('*')
+            .in('status', ['soumis', 'en_cours']);
+          
+          if (craError) {
+            console.error("Error fetching CRA data:", craError);
+          }
+          
+          // Filter CRA data for the selected time period
+          const filteredCraData = (craData || []).filter(cra => {
+            if (selectedMonth > 0) {
+              // Specific month filter
+              const monthStr = `${year}-${String(selectedMonth).padStart(2, '0')}`;
+              return cra.date?.startsWith(monthStr);
+            } else {
+              // Year filter
+              return cra.date?.startsWith(`${year}-`);
+            }
+          });
+          
+          // Group CRA entries by consultant ID 
+          const craByConsultant = new Map();
+          
+          filteredCraData.forEach(cra => {
+            if (!cra.user_id) return;
+            
+            const userId = cra.user_id.toString();
+            
+            // Only include if this is one of our consultants
+            if (!consultantsByStringId.has(userId)) return;
+            
+            if (!craByConsultant.has(userId)) {
+              craByConsultant.set(userId, []);
+            }
+            
+            craByConsultant.get(userId).push(cra);
+          });
+          
+          // Calculate production rate for each consultant (same as staffing rate in the modal)
+          data.consultants.forEach(consultant => {
+            const consultantId = consultant.id.toString();
+            const consultantCras = craByConsultant.get(consultantId) || [];
+            
+            // Sum up the days count from CRAs
+            const totalDaysDeclared = consultantCras.reduce((sum, cra) => {
+              return sum + (parseFloat(cra.days_count) || 0);
+            }, 0);
+            
+            // Get absence days for this consultant
+            const consultantAbsenceDays = absenceDays[consultantId] || 0;
+            
+            // Adjust working days by subtracting absence days
+            const adjustedWorkingDays = Math.max(0, workingDaysInPeriod - consultantAbsenceDays);
+            
+            // Check if the selected period is in the past (we have actual CRA data)
+            const currentDate = new Date();
+            const currentYear = currentDate.getFullYear();
+            const currentMonth = currentDate.getMonth() + 1; // JavaScript months are 0-indexed
+            
+            const isPastPeriod = (year < currentYear) || 
+                               (year === currentYear && 
+                                (selectedMonth === 0 || selectedMonth < currentMonth));
+            
+            // Calculate production rate (same as staffing rate in the modal)
+            if (isPastPeriod && consultantCras.length > 0) {
+              // Calculate the production rate based on real CRA days
+              // Remove absence days from the denominator for production rate
+              const denominator = Math.max(0, workingDaysInPeriod - consultantAbsenceDays);
+              productionRates[consultantId] = denominator > 0 
+                ? (totalDaysDeclared / denominator) * 100 
+                : 0;
+              
+              // We still need to calculate invoicing rates even when using CRA data for production rate
+              // Calculate days billed (excluding internal missions)
+              let totalDaysBilled = 0;
+              let totalMissionDays = 0;
+              
+              consultant.missions.forEach(mission => {
+                // Type assertion for mission with status
+                const missionWithStatus = mission as MissionConsultant & { status?: 'pipeline' | 'signed' | 'completed' };
+                
+                let missionDays = 0;
+                
+                // Sum up days for the selected period
+                if (selectedMonth > 0) {
+                  // For specific month
+                  const monthStr = `${year}-${String(selectedMonth).padStart(2, '0')}`;
+                  const monthData = mission.monthly_days.find(md => md.month === monthStr);
+                  if (monthData) {
+                    missionDays = monthData.days;
+                  }
+                } else {
+                  // For whole year
+                  mission.monthly_days.forEach(md => {
+                    if (md.month.startsWith(`${year}-`)) {
+                      missionDays += md.days;
+                    }
+                  });
+                }
+                
+                // Skip pipeline missions for internal projects
+                if (mission.mission.type === 'internal' && missionWithStatus.status === 'pipeline') {
+                  return;
+                }
+                
+                // Add to total days declared (all missions except internal pipeline)
+                totalMissionDays += missionDays;
+                
+                // Add to billable days only if mission is billable
+                if (mission.mission.type === 'billable') {
+                  totalDaysBilled += missionDays;
+                }
+              });
+              
+              // Calculate invoicing rates (use adjusted working days for these)
+              if (adjustedWorkingDays > 0) {
+                // Excluding pipeline (only billable missions)
+                invoicingRatesExclPipe[consultantId] = (totalDaysBilled / adjustedWorkingDays) * 100;
+                
+                // Including pipeline (all missions except internal pipeline)
+                invoicingRatesInclPipe[consultantId] = (totalMissionDays / adjustedWorkingDays) * 100;
+              } else {
+                invoicingRatesExclPipe[consultantId] = 0;
+                invoicingRatesInclPipe[consultantId] = 0;
+              }
+            } else {
+              // FALLBACK: For future periods or when no CRA data available, calculate from mission allocations
+              let totalMissionDays = 0;
+              let totalBillableDays = 0;
+              let totalValidMissionDays = 0;
+              
+              // Get all mission days for this consultant in the selected period
+              consultant.missions.forEach(mission => {
+                // Type assertion for mission with status
+                const missionWithStatus = mission as MissionConsultant & { status?: 'pipeline' | 'signed' | 'completed' };
+                
+                let missionDays = 0;
+                
+                if (selectedMonth > 0) {
+                  // For specific month
+                  const monthStr = `${year}-${String(selectedMonth).padStart(2, '0')}`;
+                  const monthData = mission.monthly_days.find(md => md.month === monthStr);
+                  if (monthData) {
+                    missionDays = monthData.days;
+                  }
+                } else {
+                  // For whole year
+                  mission.monthly_days.forEach(md => {
+                    if (md.month.startsWith(`${year}-`)) {
+                      missionDays += md.days;
+                    }
+                  });
+                }
+                
+                // Skip if there are no days in the period
+                if (missionDays <= 0) {
+                  return;
+                }
+                
+                // Skip pipeline missions for internal projects
+                if (mission.mission.type === 'internal' && missionWithStatus.status === 'pipeline') {
+                  return;
+                }
+                
+                // Add to total days (all missions except internal pipeline)
+                totalValidMissionDays += missionDays;
+                totalMissionDays += missionDays;
+                
+                // Only billable missions that are NOT pipeline
+                if (mission.mission.type === 'billable' && missionWithStatus.status !== 'pipeline') {
+                  totalBillableDays += missionDays;
+                }
+              });
+              
+              // Calculate production rate using working days minus absence days as denominator
+              const denominator = Math.max(0, workingDaysInPeriod - consultantAbsenceDays);
+              productionRates[consultantId] = denominator > 0 
+                ? (totalMissionDays / denominator) * 100 
+                : 0;
+                
+              // For invoicing rates, continue using adjusted working days
+              // Excluding pipeline (only billable missions that are not pipeline)
+              invoicingRatesExclPipe[consultantId] = adjustedWorkingDays > 0
+                ? (totalBillableDays / adjustedWorkingDays) * 100
+                : 0;
+              
+              // Including pipeline (all missions except internal pipeline)
+              invoicingRatesInclPipe[consultantId] = adjustedWorkingDays > 0
+                ? (totalValidMissionDays / adjustedWorkingDays) * 100
+                : 0;
+                
+              // Add detailed debug info for each consultant
+              console.log(`DEBUG - Invoicing rate (hors pipe) calculation for ${consultant.full_name}:`, {
+                totalBillableDays,
+                adjustedWorkingDays,
+                formula: `(${totalBillableDays} / ${adjustedWorkingDays}) * 100 = ${invoicingRatesExclPipe[consultantId]}%`,
+                missions: consultant.missions.map(m => ({
+                  label: m.mission.label,
+                  type: m.mission.type,
+                  status: (m as any).status,
+                  days: m.monthly_days
+                    .filter(md => selectedMonth > 0 
+                      ? md.month === `${year}-${String(selectedMonth).padStart(2, '0')}`
+                      : md.month.startsWith(`${year}-`))
+                    .reduce((sum, md) => sum + md.days, 0)
+                }))
+              });
+            }
+          });
+          
+          // Update state with all rates
+          setProductionRates(productionRates);
+          setInvoicingRatesExclPipe(invoicingRatesExclPipe);
+          setInvoicingRatesInclPipe(invoicingRatesInclPipe);
+        } catch (error) {
+          console.error('Error calculating production rates:', error);
+        }
+      } catch (error) {
+        console.error('Error fetching absence data:', error);
+      }
+      
+      // THIRD fetch mission data after both absences and production rates
+      try {
+        const { data: missionData, error: missionError } = await supabase
+          .from('mission_consultants')
+          .select('id, consultant_id, status, monthly_days')
+          .neq('status', 'pipeline');
+        
+        if (missionError) throw missionError;
+        
+        // Group missions by consultant ID
+        const missionsByConsultant = new Map();
+        
+        (missionData || []).forEach(mission => {
+          if (!mission.consultant_id) return;
+          
+          const consultantId = mission.consultant_id.toString();
+          
+          if (!consultantsByStringId.has(consultantId)) return;
+          
+          if (!missionsByConsultant.has(consultantId)) {
+            missionsByConsultant.set(consultantId, []);
+          }
+          
+          missionsByConsultant.get(consultantId).push(mission);
+        });
+        
+        // Count non-pipeline missions per consultant for selected period only
+        data.consultants.forEach(consultant => {
+          const consultantId = consultant.id.toString();
+          let consultantMissions = missionsByConsultant.get(consultantId) || [];
+          
+          // Apply month filter if selected
+          if (selectedMonth > 0) {
+            const monthStr = `${year}-${String(selectedMonth).padStart(2, '0')}`;
+            consultantMissions = consultantMissions.filter(m => 
+              (m.monthly_days || []).some(md => md.month === monthStr && md.days > 0)
+            );
+          } else {
+            // Filter by year only
+            const yearStr = `${year}-`;
+            consultantMissions = consultantMissions.filter(m => 
+              (m.monthly_days || []).some(md => md.month?.startsWith(yearStr) && md.days > 0)
+            );
+          }
+          
+          // Store the count
+          missionsCount[consultantId] = consultantMissions.length;
+        });
+        
+        setMissionsCountMap(missionsCount);
+      } catch (error) {
+        console.error('Error fetching mission data:', error);
+      }
+    };
+    
+    fetchConsultantData();
+  }, [data, year, selectedMonth]);
+  
+  if (isLoading) return <TableSkeleton />;
   if (error) return <div>Error loading forecast: {(error as Error).message}</div>;
   if (!data?.consultants?.length) {
-    return <EmptyState message="Aucune mission d'équipe pour cette année" />;
+    return <EmptyState message="Aucune mission pour cette année" />;
+  }
+  
+  if (!isDataLoaded) {
+    return <TableSkeleton />;
+  }
+  
+  // Filter consultants by managed IDs
+  const filteredConsultants = managedConsultants.length > 0
+    ? data.consultants.filter(consultant => managedConsultants.includes(consultant.id.toString()))
+    : data.consultants; // Admin without managed list can see all
+
+  if (!filteredConsultants.length) {
+    return <EmptyState message="Aucun consultant dans votre équipe" />;
   }
 
-  const months = [
-    "Janv.", "Fév.", "Mars", "Avril", "Mai", "Juin",
-    "Juillet", "Aout", "Sept.", "Oct.", "Nov.", "Dec."
-  ];
+  const handleConsultantClick = async (consultant: ConsultantWithMissions) => {
+    try {
+      // Fetch all missions for this consultant (including pipeline)
+      const { data, error } = await supabase
+        .from('mission_consultants')
+        .select(`
+          id,
+          mission_id,
+          consultant_id,
+          monthly_days,
+          daily_rate,
+          status,
+          missions (
+            id,
+            label,
+            client_id,
+            type
+          )
+        `)
+        .eq('consultant_id', consultant.id);
 
-  const handleConsultantClick = (consultant: ConsultantWithMissions) => {
-    setSelectedConsultant(consultant);
+      if (error) throw error;
+
+      // Process the missions data and apply year filter
+      const formattedMissions: MissionConsultant[] = [];
+      
+      for (const mc of data || []) {
+        try {
+          // Skip if missions property is not valid
+          if (!mc || !mc.missions) continue;
+          
+          // Get mission data
+          const mission = Array.isArray(mc.missions) ? mc.missions[0] : mc.missions;
+          if (!mission) continue;
+          
+          // Check if this mission has data for the selected year
+          const monthlyDays = mc.monthly_days || [];
+          const hasDataForYear = monthlyDays.some(md => 
+            md.month.startsWith(`${year}-`)
+          );
+          
+          // Only include missions with data for the selected year
+          if (hasDataForYear) {
+            formattedMissions.push({
+              id: mc.id,
+              mission: {
+                id: mission.id || '',
+                label: mission.label || '',
+                tjm: mc.daily_rate,
+                type: (mission.type as 'billable' | 'internal' | 'other') || 'other',
+                client: {
+                  name: ''
+                }
+              },
+              monthly_days: monthlyDays,
+              status: mc.status
+            });
+          }
+        } catch (err) {
+          console.error('Error processing mission:', err);
+        }
+      }
+
+      // Create consultant object with all missions
+      const consultantWithMissions = {
+        ...consultant,
+        missions: formattedMissions
+      };
+
+      setSelectedConsultant(consultantWithMissions);
+    } catch (error) {
+      console.error('Error fetching consultant missions:', error);
+      setSelectedConsultant(consultant); // Fallback to original consultant data
+    }
   };
 
   const handleCloseModal = () => {
@@ -1175,42 +1743,37 @@ export function TeamForecastView({ data, year, isLoading, error }: TeamViewProps
         <thead>
           <tr className="border-b">
             <th className="text-left p-2.5">Consultant</th>
-            <th className="text-right p-2.5">TJM Moyen</th>
-            {months.map(month => (
-              <th key={month} className="text-right p-2.5">{month}</th>
-            ))}
+            <th className="text-right p-2.5">Nb missions</th>
+            <th className="text-right p-2.5">Absences</th>
+            <th className="text-right p-2.5">Taux de production</th>
+            <th className="text-right p-2.5">Taux de facturation (hors pipe)</th>
+            <th className="text-right p-2.5">Taux de facturation (avec pipe)</th>
           </tr>
         </thead>
         <tbody>
-          {data.consultants.map(consultant => {
-            // Calculate monthly totals
-            const monthlyTotals = months.map((_, index) => {
-              const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-              return consultant.missions.reduce((total, mission) => {
-                const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
-                return total + days;
-              }, 0);
-            });
-
-            // Calculate average TJM - exclude missions with TJM = 0
-            const missionsWithTjm = consultant.missions.filter(m => m.mission.tjm > 0);
-            const avgTjm = missionsWithTjm.length > 0 
-              ? missionsWithTjm.reduce((sum, m) => sum + m.mission.tjm, 0) / missionsWithTjm.length
-              : 0;
-
+          {filteredConsultants.map(consultant => {
+            // Get actual missions count for this year
+            const consultantStringId = consultant.id.toString();
+            const missionsCount = missionsCountMap[consultantStringId] || 0;
+            // Get absences data
+            const absenceDays = absenceDaysMap[consultantStringId] || 0;
+            
             return (
-              <tr key={consultant.id} className="border-b hover:bg-gray-50 cursor-pointer" onClick={() => handleConsultantClick(consultant)}>
+              <tr 
+                key={consultant.id} 
+                className="border-b hover:bg-gray-50 cursor-pointer"
+                onClick={() => handleConsultantClick(consultant)}
+              >
                 <td className="p-2.5">
                   <div className="flex items-center gap-2">
                     {consultant.full_name}
                   </div>
                 </td>
-                <td className="text-right p-2.5">{Math.round(avgTjm)}€</td>
-                {monthlyTotals.map((total, index) => (
-                  <td key={index} className="text-right p-2.5">
-                    {total || '-'}
-                  </td>
-                ))}
+                <td className="text-right p-2.5">{missionsCount}</td>
+                <td className="text-right p-2.5">{(absenceDays).toFixed(1)}</td>
+                <td className="text-right p-2.5">{(productionRates[consultantStringId] || 0).toFixed(1)}%</td>
+                <td className="text-right p-2.5">{(invoicingRatesExclPipe[consultantStringId] || 0).toFixed(1)}%</td>
+                <td className="text-right p-2.5">{(invoicingRatesInclPipe[consultantStringId] || 0).toFixed(1)}%</td>
               </tr>
             );
           })}
@@ -1220,6 +1783,7 @@ export function TeamForecastView({ data, year, isLoading, error }: TeamViewProps
       <ConsultantDetailsModal 
         consultant={selectedConsultant}
         year={year}
+        month={selectedMonth} 
         isOpen={selectedConsultant !== null} 
         onClose={handleCloseModal}
       />
@@ -1247,6 +1811,14 @@ export function ForecastApp({ data, year: initialYear }: { data: ForecastData | 
   const [selectedMonth, setSelectedMonth] = useState(prevMonth);
   const [tab, setTab] = useState("all"); // "all" | "personal" | "team"
   
+  // For debugging purposes
+  console.log('FORECAST APP STATE:', { 
+    tab, 
+    selectedMonth, 
+    year,
+    monthFilterShouldBeVisible: tab === "all" || tab === "team"
+  });
+
   const { data: forecastData, isLoading, error } = useForecastData(year) as unknown as { 
     data: ForecastData, 
     isLoading: boolean, 
@@ -1337,30 +1909,38 @@ export function ForecastApp({ data, year: initialYear }: { data: ForecastData | 
           
           <div className="flex gap-4 items-center">
             {/* Month filter with prominent styling */}
-            {tab === "all" && (
-              <div className="flex items-center bg-blue-50 p-2 rounded-md border-2 border-blue-300">
-                <span className="font-bold mr-2 text-blue-700">Mois:</span>
-                <select
-                  value={(selectedMonth || 0).toString()}
-                  onChange={(e) => handleMonthChange(parseInt(e.target.value))}
-                  className="border border-blue-300 rounded-md px-3 py-2 w-40 bg-white font-medium"
-                >
-                  <option value="0">Tous les mois</option>
-                  <option value="1">Janvier</option>
-                  <option value="2">Février</option>
-                  <option value="3">Mars</option>
-                  <option value="4">Avril</option>
-                  <option value="5">Mai</option>
-                  <option value="6">Juin</option>
-                  <option value="7">Juillet</option>
-                  <option value="8">Août</option>
-                  <option value="9">Septembre</option>
-                  <option value="10">Octobre</option>
-                  <option value="11">Novembre</option>
-                  <option value="12">Décembre</option>
-                </select>
-              </div>
-            )}
+            {(() => {
+              const shouldShowMonthFilter = tab === "all" || tab === "team";
+              console.log('MONTH FILTER RENDERING:', { 
+                tab, 
+                shouldShowMonthFilter,
+                condition: '(tab === "all" || tab === "team")'
+              });
+              return shouldShowMonthFilter && (
+                <div className="flex items-center bg-blue-50 p-2 rounded-md border-2 border-blue-300">
+                  <span className="font-bold mr-2 text-blue-700">Mois:</span>
+                  <select
+                    value={(selectedMonth || 0).toString()}
+                    onChange={(e) => handleMonthChange(parseInt(e.target.value))}
+                    className="border border-blue-300 rounded-md px-3 py-2 w-40 bg-white font-medium"
+                  >
+                    <option value="0">Tous les mois</option>
+                    <option value="1">Janvier</option>
+                    <option value="2">Février</option>
+                    <option value="3">Mars</option>
+                    <option value="4">Avril</option>
+                    <option value="5">Mai</option>
+                    <option value="6">Juin</option>
+                    <option value="7">Juillet</option>
+                    <option value="8">Août</option>
+                    <option value="9">Septembre</option>
+                    <option value="10">Octobre</option>
+                    <option value="11">Novembre</option>
+                    <option value="12">Décembre</option>
+                  </select>
+                </div>
+              );
+            })()}
             
             <div className="flex items-center">
               <span className="font-medium mr-2">Année:</span>
@@ -1405,6 +1985,8 @@ export function ForecastApp({ data, year: initialYear }: { data: ForecastData | 
             year={year}
             isLoading={isLoading}
             error={error}
+            selectedMonth={selectedMonth}
+            onMonthChange={handleMonthChange}
           />
         )}
       </div>
