@@ -156,7 +156,9 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
   const [selectedDays, setSelectedDays] = useState<{ [key: string]: number }>({});
   const { data: absences } = useAbsences(
     selectedMonth.getFullYear(),
-    selectedMonth.getMonth() + 1
+    selectedMonth.getMonth() + 1,
+    undefined,
+    "approved"
   );
 
   const monthStr = `${selectedMonth.getFullYear()}-${String(selectedMonth.getMonth() + 1).padStart(2, '0')}`;

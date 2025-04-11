@@ -52,7 +52,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
   });
 
   // Get user_id from the consultant data
-  const { data: absences } = useAbsences(year, undefined, consultant.id);
+  const { data: absences } = useAbsences(year, undefined, consultant.id, "approved");
 
   // Calculate absence days per month
   const absenceDays = months.map((_, index) => {
@@ -342,7 +342,21 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                   className={`border-b hover:bg-gray-50 ${mission.status === 'pipeline' ? 'bg-blue-50' : ''}`}
                 >
                   <td className="p-2.5 max-w-[220px] break-words">
-                    {mission.mission.label}{mission.status === 'pipeline' ? <span className="text-red-500"> (pipe)</span> : ''}
+                    <div className="flex items-center gap-2">
+                      <span>{mission.mission.label}</span>
+                      {mission.status === 'pipeline' && (
+                        <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-blue-100 text-blue-800">
+                          Pipeline
+                        </span>
+                      )}
+                      <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${
+                        mission.mission.type === 'billable' 
+                          ? 'bg-green-100 text-green-800' 
+                          : 'bg-gray-100 text-gray-800'
+                      }`}>
+                        {mission.mission.type === 'billable' ? 'Facturable' : 'Interne'}
+                      </span>
+                    </div>
                   </td>
                   <td className="text-right p-2.5">{mission.mission.tjm}€</td>
                   {months.map((_, index) => {
