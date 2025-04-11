@@ -299,7 +299,8 @@ export async function fetchAllForecast(year: number, selectedTeam: string = 'all
   });
 
   const consultants = Array.from(consultantMap.values())
-    .filter(c => c.missions.length > 0);
+    .filter(c => c.missions.length > 0)
+    .sort((a, b) => a.full_name.localeCompare(b.full_name)); // Sort alphabetically by name
 
   return { consultants, metrics: defaultMetrics };
 }
@@ -397,7 +398,8 @@ export async function fetchTeamForecast(managerId: string, year: number): Promis
       // Calculate metrics for each consultant
       c.metrics = calculateMetrics(c, year);
       return c;
-    });
+    })
+    .sort((a, b) => a.full_name.localeCompare(b.full_name)); // Sort alphabetically by name
 
   return {
     consultants,
