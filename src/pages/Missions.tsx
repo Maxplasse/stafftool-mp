@@ -396,6 +396,7 @@ export default function Missions() {
             <MissionsList
               missions={paginatedMissions}
               isLoading={isLoading}
+              userRole={userProfile?.user_roles?.[0]?.role || ''}
               onMissionSelect={(mission) => {
                 setSelectedMission(mission);
                 setDetailsOpen(true);

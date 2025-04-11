@@ -39,12 +39,15 @@ interface Mission {
 interface MissionsListProps {
   missions: Mission[];
   isLoading: boolean;
+  userRole?: string;
   onMissionSelect: (mission: Mission) => void;
   onDeleteMission?: (missionId: string) => void;
 }
 
-export function MissionsList({ missions, isLoading, onMissionSelect, onDeleteMission }: MissionsListProps) {
+export function MissionsList({ missions, isLoading, userRole, onMissionSelect, onDeleteMission }: MissionsListProps) {
   const [missionToDelete, setMissionToDelete] = useState<string | null>(null);
+  
+  const isConsultant = userRole === "consultant";
   
   const getTypeColor = (type: string) => {
     const colors: Record<string, string> = {
@@ -131,7 +134,7 @@ export function MissionsList({ missions, isLoading, onMissionSelect, onDeleteMis
         <div className="col-span-2">Manager</div>
         <div className="col-span-2">Responsable</div>
         <div className="col-span-2">Consultants assignés</div>
-        <div className="col-span-1 w-10 text-right pr-2"></div>
+        {!isConsultant && <div className="col-span-1 w-10 text-right pr-2"></div>}
       </div>
       
       {missions.map((mission) => (
@@ -169,7 +172,7 @@ export function MissionsList({ missions, isLoading, onMissionSelect, onDeleteMis
           <div className="col-span-2 text-sm">
             {mission.responsable?.full_name || "-"}
           </div>
-          <div className="col-span-2 text-sm">
+          <div className={`${isConsultant ? "col-span-3" : "col-span-2"} text-sm`}>
             {mission.mission_consultants && Array.isArray(mission.mission_consultants) && mission.mission_consultants.length > 0
               ? mission.mission_consultants
                   .filter(mc => mc.consultant)
@@ -177,37 +180,39 @@ export function MissionsList({ missions, isLoading, onMissionSelect, onDeleteMis
                   .join(', ')
               : "-"}
           </div>
-          <div 
-            className="col-span-1 text-right pr-2 dropdown-action" 
-            onClick={(e) => e.stopPropagation()}
-          >
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button 
-                  variant="ghost" 
-                  className="h-8 w-8 p-0 dropdown-action"
+          {!isConsultant && (
+            <div 
+              className="col-span-1 text-right pr-2 dropdown-action" 
+              onClick={(e) => e.stopPropagation()}
+            >
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button 
+                    variant="ghost" 
+                    className="h-8 w-8 p-0 dropdown-action"
+                  >
+                    <span className="sr-only">Ouvrir le menu</span>
+                    <MoreVertical className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent 
+                  align="end"
+                  className="dropdown-action"
                 >
-                  <span className="sr-only">Ouvrir le menu</span>
-                  <MoreVertical className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent 
-                align="end"
-                className="dropdown-action"
-              >
-                <DropdownMenuItem 
-                  className="text-destructive focus:text-destructive dropdown-action"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDeleteClick(mission.id);
-                  }}
-                >
-                  <Trash2 className="mr-2 h-4 w-4" />
-                  <span>Supprimer</span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+                  <DropdownMenuItem 
+                    className="text-destructive focus:text-destructive dropdown-action"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteClick(mission.id);
+                    }}
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    <span>Supprimer</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          )}
         </div>
       ))}
 
