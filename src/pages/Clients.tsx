@@ -43,7 +43,8 @@ export default function Clients() {
     queryFn: async () => {
       const { data, error, count } = await supabase
         .from("clients")
-        .select("*", { count: "exact" });
+        .select("*", { count: "exact" })
+        .order('name', { ascending: true });
       if (error) throw error;
       return { clients: data || [], total: count || 0 };
     },
@@ -79,7 +80,7 @@ export default function Clients() {
       client.sector?.toLowerCase().includes(searchTerm) ||
       client.type?.toLowerCase().includes(searchTerm)
     );
-  });
+  }).sort((a, b) => a.name.localeCompare(b.name));
 
   const paginatedClients = filteredClients.slice(
     (currentPage - 1) * itemsPerPage,
