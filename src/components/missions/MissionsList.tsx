@@ -8,8 +8,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { DeleteMissionDialog } from "./DeleteMissionDialog";
+import { supabase } from "@/integrations/supabase/client";
 
 interface Mission {
   id: string;
@@ -29,10 +30,12 @@ interface Mission {
   manager?: {
     id: string;
     full_name: string;
+    email?: string;
   } | null;
   responsable?: {
     id: string;
     full_name: string;
+    email?: string;
   } | null;
 }
 
@@ -46,8 +49,66 @@ interface MissionsListProps {
 
 export function MissionsList({ missions, isLoading, userRole, onMissionSelect, onDeleteMission }: MissionsListProps) {
   const [missionToDelete, setMissionToDelete] = useState<string | null>(null);
+  const [currentUser, setCurrentUser] = useState<{ id: string; email: string } | null>(null);
   
   const isConsultant = userRole === "consultant";
+  const isAdmin = userRole === "admin" || userRole === "super_admin";
+  
+  // Fetch current user data
+  useEffect(() => {
+    const fetchCurrentUser = async () => {
+      // Get the authenticated user
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      
+      // Get the user profile with email
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('id, email')
+        .eq('id', user.id)
+        .single();
+      
+      if (error) {
+        console.error('Error fetching user profile:', error);
+        return;
+      }
+      
+      setCurrentUser(data);
+      console.log('Current user:', data);
+    };
+    
+    fetchCurrentUser();
+  }, []);
+  
+  // Check if current user can manage this mission
+  const canManageMission = (mission: Mission) => {
+    // Admins can manage all missions
+    if (isAdmin) {
+      return true;
+    }
+    
+    // Consultants cannot manage missions
+    if (isConsultant) {
+      return false;
+    }
+    
+    // If user data isn't loaded yet
+    if (!currentUser) {
+      return false;
+    }
+    
+    // Check if user is manager or responsable by ID
+    if (mission.manager?.id === currentUser.id || mission.responsable?.id === currentUser.id) {
+      return true;
+    }
+    
+    // Fallback to email comparison if IDs don't match
+    if (mission.manager?.email === currentUser.email || mission.responsable?.email === currentUser.email) {
+      return true;
+    }
+    
+    return false;
+  };
   
   const getTypeColor = (type: string) => {
     const colors: Record<string, string> = {
@@ -137,84 +198,89 @@ export function MissionsList({ missions, isLoading, userRole, onMissionSelect, o
         {!isConsultant && <div className="col-span-1 w-10 text-right pr-2"></div>}
       </div>
       
-      {missions.map((mission) => (
-        <div
-          key={mission.id}
-          className="grid grid-cols-12 items-center p-4 hover:bg-muted/50 cursor-pointer border-b last:border-0"
-          onClick={(e) => {
-            // Only select mission if we didn't click on dropdown
-            if (!(e.target as HTMLElement).closest('.dropdown-action')) {
-              onMissionSelect(mission);
-            }
-          }}
-        >
-          <div className="col-span-3">
-            <div className="font-medium">{mission.label}</div>
-            <div className="text-sm text-muted-foreground flex gap-1">
-              <span className={`px-1.5 py-0.5 rounded-sm ${getTypeColor(mission.type)} flex items-center`}>
-                {getTypeLabel(mission.type).icon}
-                {getTypeLabel(mission.type).text}
-              </span>
-              <span className={`px-1.5 py-0.5 rounded-sm ${getStatusColor(mission.status)} flex items-center`}>
-                {getStatusLabel(mission.status).icon}
-                {getStatusLabel(mission.status).text}
-              </span>
+      {missions.map((mission) => {
+        // Determine if the current user can manage this mission
+        const showDropdown = canManageMission(mission);
+        
+        return (
+          <div
+            key={mission.id}
+            className="grid grid-cols-12 items-center p-4 hover:bg-muted/50 cursor-pointer border-b last:border-0"
+            onClick={(e) => {
+              // Only select mission if we didn't click on dropdown
+              if (!(e.target as HTMLElement).closest('.dropdown-action')) {
+                onMissionSelect(mission);
+              }
+            }}
+          >
+            <div className="col-span-3">
+              <div className="font-medium">{mission.label}</div>
+              <div className="text-sm text-muted-foreground flex gap-1">
+                <span className={`px-1.5 py-0.5 rounded-sm ${getTypeColor(mission.type)} flex items-center`}>
+                  {getTypeLabel(mission.type).icon}
+                  {getTypeLabel(mission.type).text}
+                </span>
+                <span className={`px-1.5 py-0.5 rounded-sm ${getStatusColor(mission.status)} flex items-center`}>
+                  {getStatusLabel(mission.status).icon}
+                  {getStatusLabel(mission.status).text}
+                </span>
+              </div>
             </div>
-          </div>
-          <div className="col-span-2 text-sm">
-            {mission.clients && Array.isArray(mission.clients) && mission.clients.length > 0
-              ? mission.clients.map(client => client.name).join(', ')
-              : "-"}
-          </div>
-          <div className="col-span-2 text-sm">
-            {mission.manager?.full_name || "-"}
-          </div>
-          <div className="col-span-2 text-sm">
-            {mission.responsable?.full_name || "-"}
-          </div>
-          <div className={`${isConsultant ? "col-span-3" : "col-span-2"} text-sm`}>
-            {mission.mission_consultants && Array.isArray(mission.mission_consultants) && mission.mission_consultants.length > 0
-              ? mission.mission_consultants
-                  .filter(mc => mc.consultant)
-                  .map(mc => mc.consultant.full_name)
-                  .join(', ')
-              : "-"}
-          </div>
-          {!isConsultant && (
-            <div 
-              className="col-span-1 text-right pr-2 dropdown-action" 
-              onClick={(e) => e.stopPropagation()}
-            >
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button 
-                    variant="ghost" 
-                    className="h-8 w-8 p-0 dropdown-action"
-                  >
-                    <span className="sr-only">Ouvrir le menu</span>
-                    <MoreVertical className="h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent 
-                  align="end"
-                  className="dropdown-action"
-                >
-                  <DropdownMenuItem 
-                    className="text-destructive focus:text-destructive dropdown-action"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDeleteClick(mission.id);
-                    }}
-                  >
-                    <Trash2 className="mr-2 h-4 w-4" />
-                    <span>Supprimer</span>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+            <div className="col-span-2 text-sm">
+              {mission.clients && Array.isArray(mission.clients) && mission.clients.length > 0
+                ? mission.clients.map(client => client.name).join(', ')
+                : "-"}
             </div>
-          )}
-        </div>
-      ))}
+            <div className="col-span-2 text-sm">
+              {mission.manager?.full_name || "-"}
+            </div>
+            <div className="col-span-2 text-sm">
+              {mission.responsable?.full_name || "-"}
+            </div>
+            <div className={`${!showDropdown && !isConsultant ? "col-span-3" : "col-span-2"} text-sm`}>
+              {mission.mission_consultants && Array.isArray(mission.mission_consultants) && mission.mission_consultants.length > 0
+                ? mission.mission_consultants
+                    .filter(mc => mc.consultant)
+                    .map(mc => mc.consultant.full_name)
+                    .join(', ')
+                : "-"}
+            </div>
+            {showDropdown && (
+              <div 
+                className="col-span-1 text-right pr-2 dropdown-action" 
+                onClick={(e) => e.stopPropagation()}
+              >
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button 
+                      variant="ghost" 
+                      className="h-8 w-8 p-0 dropdown-action"
+                    >
+                      <span className="sr-only">Ouvrir le menu</span>
+                      <MoreVertical className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent 
+                    align="end"
+                    className="dropdown-action"
+                  >
+                    <DropdownMenuItem 
+                      className="text-destructive focus:text-destructive dropdown-action"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteClick(mission.id);
+                      }}
+                    >
+                      <Trash2 className="mr-2 h-4 w-4" />
+                      <span>Supprimer</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            )}
+          </div>
+        );
+      })}
 
       {/* Confirmation dialog */}
       <DeleteMissionDialog
