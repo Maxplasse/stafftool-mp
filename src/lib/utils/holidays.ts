@@ -47,10 +47,6 @@ export function isHoliday(date: Date): boolean {
     holiday.getFullYear() === date.getFullYear()
   );
   
-  if (isHolidayDay) {
-    console.log(`Date ${date.toISOString().split('T')[0]} is a holiday`);
-  }
-  
   return isHolidayDay;
 }
 
@@ -63,13 +59,6 @@ export function isWorkingDay(date: Date): boolean {
   const isHolidayDay = isHoliday(cleanDate);
   
   const result = !isWeekendDay && !isHolidayDay;
-  
-  if (!result) {
-    console.log(`Date ${cleanDate.toISOString().split('T')[0]} is not a working day:`, {
-      isWeekend: isWeekendDay,
-      isHoliday: isHolidayDay
-    });
-  }
   
   return result;
 }

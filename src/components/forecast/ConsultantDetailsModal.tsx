@@ -30,6 +30,15 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
     "Juillet", "Aout", "Sept.", "Oct.", "Nov.", "Dec."
   ];
 
+  // Function to check if a month is in the past
+  const isPastMonth = (monthIndex: number) => {
+    const currentDate = new Date();
+    const currentYear = currentDate.getFullYear();
+    const currentMonth = currentDate.getMonth(); // 0-indexed
+    
+    return (year < currentYear) || (year === currentYear && monthIndex <= currentMonth);
+  };
+
   // State for metrics
   const [metrics, setMetrics] = useState<{
     totalDaysDeclared: number[];
@@ -50,6 +59,11 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
     billingRateWithoutPipe: Array(12).fill(0),
     billingRateWithPipe: Array(12).fill(0)
   });
+
+  // Initialize arrays to hold CRA data for each month
+  const [totalDaysDeclaredFromCra, setTotalDaysDeclaredFromCra] = useState<number[]>(Array(12).fill(0));
+  // State for reported days by mission
+  const [reportedDays, setReportedDays] = useState<Record<string, number[]>>({});
 
   // Get user_id from the consultant data
   const { data: absences } = useAbsences(year, undefined, consultant.id, "approved");
@@ -107,40 +121,175 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
       getWorkingDaysInMonth(year, index)
     );
     
-    // Function to check if a month is in the past
-    const isPastMonth = (monthIndex: number) => {
-      const currentDate = new Date();
-      const currentYear = currentDate.getFullYear();
-      const currentMonth = currentDate.getMonth(); // 0-indexed
-      
-      return (year < currentYear) || (year === currentYear && monthIndex <= currentMonth);
-    };
-    
     // Fetch CRA data for consultant
     const fetchCraData = async () => {
       // Initialize arrays to hold data for each month
       const totalDaysDeclaredFromCra = Array(12).fill(0);
+      let missionReportedDays: Record<string, number[]> = {};
       
       try {
         // Get CRA data for this consultant for the selected year
+        const yearStart = `${year}-01-01`;
+        const yearEnd = `${year}-12-31`;
+        
+        console.log('FETCHING CRA DATA with parameters:', {
+          userId: consultant.id,
+          yearStart,
+          yearEnd
+        });
+
+        // Query to get CRA entries with date in the selected year range
         const { data: craData, error } = await supabase
           .from('cra')
           .select('*')
           .eq('user_id', consultant.id)
-          .in('status', ['soumis', 'en_cours'])
-          .ilike('date', `${year}-%`);
+          .gte('date', yearStart)
+          .lte('date', yearEnd);
+          
+        // Second query to fetch entries with days_values that might not be caught by date range
+        const { data: craDataWithDaysValues, error: daysValuesError } = await supabase
+          .from('cra')
+          .select('*')
+          .eq('user_id', consultant.id)
+          .not('days_values', 'is', null);
         
-        if (error) {
-          console.error('Error fetching CRA data:', error);
-        } else if (craData.length > 0) {
-          // Process CRA data for each month
-          craData.forEach(cra => {
-            if (cra.date) {
-              const craDate = new Date(cra.date);
-              const monthIndex = craDate.getMonth(); // 0-indexed
-              const daysCount = parseFloat(cra.days_count) || 0;
-              totalDaysDeclaredFromCra[monthIndex] += daysCount;
+        // Combine results, deduplicating by ID
+        const combinedCraData = [...(craData || [])];
+        if (craDataWithDaysValues?.length) {
+          const existingIds = new Set(combinedCraData.map(entry => entry.id));
+          craDataWithDaysValues.forEach(entry => {
+            if (!existingIds.has(entry.id)) {
+              combinedCraData.push(entry);
             }
+          });
+        }
+        
+        // Log the raw CRA data for debugging
+        console.log('RAW CRA DATA:', {
+          count: combinedCraData.length,
+          daysValuesEntries: combinedCraData.filter(entry => entry.days_values).length,
+          targetMissionEntries: combinedCraData.filter(entry => entry.mission_id === "87d3c027-60b9-42e1-99d5-8304d0a1c518").length,
+          sample: combinedCraData.find(entry => entry.days_values && entry.mission_id === "87d3c027-60b9-42e1-99d5-8304d0a1c518")?.days_values
+        });
+        
+        if (error || daysValuesError) {
+          console.error('Error fetching CRA data:', error || daysValuesError);
+        } else {
+          // Initialize missionReportedDays with zeroes for all months for each mission
+          consultant.missions.forEach(mission => {
+            if (mission.mission?.id) {
+              missionReportedDays[mission.mission.id] = Array(12).fill(0);
+            }
+          });
+          
+          // Process CRA data
+          if (combinedCraData && combinedCraData.length > 0) {
+            console.log(`Found ${combinedCraData.length} CRA entries`);
+            
+            combinedCraData.forEach(cra => {
+              const missionId = cra.mission_id;
+              
+              // Skip if no mission ID
+              if (!missionId) return;
+              
+              // Initialize array for this mission if not exists
+              if (!missionReportedDays[missionId]) {
+                missionReportedDays[missionId] = Array(12).fill(0);
+              }
+              
+              // Prioritize days_values if available (contains more detailed information)
+              // Otherwise fall back to the date field and days_count
+              if (cra.days_values) {
+                try {
+                  // Parse JSON if it's a string
+                  let daysValues = cra.days_values;
+                  if (typeof daysValues === 'string') {
+                    try {
+                      daysValues = JSON.parse(daysValues);
+                    } catch (e) {
+                      console.error('Failed to parse days_values JSON string:', e);
+                      return; // Skip this entry
+                    }
+                  }
+                  
+                  if (daysValues && typeof daysValues === 'object') {
+                    // Log for target mission
+                    if (missionId === "87d3c027-60b9-42e1-99d5-8304d0a1c518") {
+                      console.log('Processing days_values for target mission:', daysValues);
+                    }
+                    
+                    // Process each day's value
+                    Object.entries(daysValues).forEach(([dateStr, value]) => {
+                      if (!value) return;
+                      
+                      // Convert value to number
+                      const numValue = typeof value === 'number' ? value : 
+                                      typeof value === 'string' ? parseFloat(value) : 0;
+                      
+                      if (numValue <= 0) return;
+                      
+                      // Extract month from date string
+                      let month = -1;
+                      
+                      if (dateStr.includes('-')) {
+                        // Format: "2025-03-06"
+                        const parts = dateStr.split('-');
+                        if (parts.length >= 2) {
+                          // Verify year matches selected year
+                          const dateYear = parseInt(parts[0], 10);
+                          if (dateYear !== year) return;
+                          
+                          month = parseInt(parts[1], 10) - 1; // 0-indexed
+                        }
+                      } else if (dateStr.match(/^\d{8}$/)) {
+                        // Format: "20250306"
+                        const dateYear = parseInt(dateStr.substring(0, 4), 10);
+                        if (dateYear !== year) return;
+                        
+                        month = parseInt(dateStr.substring(4, 6), 10) - 1;
+                      }
+                      
+                      // Skip if invalid month
+                      if (month < 0 || month > 11) return;
+                      
+                      // Log for target mission
+                      if (missionId === "87d3c027-60b9-42e1-99d5-8304d0a1c518") {
+                        console.log(`Adding ${numValue} day(s) for date ${dateStr} (month: ${month})`);
+                      }
+                      
+                      // Add to totals
+                      missionReportedDays[missionId][month] += numValue;
+                      totalDaysDeclaredFromCra[month] += numValue;
+                    });
+                  }
+                } catch (e) {
+                  console.error('Error processing days_values for mission', missionId, e);
+                }
+              } 
+              // Only process date and days_count if days_values wasn't processed
+              else if (cra.date) {
+                const date = new Date(cra.date);
+                const month = date.getMonth();
+                const value = parseFloat(cra.days_count) || 0;
+                
+                if (value > 0) {
+                  missionReportedDays[missionId][month] += value;
+                  totalDaysDeclaredFromCra[month] += value;
+                }
+              }
+            });
+          }
+          
+          // Update state with processed data
+          setReportedDays(missionReportedDays);
+          setTotalDaysDeclaredFromCra(totalDaysDeclaredFromCra);
+          
+          // Log for our target mission
+          const TARGET_MISSION_ID = "87d3c027-60b9-42e1-99d5-8304d0a1c518";
+          console.log('PROCESSED CRA DATA:', {
+            targetMissionId: TARGET_MISSION_ID,
+            reportedDays: missionReportedDays[TARGET_MISSION_ID] || 'No data for target mission',
+            marchReportedDays: missionReportedDays[TARGET_MISSION_ID]?.[2] || 0 // March is index 2
           });
         }
         
@@ -189,11 +338,39 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
         
         // Use CRA data for past months and mission allocations for future months
         const totalDaysDeclared = Array(12).fill(0).map((_, index) => {
-          if (isPastMonth(index) && totalDaysDeclaredFromCra[index] > 0) {
+          const isPastMonthValue = isPastMonth(index);
+          if (isPastMonthValue && totalDaysDeclaredFromCra[index] > 0) {
             return totalDaysDeclaredFromCra[index];
           } else {
             return totalDaysDeclaredFromMissions[index];
           }
+        });
+        
+        // Calculate billable days from CRA for past months
+        const billableDaysFromCra = Array(12).fill(0).map((_, index) => {
+          return consultant.missions
+            .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
+            .reduce((total, mission) => {
+              // Use reported days for this mission if available
+              if (mission.mission?.id && reportedDays[mission.mission.id] && isPastMonth(index)) {
+                return total + (reportedDays[mission.mission.id][index] || 0);
+              }
+              return total;
+            }, 0);
+        });
+        
+        // Calculate billable days with pipeline from CRA for past months
+        const billableDaysWithPipeFromCra = Array(12).fill(0).map((_, index) => {
+          return consultant.missions
+            .filter(mission => (mission.mission.type === 'billable') || 
+                               (mission.mission.type === 'internal' && mission.status !== 'pipeline'))
+            .reduce((total, mission) => {
+              // Use reported days for this mission if available
+              if (mission.mission?.id && reportedDays[mission.mission.id] && isPastMonth(index)) {
+                return total + (reportedDays[mission.mission.id][index] || 0);
+              }
+              return total;
+            }, 0);
         });
         
         // Calculate inter-contract days
@@ -211,14 +388,27 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
         // Calculate billing rate (excluding pipeline)
         const billingRateWithoutPipe = workingDays.map((days, index) => {
           const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
-          return adjustedWorkingDays > 0 ? (totalDaysBilled[index] / adjustedWorkingDays) * 100 : 0;
+          
+          // For past months with CRA data, use billable days from CRA
+          // For future months, use mission allocation data
+          const daysToUse = isPastMonth(index) && billableDaysFromCra[index] > 0 
+            ? billableDaysFromCra[index] 
+            : totalDaysBilled[index];
+            
+          return adjustedWorkingDays > 0 ? (daysToUse / adjustedWorkingDays) * 100 : 0;
         });
         
         // Calculate billing rate (including pipeline but excluding internal pipeline)
         const billingRateWithPipe = workingDays.map((days, index) => {
           const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
-          // Use totalValidMissionDays which excludes internal pipeline missions
-          return adjustedWorkingDays > 0 ? (totalValidMissionDays[index] / adjustedWorkingDays) * 100 : 0;
+          
+          // For past months with CRA data, use billable days with pipeline from CRA
+          // For future months, use mission allocation data
+          const daysToUse = isPastMonth(index) && billableDaysWithPipeFromCra[index] > 0 
+            ? billableDaysWithPipeFromCra[index] 
+            : totalValidMissionDays[index];
+            
+          return adjustedWorkingDays > 0 ? (daysToUse / adjustedWorkingDays) * 100 : 0;
         });
         
         setMetrics({
@@ -386,10 +576,34 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                   <td className="text-right p-2.5">{mission.mission.tjm}€</td>
                   {months.map((_, index) => {
                     const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-                    const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+                    // Use reported days for past months if available, otherwise use allocation
+                    let displayDays;
+                    const hasCraData = mission.mission?.id && reportedDays[mission.mission.id] && reportedDays[mission.mission.id][index] > 0;
+                    const isPastMonthValue = isPastMonth(index);
+                    
+                    if (isPastMonthValue && hasCraData) {
+                      // For past months, use actual reported days from CRA
+                      displayDays = reportedDays[mission.mission.id][index];
+                    } else {
+                      // For future months, use mission allocations
+                      displayDays = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+                    }
+                    
+                    // Log data for target mission in March
+                    if (mission.mission?.id === "87d3c027-60b9-42e1-99d5-8304d0a1c518" && index === 2) {
+                      console.log('MARCH MISSION DISPLAY:', {
+                        missionId: mission.mission.id,
+                        isPastMonth: isPastMonthValue,
+                        hasCraData,
+                        reportedDays: hasCraData ? reportedDays[mission.mission.id][index] : 'N/A',
+                        allocationDays: mission.monthly_days.find(md => md.month === monthStr)?.days || 0,
+                        finalDisplay: displayDays || '-'
+                      });
+                    }
+                    
                     return (
-                      <td key={monthStr} className="text-right p-2">
-                        {days || '-'}
+                      <td key={monthStr} className={`text-right p-2 ${isPastMonthValue && hasCraData ? 'font-medium text-blue-700' : ''}`}>
+                        {displayDays || '-'}
                       </td>
                     );
                   })}

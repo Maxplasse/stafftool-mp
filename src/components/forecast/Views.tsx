@@ -186,6 +186,17 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
       }, 0);
   });
   
+  // Calculate billable days per month (including all billable missions, both signed and pipeline)
+  const totalBillableDaysWithPipe = Array(12).fill(0).map((_, index) => {
+    const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+    return sortedMissions
+      .filter(mission => mission.mission.type === 'billable')
+      .reduce((total, mission) => {
+        const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+        return total + days;
+      }, 0);
+  });
+  
   // Calculate inter-contract days
   const intercontractDays = workingDays.map((days, index) => {
     return Math.max(0, days - totalDaysDeclared[index] - absenceDays[index]);
@@ -209,7 +220,7 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
   const billingRateWithPipe = workingDays.map((days, index) => {
     // Adjust working days by subtracting absence days for consistent calculation
     const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
-    return adjustedWorkingDays > 0 ? (totalDaysDeclared[index] / adjustedWorkingDays) * 100 : 0;
+    return adjustedWorkingDays > 0 ? (totalBillableDaysWithPipe[index] / adjustedWorkingDays) * 100 : 0;
   });
   
   // Calculate billing rate (excluding pipeline)
@@ -226,7 +237,7 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
   
   // Calculate invoicing rate (including pipeline)
   const invoicingRateWithPipe = workingDays.map((days, index) => {
-    return days > 0 ? (totalDaysDeclared[index] / (days - absenceDays[index])) * 100 : 0;
+    return days > 0 ? (totalBillableDaysWithPipe[index] / (days - absenceDays[index])) * 100 : 0;
   });
 
   return (
@@ -700,6 +711,7 @@ export function AllForecastView({
               // Calculate days billed (excluding internal missions)
               let totalDaysBilled = 0;
               let totalMissionDays = 0;
+              let totalBillableDaysWithPipe = 0;
               
               consultant.missions.forEach(mission => {
                 // Type assertion for mission with status
@@ -734,7 +746,13 @@ export function AllForecastView({
                 
                 // Add to billable days only if mission is billable
                 if (mission.mission.type === 'billable') {
-                  totalDaysBilled += missionDays;
+                  // Include all billable missions (with pipeline) in this calculation
+                  totalBillableDaysWithPipe += missionDays;
+                  
+                  // Non-pipeline billable missions
+                  if (missionWithStatus.status !== 'pipeline') {
+                    totalDaysBilled += missionDays;
+                  }
                 }
               });
               
@@ -743,8 +761,8 @@ export function AllForecastView({
                 // Excluding pipeline (only billable missions)
                 invoicingRatesExclPipe[consultantId] = (totalDaysBilled / adjustedWorkingDays) * 100;
                 
-                // Including pipeline (all missions except internal pipeline)
-                invoicingRatesInclPipe[consultantId] = (totalMissionDays / adjustedWorkingDays) * 100;
+                // Including pipeline (all billable missions including pipeline)
+                invoicingRatesInclPipe[consultantId] = (totalBillableDaysWithPipe / adjustedWorkingDays) * 100;
               } else {
                 invoicingRatesExclPipe[consultantId] = 0;
                 invoicingRatesInclPipe[consultantId] = 0;
@@ -788,7 +806,7 @@ export function AllForecastView({
                     result: `${invoicingRatesExclPipe[consultantId].toFixed(1)}%`
                   },
                   invoicingRateInclPipe: {
-                    formula: `(${totalMissionDays} / ${adjustedWorkingDays}) * 100`,
+                    formula: `(${totalBillableDaysWithPipe} / ${adjustedWorkingDays}) * 100`,
                     result: `${invoicingRatesInclPipe[consultantId].toFixed(1)}%`
                   }
                 });
@@ -801,6 +819,7 @@ export function AllForecastView({
                 stringId: consultantId,
                 totalDaysBilled,
                 totalMissionDays,
+                totalBillableDaysWithPipe,
                 workingDaysInPeriod,
                 absenceDays: consultantAbsenceDays,
                 adjustedWorkingDays,
@@ -811,6 +830,7 @@ export function AllForecastView({
               // FALLBACK: For future periods or when no CRA data available, calculate from mission allocations
               let totalMissionDays = 0;
               let totalBillableDays = 0;
+              let totalBillableDaysWithPipe = 0;
               let totalValidMissionDays = 0;
               
               // Get all mission days for this consultant in the selected period
@@ -854,6 +874,11 @@ export function AllForecastView({
                 if (mission.mission.type === 'billable' && missionWithStatus.status !== 'pipeline') {
                   totalBillableDays += missionDays;
                 }
+                
+                // All billable missions including pipeline
+                if (mission.mission.type === 'billable') {
+                  totalBillableDaysWithPipe += missionDays;
+                }
               });
               
               // Calculate production rate using working days minus absence days as denominator
@@ -868,9 +893,9 @@ export function AllForecastView({
                 ? (totalBillableDays / adjustedWorkingDays) * 100
                 : 0;
               
-              // Including pipeline (all missions except internal pipeline)
+              // Including pipeline (all billable missions including pipeline)
               invoicingRatesInclPipe[consultantId] = adjustedWorkingDays > 0
-                ? (totalValidMissionDays / adjustedWorkingDays) * 100
+                ? (totalBillableDaysWithPipe / adjustedWorkingDays) * 100
                 : 0;
               
               // Special detailed logging for consultant with ID 41ada571-4efa-4158-9b00-ff94ddeac31f or named "Clément Schoofs"
@@ -911,7 +936,7 @@ export function AllForecastView({
                     result: `${invoicingRatesExclPipe[consultantId].toFixed(1)}%`
                   },
                   invoicingRateInclPipe: {
-                    formula: `(${totalValidMissionDays} / ${adjustedWorkingDays}) * 100`,
+                    formula: `(${totalBillableDaysWithPipe} / ${adjustedWorkingDays}) * 100`,
                     result: `${invoicingRatesInclPipe[consultantId].toFixed(1)}%`
                   }
                 });
@@ -924,6 +949,7 @@ export function AllForecastView({
                 stringId: consultantId,
                 totalMissionDays,
                 totalBillableDays,
+                totalBillableDaysWithPipe,
                 totalValidMissionDays,
                 workingDaysInPeriod,
                 absenceDays: consultantAbsenceDays,
@@ -1046,7 +1072,7 @@ export function AllForecastView({
   if (!data?.consultants?.length) {
     return <EmptyState message="Aucune mission pour cette année" />;
   }
-
+  
   // Filter consultants by team name (lowercase comparison)
   const filteredConsultants = selectedTeam === "all" 
     ? data.consultants
@@ -1272,7 +1298,7 @@ export function TeamForecastView({
           if (profileData?.managed && Array.isArray(profileData.managed) && profileData.managed.length > 0) {
             console.log('Setting managed consultants:', profileData.managed);
             setManagedConsultants(profileData.managed);
-          } else {
+    } else {
             console.log('No managed consultants found, showing all consultants');
             setManagedConsultants([]);
           }
@@ -1502,6 +1528,7 @@ export function TeamForecastView({
               // Calculate days billed (excluding internal missions)
               let totalDaysBilled = 0;
               let totalMissionDays = 0;
+              let totalBillableDaysWithPipe = 0;
               
               consultant.missions.forEach(mission => {
                 // Type assertion for mission with status
@@ -1536,7 +1563,13 @@ export function TeamForecastView({
                 
                 // Add to billable days only if mission is billable
                 if (mission.mission.type === 'billable') {
-                  totalDaysBilled += missionDays;
+                  // Include all billable missions (with pipeline) in this calculation
+                  totalBillableDaysWithPipe += missionDays;
+                  
+                  // Non-pipeline billable missions
+                  if (missionWithStatus.status !== 'pipeline') {
+                    totalDaysBilled += missionDays;
+                  }
                 }
               });
               
@@ -1545,8 +1578,8 @@ export function TeamForecastView({
                 // Excluding pipeline (only billable missions)
                 invoicingRatesExclPipe[consultantId] = (totalDaysBilled / adjustedWorkingDays) * 100;
                 
-                // Including pipeline (all missions except internal pipeline)
-                invoicingRatesInclPipe[consultantId] = (totalMissionDays / adjustedWorkingDays) * 100;
+                // Including pipeline (all billable missions including pipeline)
+                invoicingRatesInclPipe[consultantId] = (totalBillableDaysWithPipe / adjustedWorkingDays) * 100;
               } else {
                 invoicingRatesExclPipe[consultantId] = 0;
                 invoicingRatesInclPipe[consultantId] = 0;
@@ -1555,6 +1588,7 @@ export function TeamForecastView({
               // FALLBACK: For future periods or when no CRA data available, calculate from mission allocations
               let totalMissionDays = 0;
               let totalBillableDays = 0;
+              let totalBillableDaysWithPipe = 0;
               let totalValidMissionDays = 0;
               
               // Get all mission days for this consultant in the selected period
@@ -1598,6 +1632,11 @@ export function TeamForecastView({
                 if (mission.mission.type === 'billable' && missionWithStatus.status !== 'pipeline') {
                   totalBillableDays += missionDays;
                 }
+                
+                // All billable missions including pipeline
+                if (mission.mission.type === 'billable') {
+                  totalBillableDaysWithPipe += missionDays;
+                }
               });
               
               // Calculate production rate using working days minus absence days as denominator
@@ -1612,26 +1651,74 @@ export function TeamForecastView({
                 ? (totalBillableDays / adjustedWorkingDays) * 100
                 : 0;
               
-              // Including pipeline (all missions except internal pipeline)
+              // Including pipeline (all billable missions including pipeline)
               invoicingRatesInclPipe[consultantId] = adjustedWorkingDays > 0
-                ? (totalValidMissionDays / adjustedWorkingDays) * 100
+                ? (totalBillableDaysWithPipe / adjustedWorkingDays) * 100
                 : 0;
+              
+              // Special detailed logging for consultant with ID 41ada571-4efa-4158-9b00-ff94ddeac31f or named "Clément Schoofs"
+              const isTargetConsultant = consultantId === '41ada571-4efa-4158-9b00-ff94ddeac31f' || 
+                                        consultant.full_name.includes('Clément Schoofs');
+              
+              if (isTargetConsultant && (selectedMonth === 0 || selectedMonth === 5)) { // Check for all months or specifically May (5)
+                console.log(`==================== DETAILED CALCULATION FOR ${consultant.full_name} (${selectedMonth === 5 ? 'MAI' : 'ALL MONTHS'}) ====================`);
+                console.log(`CONSULTANT ID: ${consultantId}`);
                 
-              // Add detailed debug info for each consultant
-              console.log(`DEBUG - Invoicing rate (hors pipe) calculation for ${consultant.full_name}:`, {
-                totalBillableDays,
-                adjustedWorkingDays,
-                formula: `(${totalBillableDays} / ${adjustedWorkingDays}) * 100 = ${invoicingRatesExclPipe[consultantId]}%`,
-                missions: consultant.missions.map(m => ({
-                  label: m.mission.label,
-                  type: m.mission.type,
+                console.log(`TAUX DE PRODUCTION RAW DATA:`, {
+                  consultantName: consultant.full_name,
+                  totalMissionDays,
+                  workingDaysInPeriod,
+                  absenceDays: consultantAbsenceDays,
+                  adjustedWorkingDays,
+                  formula: `(${totalMissionDays} / (${workingDaysInPeriod} - ${consultantAbsenceDays})) * 100`,
+                  calculation: `(${totalMissionDays} / ${adjustedWorkingDays}) * 100 = ${productionRates[consultantId].toFixed(1)}%`
+                });
+                
+                // List all missions with their days
+                console.log(`MISSIONS BREAKDOWN:`, consultant.missions.map(m => ({
+                  id: m.id,
+                  label: m.mission?.label,
+                  type: m.mission?.type,
                   status: (m as any).status,
-                  days: m.monthly_days
-                    .filter(md => selectedMonth > 0 
-                      ? md.month === `${year}-${String(selectedMonth).padStart(2, '0')}`
-                      : md.month.startsWith(`${year}-`))
-                    .reduce((sum, md) => sum + md.days, 0)
-                }))
+                  daysInPeriod: selectedMonth > 0 
+                    ? m.monthly_days.find(md => md.month === `${year}-${String(selectedMonth).padStart(2, '0')}`)?.days || 0
+                    : m.monthly_days.filter(md => md.month.startsWith(`${year}-`))
+                        .reduce((sum, md) => sum + md.days, 0)
+                })));
+                
+                // Also show additional key calculations
+                console.log(`ADDITIONAL METRICS:`, {
+                  // Taux de facturation calculations
+                  invoicingRateExclPipe: {
+                    formula: `(${totalBillableDays} / ${adjustedWorkingDays}) * 100`,
+                    result: `${invoicingRatesExclPipe[consultantId].toFixed(1)}%`
+                  },
+                  invoicingRateInclPipe: {
+                    formula: `(${totalBillableDaysWithPipe} / ${adjustedWorkingDays}) * 100`,
+                    result: `${invoicingRatesInclPipe[consultantId].toFixed(1)}%`
+                  }
+                });
+                
+                console.log(`==================== END CALCULATION FOR ${consultant.full_name} ====================`);
+              }
+              
+              console.log(`DEBUG - Production and invoicing rates from MISSION ALLOCATION for ${consultant.full_name}:`, {
+                id: consultant.id,
+                stringId: consultantId,
+                totalMissionDays,
+                totalBillableDays,
+                totalBillableDaysWithPipe,
+                totalValidMissionDays,
+                workingDaysInPeriod,
+                absenceDays: consultantAbsenceDays,
+                adjustedWorkingDays,
+                productionRate: productionRates[consultantId],
+                invoicingRateExclPipe: invoicingRatesExclPipe[consultantId],
+                invoicingRateInclPipe: invoicingRatesInclPipe[consultantId],
+                source: "MISSION_ALLOCATION",
+                isPastPeriod,
+                craEntries: 0,
+                missions: consultant.missions.length
               });
             }
           });
