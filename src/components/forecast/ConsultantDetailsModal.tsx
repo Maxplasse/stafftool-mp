@@ -5,8 +5,8 @@ import { useAbsences } from "@/hooks/useAbsences";
 import { getWorkingDaysInMonth } from "@/lib/utils/holidays";
 import { supabase } from "@/integrations/supabase/client";
 
-// Extended interface to include status property
-interface ExtendedMissionConsultant extends MissionConsultant {
+// Extended interface to ensure status is one of our specific types
+interface ExtendedMissionConsultant extends Omit<MissionConsultant, 'status'> {
   status?: 'pipeline' | 'signed' | 'completed';
 }
 
@@ -302,8 +302,33 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
     fetchCraData();
   }, [consultant, year, absenceDays]);
 
-  // Display all consultant missions without any filtering
-  const allMissions = consultant.missions;
+  // Sort missions by type and group billable missions by client
+  const sortedMissions = (() => {
+    if (!consultant?.missions?.length) return [];
+    
+    // Separate missions by type
+    const billableMissions = consultant.missions.filter(m => m.mission.type === 'billable');
+    const internalMissions = consultant.missions.filter(m => m.mission.type === 'internal');
+    const otherMissions = consultant.missions.filter(m => 
+      m.mission.type !== 'billable' && m.mission.type !== 'internal'
+    );
+    
+    // Group billable missions by client
+    const clientGroups: { [clientName: string]: ExtendedMissionConsultant[] } = {};
+    billableMissions.forEach(mission => {
+      const clientName = mission.mission.client?.name || 'Sans client';
+      if (!clientGroups[clientName]) {
+        clientGroups[clientName] = [];
+      }
+      clientGroups[clientName].push(mission);
+    });
+    
+    // Flatten grouped billable missions
+    const sortedBillableMissions = Object.keys(clientGroups).sort().flatMap(client => clientGroups[client]);
+    
+    // Combine all missions in the desired order
+    return [...sortedBillableMissions, ...internalMissions, ...otherMissions];
+  })();
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -336,7 +361,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                   </td>
                 ))}
               </tr>
-              {allMissions.map((mission: ExtendedMissionConsultant) => (
+              {sortedMissions.map((mission: ExtendedMissionConsultant) => (
                 <tr 
                   key={mission.id} 
                   className={`border-b hover:bg-gray-50 ${mission.status === 'pipeline' ? 'bg-blue-50' : ''}`}
