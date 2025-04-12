@@ -312,7 +312,12 @@ export default function Missions() {
       <div className="animate-fade-in space-y-8 p-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <h1 className="text-2xl font-bold">Nos missions</h1>
+            <h1 className="text-2xl font-bold">
+              {viewFilter === 'all' && "Nos missions"}
+              {viewFilter === 'mine' && "Mes missions"}
+              {viewFilter === 'assigned' && "Missions assignées"}
+              {viewFilter === 'managed' && "Missions gérées"}
+            </h1>
             <Select
               value={selectedYear}
               onValueChange={setSelectedYear}
@@ -329,37 +334,24 @@ export default function Missions() {
               </SelectContent>
             </Select>
 
-            {userProfile?.user_roles?.[0]?.role === 'consultant' ? (
-              <Select
-                value={viewFilter}
-                onValueChange={(value: ViewFilter) => setViewFilter(value)}
-              >
-                <SelectTrigger className="w-[180px]">
-                  <SelectValue placeholder="Filtrer les missions" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="mine">Mes missions</SelectItem>
-                  <SelectItem value="assigned">Missions assignées</SelectItem>
-                  <SelectItem value="managed">Missions gérées</SelectItem>
-                </SelectContent>
-              </Select>
-            ) : (userProfile?.user_roles?.[0]?.role === 'admin' || 
-               userProfile?.user_roles?.[0]?.role === 'manager') && (
-              <Select
-                value={viewFilter}
-                onValueChange={(value: ViewFilter) => setViewFilter(value)}
-              >
-                <SelectTrigger className="w-[180px]">
-                  <SelectValue placeholder="Toutes les missions" />
-                </SelectTrigger>
-                <SelectContent>
+            {/* Always render the filter dropdown, with options based on role */}
+            <Select
+              value={viewFilter}
+              onValueChange={(value: ViewFilter) => setViewFilter(value)}
+            >
+              <SelectTrigger className="w-[180px]">
+                <SelectValue placeholder="Filtrer les missions" />
+              </SelectTrigger>
+              <SelectContent>
+                {/* Show 'all' option by default, hide only for consultants */}
+                {userProfile?.user_roles?.[0]?.role !== 'consultant' && (
                   <SelectItem value="all">Toutes les missions</SelectItem>
-                  <SelectItem value="mine">Mes missions</SelectItem>
-                  <SelectItem value="assigned">Missions assignées</SelectItem>
-                  <SelectItem value="managed">Missions gérées</SelectItem>
-                </SelectContent>
-              </Select>
-            )}
+                )}
+                <SelectItem value="mine">Mes missions</SelectItem>
+                <SelectItem value="assigned">Missions assignées</SelectItem>
+                <SelectItem value="managed">Missions gérées</SelectItem>
+              </SelectContent>
+            </Select>
 
             <div className="flex-1 max-w-3xl">
               <div className="relative">

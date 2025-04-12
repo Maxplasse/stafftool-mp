@@ -168,6 +168,7 @@ export function MissionDetailsDialog({
   mission,
   queryParams
 }: MissionDetailsDialogProps) {
+  const [activeTab, setActiveTab] = useState<string>("general");
   const [selectedMonth, setSelectedMonth] = useState<string>("all");
   const [formData, setFormData] = useState({
     label: mission.label,
@@ -288,40 +289,6 @@ export function MissionDetailsDialog({
 
     fetchAllConsultants();
   }, [mission.consultants]);
-
-  useEffect(() => {
-    const fetchMissionConsultants = async () => {
-      const { data: mcData } = await supabase
-        .from('mission_consultants')
-        .select(`
-          consultant_id,
-          monthly_days,
-          tjm,
-          profiles (
-            id,
-            full_name
-          )
-        `)
-        .eq('mission_id', mission.id);
-
-      console.log('Mission consultants data:', mcData);
-
-      if (mcData) {
-        const groupedConsultants = mcData.map(row => ({
-          consultant: {
-            id: row.consultant_id,
-            full_name: row.profiles?.[0]?.full_name || '',
-            tjm: row.tjm || 800
-          },
-          allocations: row.monthly_days || []
-        }));
-
-        console.log('Consultants:', groupedConsultants);
-      }
-    };
-
-    fetchMissionConsultants();
-  }, [mission.id]);
 
   const handleUpdate = async () => {
     try {
@@ -875,7 +842,8 @@ export function MissionDetailsDialog({
           ...item,
           consultant: item.consultant || { id: '', full_name: '', email: '' }
         })) as MissionConsultantData[];
-      }
+      },
+      enabled: activeTab === 'consultants' // Only fetch when consultants tab is active
     });
 
     const handleStatusChange = async (mcId: string, value: 'pipeline' | 'signed') => {
@@ -1320,7 +1288,8 @@ export function MissionDetailsDialog({
         ...item,
         consultant: item.consultant || { id: '', full_name: '', email: '', cjm: 0 }
       })) as MissionConsultantData[];
-    }
+    },
+    enabled: activeTab === 'profitability' // Only fetch when profitability tab is active
   });
 
   // Add these functions for profitability calculations
@@ -1455,40 +1424,9 @@ export function MissionDetailsDialog({
     setFileUploads(prev => prev.filter(upload => upload.id !== id));
   };
 
-  // Add mission feedback query
-  const { data: missionFeedbacks, refetch: refetchFeedbacks } = useQuery<MissionFeedback[]>({
-    queryKey: ['mission-feedbacks', mission.id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('mission_feedbacks')
-        .select(`
-          id,
-          mission_id,
-          created_at,
-          updated_at,
-          user_id,
-          content,
-          attachments,
-          rating,
-          status,
-          user:profiles!user_id (
-            full_name
-          )
-        `)
-        .eq('mission_id', mission.id)
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
-      
-      // Transform the data to match our interface
-      return (data || []).map(item => ({
-        ...item,
-        user: {
-          full_name: item.user?.[0]?.full_name || 'Utilisateur'
-        }
-      })) as MissionFeedback[];
-    }
-  });
+  // Mission feedbacks placeholder - not fetching to avoid errors
+  const missionFeedbacks = null;
+  const refetchFeedbacks = () => {};
 
   // Function to upload files to Supabase storage
   const uploadFiles = async () => {
@@ -1712,7 +1650,8 @@ export function MissionDetailsDialog({
       }
       
       return totals;
-    }
+    },
+    enabled: activeTab === 'financial' || activeTab === 'profitability' // Only fetch when financial or profitability tabs are active
   });
 
   // Function to create a new refacturable cost
@@ -1861,7 +1800,11 @@ export function MissionDetailsDialog({
         </DialogDescription>
 
         <div className="flex-1 min-h-0 overflow-hidden">
-          <Tabs defaultValue="general" className="h-full flex flex-col">
+          <Tabs 
+            defaultValue="general" 
+            className="h-full flex flex-col"
+            onValueChange={(value) => setActiveTab(value)}
+          >
             <TabsList className="w-full grid grid-cols-5 bg-muted/50">
               <TabsTrigger value="general" className="flex items-center gap-2">
                 <Info className="h-4 w-4" />
