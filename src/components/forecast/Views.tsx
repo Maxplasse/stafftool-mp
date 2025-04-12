@@ -33,7 +33,7 @@ interface MissionConsultant {
     month: string;
     days: number;
   }>;
-  status?: 'pipeline' | 'signed' | 'completed';
+  status?: string;
 }
 
 interface Absence {
@@ -92,6 +92,31 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
   // Get user_id from the consultant data
   const { data: absences } = useAbsences(year, undefined, undefined, "approved");
 
+  // Sort missions: billable first (grouped by client), then internal
+  const sortedMissions = useMemo(() => {
+    // First separate missions by type
+    const billableMissions = missions.filter(m => m.mission.type === 'billable');
+    const internalMissions = missions.filter(m => m.mission.type === 'internal');
+    const otherMissions = missions.filter(m => m.mission.type !== 'billable' && m.mission.type !== 'internal');
+    
+    // Group billable missions by client
+    const clientGroups: Record<string, MissionConsultant[]> = {};
+    
+    billableMissions.forEach(mission => {
+      const clientName = mission.mission.client?.name || 'Unnamed Client';
+      if (!clientGroups[clientName]) {
+        clientGroups[clientName] = [];
+      }
+      clientGroups[clientName].push(mission);
+    });
+    
+    // Flatten the grouped billable missions
+    const sortedBillableMissions = Object.values(clientGroups).flat();
+    
+    // Combine all mission types in the desired order
+    return [...sortedBillableMissions, ...internalMissions, ...otherMissions];
+  }, [missions]);
+
   // Calculate absence days per month
   const absenceDays = months.map((_, index) => {
     const month = index + 1;
@@ -144,7 +169,7 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
   // Calculate total days declared per month (all missions)
   const totalDaysDeclared = Array(12).fill(0).map((_, index) => {
     const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-    return missions.reduce((total, mission) => {
+    return sortedMissions.reduce((total, mission) => {
       const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
       return total + days;
     }, 0);
@@ -153,7 +178,7 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
   // Calculate billable days per month (excluding internal missions)
   const totalDaysBilled = Array(12).fill(0).map((_, index) => {
     const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-    return missions
+    return sortedMissions
       .filter(mission => mission.mission.type === 'billable')
       .reduce((total, mission) => {
         const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
@@ -226,18 +251,25 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
             </td>
           ))}
         </tr>
-        {missions.map(mission => {
+        {sortedMissions.map(mission => {
           const isPipeline = mission.status === 'pipeline';
           return (
-            <tr key={mission.id} className={`border-b ${isPipeline ? 'bg-gray-50' : ''}`}>
-              <td className="p-2.5">
+            <tr key={mission.id} className={`border-b ${isPipeline ? 'bg-blue-50' : ''}`}>
+              <td className="p-2.5 max-w-[220px] break-words">
                 <div className="flex items-center gap-2">
-                  {mission.mission.label}
+                  <span>{mission.mission.label}</span>
                   {isPipeline && (
                     <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-blue-100 text-blue-800">
                       Pipeline
                     </span>
                   )}
+                  <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${
+                    mission.mission.type === 'billable' 
+                      ? 'bg-green-100 text-green-800' 
+                      : 'bg-gray-100 text-gray-800'
+                  }`}>
+                    {mission.mission.type === 'billable' ? 'Facturable' : 'Interne'}
+                  </span>
                 </div>
               </td>
               <td className="text-right p-2.5">{mission.mission.tjm}€</td>
@@ -329,7 +361,42 @@ export function PersonalForecastView({ data, year, isLoading, error }: ForecastV
     return <EmptyState message="Aucune mission pour cette année" />;
   }
 
-  return <MissionTable missions={data.consultants[0].missions} year={year} />;
+  // Sort missions: billable first, then internal
+  // Group billable missions by client
+  const missions = data.consultants[0].missions as MissionConsultant[];
+  
+  // Debug mission types
+  console.log('Mission types in Personal Forecast:', 
+    missions.map(m => ({
+      label: m.mission.label,
+      type: m.mission.type,
+      client: m.mission.client?.name,
+      status: m.status
+    }))
+  );
+
+  // First, separate missions by type
+  const billableMissions = missions.filter(m => m.mission.type === 'billable');
+  const internalMissions = missions.filter(m => m.mission.type !== 'billable');
+  
+  // Group billable missions by client
+  const clientGroups: Record<string, MissionConsultant[]> = {};
+  
+  billableMissions.forEach(mission => {
+    const clientName = mission.mission.client?.name || 'Sans client';
+    if (!clientGroups[clientName]) {
+      clientGroups[clientName] = [];
+    }
+    clientGroups[clientName].push(mission);
+  });
+  
+  // Flatten the grouped billable missions
+  const flattenedBillableMissions = Object.values(clientGroups).flat();
+  
+  // Combine the flattened billable missions with internal missions
+  const sortedMissions = [...flattenedBillableMissions, ...internalMissions];
+
+  return <MissionTable missions={sortedMissions} year={year} />;
 }
 
 export function AllForecastView({ 
@@ -1143,7 +1210,7 @@ export function AllForecastView({
       </table>
 
       <ConsultantDetailsModal 
-        consultant={selectedConsultant}
+        consultant={selectedConsultant as any}
         year={year}
         month={selectedMonth}
         isOpen={selectedConsultant !== null} 
@@ -1781,7 +1848,7 @@ export function TeamForecastView({
       </table>
 
       <ConsultantDetailsModal 
-        consultant={selectedConsultant}
+        consultant={selectedConsultant as any}
         year={year}
         month={selectedMonth} 
         isOpen={selectedConsultant !== null} 

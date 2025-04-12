@@ -26,10 +26,12 @@ import {
 } from "@/components/ui/select";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DialogTrigger } from "@/components/ui/dialog";
 import React from "react";
 import { Textarea } from "@/components/ui/textarea";
 import { sendFeedbackToAssistant } from "@/integrations/openai/client";
 import { cn } from "@/lib/utils";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 
 interface MissionConsultant {
   consultant: {
@@ -168,7 +170,7 @@ export function MissionDetailsDialog({
   mission,
   queryParams
 }: MissionDetailsDialogProps) {
-  const [activeTab, setActiveTab] = useState<string>("general");
+  const [activeTab, setActiveTab] = useState<string>("info");
   const [selectedMonth, setSelectedMonth] = useState<string>("all");
   const [formData, setFormData] = useState({
     label: mission.label,
@@ -206,6 +208,10 @@ export function MissionDetailsDialog({
     amount_refacture: 0,
     type: 'Sous-traitant' as 'Sous-traitant' | 'Outils' | 'Média / Ads'
   });
+  const [openTab, setOpenTab] = useState<string>("info");
+  // Add state for confirmation dialogs
+  const [confirmDeleteConsultant, setConfirmDeleteConsultant] = useState<string | null>(null);
+  const [confirmDeleteMonth, setConfirmDeleteMonth] = useState<{consultantId: string, month: string} | null>(null);
 
   const { data: userProfile } = useQuery({
     queryKey: ['user-profile'],
@@ -419,6 +425,42 @@ export function MissionDetailsDialog({
     }
   };
 
+  // Moved confirmRemoveMonth outside of MonthlyAllocations to make it accessible to the AlertDialog
+  const confirmRemoveMonth = async () => {
+    if (!confirmDeleteMonth) return;
+    
+    const { consultantId, month } = confirmDeleteMonth;
+    const consultant = mission.consultants?.find(c => c.consultant.id === consultantId);
+    if (!consultant) {
+      setConfirmDeleteMonth(null);
+      return;
+    }
+    
+    const monthlyDays = consultant.allocations || [];
+    const updatedDays = monthlyDays.filter(md => md.month !== month);
+    
+    // Calculate new revenue
+    const totalDays = updatedDays.reduce((sum, m) => sum + (m.days || 0), 0);
+    const revenue = totalDays * (consultant.consultant.tjm || 0);
+
+    const { error } = await supabase
+      .from('mission_consultants')
+      .update({ 
+        monthly_days: updatedDays,
+        revenue: revenue,
+        validated: false
+      })
+      .eq('consultant_id', consultantId)
+      .eq('mission_id', mission.id);
+
+    if (!error) {
+      queryClient.invalidateQueries({ queryKey: ['missions'] });
+    }
+    
+    // Clear confirmation state
+    setConfirmDeleteMonth(null);
+  };
+
   const MonthlyAllocations = ({ consultantId, monthlyDays, daily_rate, onUpdate, missionId }: MonthlyAllocationsProps & { missionId: string }) => {
     // Get user role information to check permissions
     const { data: userRole } = useQuery({
@@ -439,6 +481,9 @@ export function MissionDetailsDialog({
 
     // Check if user has permission to modify consultants
     const canModifyConsultants = userRole !== 'consultant';
+    
+    // Add state for delete confirmation inside this component
+    const [monthToDelete, setMonthToDelete] = useState<string | null>(null);
 
     const updateMissionBudgets = async (revenue: number, status: 'pipeline' | 'signed') => {
       const { data: currentBudgets } = await supabase
@@ -568,8 +613,15 @@ export function MissionDetailsDialog({
       if (!error) onUpdate();
     };
 
-    const handleRemoveMonth = async (month: string) => {
-      const updatedDays = monthlyDays.filter(md => md.month !== month);
+    const handleRemoveMonth = (month: string) => {
+      // Set confirmation state instead of immediately deleting
+      setMonthToDelete(month);
+    };
+    
+    const confirmRemoveMonth = async () => {
+      if (!monthToDelete) return;
+      
+      const updatedDays = monthlyDays.filter(md => md.month !== monthToDelete);
       
       // Calculate new revenue
       const totalDays = updatedDays.reduce((sum, m) => sum + (m.days || 0), 0);
@@ -585,6 +637,9 @@ export function MissionDetailsDialog({
         .eq('id', consultantId);
 
       if (!error) onUpdate();
+      
+      // Clear confirmation state
+      setMonthToDelete(null);
     };
 
     const handleUpdateMonthlyTJM = async (month: string, newTJM: number) => {
@@ -717,6 +772,29 @@ export function MissionDetailsDialog({
           <Plus className="h-4 w-4 mr-2" />
           Ajouter un mois
         </Button>
+        
+        {/* Add confirmation dialog inside the component */}
+        {monthToDelete && (
+          <AlertDialog open={!!monthToDelete} onOpenChange={(open) => !open && setMonthToDelete(null)}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Confirmer la suppression</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Êtes-vous sûr de vouloir supprimer ce mois ? Cette action ne peut pas être annulée.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Annuler</AlertDialogCancel>
+                <AlertDialogAction 
+                  onClick={confirmRemoveMonth} 
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  Supprimer
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
       </div>
     );
   };
@@ -917,6 +995,12 @@ export function MissionDetailsDialog({
     const [consultantSearch, setConsultantSearch] = useState("");
     const consultantDropdownRef = useRef<HTMLDivElement>(null);
     
+    // Add a state to control the add consultant dialog
+    const [addConsultantDialogOpen, setAddConsultantDialogOpen] = useState(false);
+    
+    // Add state for delete confirmation inside this component
+    const [consultantToDelete, setConsultantToDelete] = useState<string | null>(null);
+    
     // Add event listener for clicks outside the dropdown
     useEffect(() => {
       const handleClickOutside = (event: MouseEvent) => {
@@ -1009,7 +1093,16 @@ export function MissionDetailsDialog({
       return <div>Loading...</div>;
     }
 
-    const handleRemoveConsultant = async (consultantId: string) => {
+    const handleRemoveConsultant = (consultantId: string) => {
+      // Set confirmation state instead of immediately deleting
+      setConsultantToDelete(consultantId);
+    };
+    
+    const confirmRemoveConsultant = async () => {
+      if (!consultantToDelete) return;
+      
+      const consultantId = consultantToDelete;
+      
       // First delete the consultant
       const { error } = await supabase
         .from('mission_consultants')
@@ -1022,6 +1115,7 @@ export function MissionDetailsDialog({
           description: "Impossible de supprimer le consultant",
           variant: "destructive"
         });
+        setConsultantToDelete(null);
         return;
       }
 
@@ -1081,63 +1175,65 @@ export function MissionDetailsDialog({
 
       await refetch();
       queryClient.invalidateQueries({ queryKey: ['missions'] });
+      
+      // Clear confirmation state
+      setConsultantToDelete(null);
     };
 
     return (
       <div className="flex flex-col space-y-4">
-        {canModifyConsultants && (
-          <div className="flex-shrink-0 relative" ref={consultantDropdownRef}>
-            <Button
-              type="button"
-              variant="outline"
-              role="combobox"
-              className="w-full justify-between border-2"
-              onClick={() => setConsultantOpen(!consultantOpen)}
-              disabled={availableConsultants.length === 0}
-            >
-              <span>Ajouter un consultant...</span>
-              <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-            </Button>
-            
-            {consultantOpen && (
-              <div className="absolute z-50 mt-1 w-full rounded-md border border-gray-200 bg-white shadow-lg">
-                <div className="p-2">
+        <div className="flex justify-end mb-2">
+          {canModifyConsultants && (
+            <Dialog open={addConsultantDialogOpen} onOpenChange={setAddConsultantDialogOpen}>
+              <DialogTrigger asChild>
+                <Button className="flex items-center gap-2">
+                  <Plus className="h-4 w-4" />
+                  Ajouter un consultant
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-md">
+                <DialogTitle>Ajouter un consultant</DialogTitle>
+                <DialogDescription>
+                  Recherchez et sélectionnez un consultant à ajouter à cette mission.
+                </DialogDescription>
+                
+                <div className="py-4">
                   <Input
                     placeholder="Rechercher un consultant..."
                     value={consultantSearch}
                     onChange={(e) => setConsultantSearch(e.target.value)}
-                    onClick={(e) => e.stopPropagation()}
-                    className="border-gray-300"
+                    className="mb-4"
                   />
-                </div>
-                <div className="max-h-60 overflow-auto p-1">
-                  {filteredConsultants.length === 0 ? (
-                    <div className="py-2 px-2 text-sm text-gray-500">
-                      Aucun consultant trouvé
-                    </div>
-                  ) : (
-                    filteredConsultants.map((consultant) => (
-                      <div
-                        key={consultant.id}
-                        className={cn(
-                          "flex cursor-pointer items-center rounded-md px-2 py-1.5 text-sm",
-                          "hover:bg-gray-100"
-                        )}
-                        onClick={() => {
-                          handleAddConsultant(consultant.id);
-                          setConsultantSearch("");
-                          setConsultantOpen(false);
-                        }}
-                      >
-                        {consultant.full_name}
+                  
+                  <div className="max-h-60 overflow-auto border rounded-md">
+                    {filteredConsultants.length === 0 ? (
+                      <div className="py-3 px-4 text-sm text-muted-foreground text-center">
+                        Aucun consultant trouvé
                       </div>
-                    ))
-                  )}
+                    ) : (
+                      filteredConsultants.map((consultant) => (
+                        <div
+                          key={consultant.id}
+                          className={cn(
+                            "flex cursor-pointer items-center px-4 py-2 text-sm border-b last:border-b-0",
+                            "hover:bg-muted/50"
+                          )}
+                          onClick={() => {
+                            handleAddConsultant(consultant.id);
+                            setConsultantSearch("");
+                            setAddConsultantDialogOpen(false);
+                          }}
+                        >
+                          {consultant.full_name}
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
-        )}
+              </DialogContent>
+            </Dialog>
+          )}
+        </div>
 
         <div className="h-[400px] border rounded-lg overflow-auto">
           {!missionConsultants || missionConsultants.length === 0 ? (
@@ -1257,6 +1353,30 @@ export function MissionDetailsDialog({
               />
             </DialogContent>
           </Dialog>
+        )}
+
+        {/* Add confirmation dialog inside the component */}
+        {consultantToDelete && (
+          <AlertDialog open={!!consultantToDelete} onOpenChange={(open) => !open && setConsultantToDelete(null)}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Confirmer la suppression</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Êtes-vous sûr de vouloir supprimer ce consultant de la mission ? 
+                  Cette action ne peut pas être annulée.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Annuler</AlertDialogCancel>
+                <AlertDialogAction 
+                  onClick={confirmRemoveConsultant} 
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  Supprimer
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         )}
       </div>
     );
