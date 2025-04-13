@@ -273,93 +273,110 @@ const defaultMetrics = {
 };
 
 export async function fetchAllForecast(year: number, selectedTeam: string = 'all'): Promise<ForecastData> {
-  // First get profiles filtered by team
-  const profileQuery = supabase
-    .from('profiles')
-    .select('id');
-
-  // Add team filter if not "all"
-  if (selectedTeam !== 'all') {
-    profileQuery.eq('team', selectedTeam.toLowerCase()); // Match lowercase team name
-  }
-
-  const { data: profiles } = await profileQuery;
-  if (!profiles?.length) {
-    return { consultants: [], metrics: defaultMetrics };
-  }
-
-  // Then get missions for these profiles
-  const { data, error } = await supabase
-    .from('mission_consultants')
-    .select(`
-      id,
-      mission_id,
-      consultant_id,
-      monthly_days,
-      daily_rate,
-      status,
-      missions!inner (
-        id,
-        label,
-        client_id,
-        type
-      ),
-      profiles!inner (
-        id,
-        full_name,
-        team
-      )
-    `)
-    .in('consultant_id', profiles.map(p => p.id));
-
-  if (error) throw error;
-  if (!data) return { consultants: [], metrics: defaultMetrics };
-
-  const consultantMap = new Map<string, ConsultantWithMissions>();
+  console.log(`[fetchAllForecast] Fetching forecast for year ${year} and team ${selectedTeam || 'all'}`);
   
-  data.forEach(mc => {
-    // Extract profile and mission from the API response
-    const profileData = Array.isArray(mc.profiles) ? mc.profiles[0] : mc.profiles;
-    const missionData = Array.isArray(mc.missions) ? mc.missions[0] : mc.missions;
+  try {
+    // Direct query for mission consultants without pre-filtering by profile
+    let query = supabase
+      .from('mission_consultants')
+      .select(`
+        id,
+        mission_id,
+        consultant_id,
+        monthly_days,
+        daily_rate,
+        status,
+        missions!inner (
+          id,
+          label,
+          client_id,
+          type
+        ),
+        profiles!inner (
+          id,
+          full_name,
+          team
+        )
+      `);
     
-    // Skip if missing essential data
-    if (!profileData || !missionData) return;
-    
-    const formattedMission = formatMissionConsultant({
-      ...mc,
-      mission: missionData
-    }, year);
-    
-    if (!formattedMission) return;
-
-    if (!consultantMap.has(mc.consultant_id)) {
-      consultantMap.set(mc.consultant_id, {
-        id: mc.consultant_id,
-        full_name: profileData.full_name,
-        team: profileData.team,
-        missions: [],
-        metrics: {
-          productionRate: 0,
-          billingRateExclPipe: 0,
-          billingRateInclPipe: 0,
-          workingDays: calculateWorkingDaysForYear(year)
-        }
-      });
+    // Add team filter if applicable (not "all" and not undefined)
+    if (selectedTeam && selectedTeam !== 'all') {
+      // Use ilike for case-insensitive matching
+      query = query.ilike('profiles.team', selectedTeam);
     }
     
-    consultantMap.get(mc.consultant_id)!.missions.push(formattedMission);
-  });
-
-  // Calculate metrics for each consultant
-  consultantMap.forEach(consultant => {
-    consultant.metrics = calculateMetrics(consultant, year);
-  });
-
-  const consultants = Array.from(consultantMap.values())
-    .filter(c => c.missions.length > 0)
-    .sort((a, b) => a.full_name.localeCompare(b.full_name)); // Sort alphabetically by name
-
-  return { consultants, metrics: defaultMetrics };
+    const { data, error } = await query;
+    
+    if (error) {
+      console.error('[fetchAllForecast] Error fetching data:', error);
+      return { consultants: [], metrics: defaultMetrics };
+    }
+    
+    console.log(`[fetchAllForecast] Found ${data?.length || 0} mission_consultant records`);
+    
+    if (!data || data.length === 0) {
+      return { consultants: [], metrics: defaultMetrics };
+    }
+    
+    const consultantMap = new Map<string, ConsultantWithMissions>();
+    
+    data.forEach(mc => {
+      // Extract profile and mission from the API response
+      const profileData = Array.isArray(mc.profiles) ? mc.profiles[0] : mc.profiles;
+      const missionData = Array.isArray(mc.missions) ? mc.missions[0] : mc.missions;
+      
+      // Skip if missing essential data
+      if (!profileData || !missionData) return;
+      
+      const formattedMission = formatMissionConsultant({
+        ...mc,
+        mission: missionData
+      }, year);
+      
+      if (!formattedMission) return;
+      
+      if (!consultantMap.has(mc.consultant_id)) {
+        consultantMap.set(mc.consultant_id, {
+          id: mc.consultant_id,
+          full_name: profileData.full_name,
+          team: profileData.team,
+          missions: [],
+          metrics: {
+            productionRate: 0,
+            billingRateExclPipe: 0,
+            billingRateInclPipe: 0,
+            workingDays: calculateWorkingDaysForYear(year)
+          }
+        });
+      }
+      
+      consultantMap.get(mc.consultant_id)!.missions.push(formattedMission);
+    });
+    
+    // Calculate metrics for each consultant
+    consultantMap.forEach(consultant => {
+      consultant.metrics = calculateMetrics(consultant, year);
+    });
+    
+    const consultants = Array.from(consultantMap.values())
+      .filter(c => c.missions.length > 0)
+      .sort((a, b) => a.full_name.localeCompare(b.full_name)); // Sort alphabetically by name
+    
+    return {
+      consultants,
+      metrics: {
+        occupancyRate: calculateOccupancyRate(consultants.flatMap(c => c.missions), year),
+        staffedDays: calculateStaffedDays(consultants.flatMap(c => c.missions), year),
+        totalDays: 252,
+        activeMissions: consultants.reduce((sum, c) => sum + c.missions.length, 0),
+        forecastedRevenue: calculateRevenue(consultants.flatMap(c => c.missions), year),
+        monthlyAllocations: []
+      }
+    };
+  } catch (err) {
+    console.error('[fetchAllForecast] Unexpected error:', err);
+    return { consultants: [], metrics: defaultMetrics };
+  }
 }
 
 export async function fetchTeamForecast(managerId: string, year: number): Promise<ForecastData> {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Layout } from "@/components/layout/Layout";
 import {
@@ -14,17 +14,19 @@ import {
   fetchPersonalForecast, 
   fetchAllForecast, 
   fetchTeamForecast,
-  ForecastData 
+  ForecastData,
+  ConsultantWithMissions
 } from "@/lib/forecast";
-import { PersonalForecastView, AllForecastView, TeamForecastView } from "@/components/forecast/Views";
+import { PersonalForecastView, TeamForecastView, DigiView } from "@/components/forecast/Views";
 import { supabase } from "@/integrations/supabase/client";
 
-type ViewType = "personal" | "all" | "team";
+type ViewType = "personal" | "team" | "digi";
 
 export default function Forecast() {
   const [year, setYear] = useState(new Date().getFullYear());
   const [view, setView] = useState<ViewType>("personal");
-  const [selectedTeam, setSelectedTeam] = useState<string>("all");
+  const [selectedTeam, setSelectedTeam] = useState<string | undefined>("all");
+  const [allTeamsData, setAllTeamsData] = useState<ForecastData | null>(null);
   const { user } = useUser();
   
   // Add state for month selection
@@ -46,6 +48,12 @@ export default function Forecast() {
   });
 
   const isConsultant = userRole === 'consultant';
+  // Check if user is admin to show DigiView
+  const isAdmin = userRole === 'admin';
+  // Check if user is manager
+  const isManager = userRole === 'manager';
+  // Variable to check if user can access DigiView
+  const canAccessDigiView = isAdmin || isManager;
 
   const { data: teams } = useQuery({
     queryKey: ["teams"],
@@ -58,6 +66,53 @@ export default function Forecast() {
     }
   });
 
+  // Create a new useEffect to handle fetching all teams data separately
+  useEffect(() => {
+    const fetchAllTeamsData = async () => {
+      if (view !== "digi" || selectedTeam !== "all" || !teams?.length || !user?.id) {
+        return;
+      }
+
+      try {
+        console.log("Fetching all teams data individually...");
+        // Start with an empty array of consultants
+        let allConsultants: ConsultantWithMissions[] = [];
+        
+        // Fetch data for each team
+        for (const team of teams) {
+          console.log(`Fetching data for team: ${team.name}`);
+          const teamData = await fetchAllForecast(year, team.name.toLowerCase());
+          if (teamData?.consultants?.length) {
+            // Add team's consultants to the combined array
+            allConsultants = [...allConsultants, ...teamData.consultants];
+          }
+        }
+        
+        // Create combined metrics
+        const combinedMetrics = {
+          occupancyRate: 0,
+          staffedDays: 0,
+          totalDays: 252,
+          activeMissions: allConsultants.reduce((sum, c) => sum + c.missions.length, 0),
+          forecastedRevenue: 0,
+          monthlyAllocations: []
+        };
+        
+        // Set the combined data
+        setAllTeamsData({
+          consultants: allConsultants,
+          metrics: combinedMetrics
+        });
+        
+        console.log(`Combined data contains ${allConsultants.length} consultants`);
+      } catch (error) {
+        console.error("Error fetching all teams data:", error);
+      }
+    };
+    
+    fetchAllTeamsData();
+  }, [view, selectedTeam, teams, year, user?.id]);
+
   const { data: forecastData, isLoading, error } = useQuery<ForecastData | null>({
     queryKey: ["forecast", year, view, user?.id, selectedTeam, selectedMonth],
     queryFn: async () => {
@@ -66,13 +121,20 @@ export default function Forecast() {
       }
 
       try {
+        // If we're in digi view with "all" teams selected, use the data from fetchAllTeamsData
+        if (view === "digi" && selectedTeam === "all") {
+          console.log("Using pre-fetched all teams data");
+          // Return null here, we'll use allTeamsData from state
+          return null;
+        }
+        
         switch (view) {
           case "personal":
             return await fetchPersonalForecast(user.id, year);
-          case "all":
-            return await fetchAllForecast(year);
           case "team":
             return await fetchTeamForecast(user.id, year);
+          case "digi":
+            return await fetchAllForecast(year, selectedTeam === "all" ? undefined : selectedTeam);
           default:
             return null;
         }
@@ -83,6 +145,11 @@ export default function Forecast() {
     },
     enabled: !!user?.id
   });
+  
+  // Use allTeamsData when in "digi" view with "all" teams selected
+  const displayData = (view === "digi" && selectedTeam === "all") 
+    ? allTeamsData 
+    : forecastData;
   
   // Month change handler
   const handleMonthChange = (month: number) => {
@@ -95,7 +162,7 @@ export default function Forecast() {
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold">Prévisionnel</h1>
           <div className="flex gap-2">
-            {!isConsultant && view === "all" && (
+            {view === "digi" && (
               <Select
                 value={selectedTeam}
                 onValueChange={setSelectedTeam}
@@ -105,7 +172,7 @@ export default function Forecast() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Toutes les équipes</SelectItem>
-                  {teams?.map(team => (
+                  {teams?.map((team) => (
                     <SelectItem key={team.id} value={team.name.toLowerCase()}>
                       {team.name}
                     </SelectItem>
@@ -113,15 +180,13 @@ export default function Forecast() {
                 </SelectContent>
               </Select>
             )}
-            
-            {/* Month filter dropdown */}
-            {(view === "all" || view === "team") && (
+            {(view === "team" || view === "digi") && (
               <Select
                 value={selectedMonth.toString()}
                 onValueChange={(value) => handleMonthChange(parseInt(value))}
               >
-                <SelectTrigger className="w-40 bg-blue-50 border-blue-300">
-                  <SelectValue />
+                <SelectTrigger className="w-40">
+                  <SelectValue placeholder="Sélectionner un mois" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="0">Tous les mois</SelectItem>
@@ -140,7 +205,6 @@ export default function Forecast() {
                 </SelectContent>
               </Select>
             )}
-            
             <Select
               value={year.toString()}
               onValueChange={(value) => setYear(parseInt(value))}
@@ -170,8 +234,8 @@ export default function Forecast() {
           <Tabs value={view} onValueChange={(v) => setView(v as ViewType)}>
             <TabsList>
               <TabsTrigger value="personal">Mon prévisionnel</TabsTrigger>
-              <TabsTrigger value="all">Tous Digi</TabsTrigger>
               <TabsTrigger value="team">Mon équipe</TabsTrigger>
+              {canAccessDigiView && <TabsTrigger value="digi">Digi View</TabsTrigger>}
             </TabsList>
 
             <TabsContent value="personal">
@@ -183,24 +247,22 @@ export default function Forecast() {
               />
             </TabsContent>
 
-            <TabsContent value="all">
-              <AllForecastView 
-                data={forecastData} 
-                year={year}
-                isLoading={isLoading}
-                error={error as Error | null}
-                selectedTeam={selectedTeam}
-                selectedTeamName={selectedTeam}
-                selectedMonth={selectedMonth}
-                onMonthChange={handleMonthChange}
-              />
-            </TabsContent>
-
             <TabsContent value="team">
               <TeamForecastView 
                 data={forecastData} 
                 year={year}
                 isLoading={isLoading}
+                error={error as Error | null}
+                selectedMonth={selectedMonth}
+                onMonthChange={handleMonthChange}
+              />
+            </TabsContent>
+            
+            <TabsContent value="digi">
+              <DigiView 
+                data={displayData} 
+                year={year}
+                isLoading={isLoading && !allTeamsData}
                 error={error as Error | null}
                 selectedMonth={selectedMonth}
                 onMonthChange={handleMonthChange}
