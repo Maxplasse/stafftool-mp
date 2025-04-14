@@ -359,23 +359,44 @@ export function MissionDetailsDialog({
 
   const handleUpdate = async () => {
     try {
+      // Calculate current budget values from latest data
+      const pipelineBudget = profitabilityData?.filter(mc => mc.status === 'pipeline').reduce((sum, mc) => {
+        const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
+        return sum + (totalDays * mc.daily_rate);
+      }, 0) || 0;
+      
+      const signedBudget = profitabilityData?.filter(mc => mc.status === 'signed').reduce((sum, mc) => {
+        const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
+        return sum + (totalDays * mc.daily_rate);
+      }, 0) || 0;
+      
+      const totalBudget = calculateBudgetConsultant(profitabilityData, 'all') || 0;
+      
       const { error } = await supabase
         .from('missions')
         .update({
           label: formData.label,
-          client_id: formData.client,
+          client_id: formData.client === "" ? null : formData.client,
           type: formData.type,
           status: formData.status,
-          pipeline_budget: parseFloat((formData.pipeline_budget || 0).toString()),
-          signed_budget: parseFloat((formData.signed_budget || 0).toString()),
+          pipeline_budget: pipelineBudget,
+          signed_budget: signedBudget, 
+          total_budget: totalBudget,
           margin_revenue: parseFloat((formData.margin_revenue || 0).toString()),
-          total_budget: parseFloat((formData.total_budget || 0).toString()),
           responsable_id: formData.responsable_id || null,
           manager_id: formData.manager_id || null,
         })
         .eq('id', mission.id);
 
       if (error) throw error;
+
+      // Update form data with calculated values to keep UI in sync
+      setFormData(prev => ({
+        ...prev,
+        pipeline_budget: pipelineBudget,
+        signed_budget: signedBudget,
+        total_budget: totalBudget
+      }));
 
       toast({
         title: "Mise à jour réussie",
@@ -928,9 +949,9 @@ export function MissionDetailsDialog({
 
       if (!consultants) return;
 
-      // Ensure each consultant has a status, defaulting to 'pipeline'
+      // Calculate using the same approach as in other functions
       const pipelineRevenue = consultants
-        .filter(mc => (mc.status || 'pipeline') === 'pipeline')
+        .filter(mc => mc.status === 'pipeline')
         .reduce((sum, mc) => {
           const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
           return sum + (totalDays * mc.daily_rate);
@@ -942,6 +963,9 @@ export function MissionDetailsDialog({
           const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
           return sum + (totalDays * mc.daily_rate);
         }, 0);
+
+      // Total budget is the sum of pipeline and signed
+      const totalRevenue = pipelineRevenue + signedRevenue + mission.margin_revenue;
 
       // Calculate consultant cost
       const consultantCost = consultants.reduce((sum, mc) => {
@@ -956,7 +980,7 @@ export function MissionDetailsDialog({
         .update({
           pipeline_budget: pipelineRevenue,
           signed_budget: signedRevenue,
-          total_budget: pipelineRevenue + signedRevenue + mission.margin_revenue,
+          total_budget: totalRevenue,
           consultant_cost: consultantCost
         })
         .eq('id', mission.id);
@@ -966,9 +990,12 @@ export function MissionDetailsDialog({
           ...prev,
           pipeline_budget: pipelineRevenue,
           signed_budget: signedRevenue,
-          total_budget: pipelineRevenue + signedRevenue + mission.margin_revenue,
+          total_budget: totalRevenue,
           consultant_cost: consultantCost
         }));
+        
+        // Refresh the profitabilityData query to ensure it has the latest data
+        queryClient.invalidateQueries({ queryKey: ['mission-consultants-profitability', mission.id] });
       }
     };
 
@@ -1039,6 +1066,9 @@ export function MissionDetailsDialog({
           const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
           return sum + (totalDays * mc.daily_rate);
         }, 0);
+        
+      // Total budget is the sum of pipeline and signed plus margin revenue
+      const totalRevenue = pipelineRevenue + signedRevenue + mission.margin_revenue;
 
       // Update mission budgets in database
       const { error: updateError } = await supabase
@@ -1046,7 +1076,7 @@ export function MissionDetailsDialog({
         .update({
           pipeline_budget: pipelineRevenue,
           signed_budget: signedRevenue,
-          total_budget: pipelineRevenue + signedRevenue + mission.margin_revenue
+          total_budget: totalRevenue
         })
         .eq('id', mission.id);
 
@@ -1056,12 +1086,13 @@ export function MissionDetailsDialog({
           ...prev,
           pipeline_budget: pipelineRevenue,
           signed_budget: signedRevenue,
-          total_budget: pipelineRevenue + signedRevenue + mission.margin_revenue
+          total_budget: totalRevenue
         }));
         
         // Refetch data
         await refetch();
         queryClient.invalidateQueries({ queryKey: ['missions'] });
+        queryClient.invalidateQueries({ queryKey: ['mission-consultants-profitability', mission.id] });
       }
     };
 
@@ -1181,26 +1212,24 @@ export function MissionDetailsDialog({
     
     const confirmRemoveConsultant = async () => {
       if (!consultantToDelete) return;
-      
-      const consultantId = consultantToDelete;
-      
-      // First delete the consultant
+
+      // Delete the consultant from the mission
       const { error } = await supabase
         .from('mission_consultants')
         .delete()
-        .eq('id', consultantId);
+        .eq('id', consultantToDelete);
 
       if (error) {
+        console.error('Error removing consultant:', error);
         toast({
           title: "Erreur",
           description: "Impossible de supprimer le consultant",
-          variant: "destructive"
+          variant: "destructive",
         });
-        setConsultantToDelete(null);
         return;
       }
 
-      // Get remaining consultants with their profiles to recalculate costs
+      // Then get all consultants to recalculate budgets
       const { data: consultants } = await supabase
         .from('mission_consultants')
         .select(`
@@ -1215,18 +1244,23 @@ export function MissionDetailsDialog({
         `)
         .eq('mission_id', mission.id);
 
-      // Calculate new budgets and consultant cost
-      const pipelineRevenue = consultants?.filter(mc => mc.status === 'pipeline')
+      // Calculate new budgets
+      const pipelineRevenue = consultants
+        ?.filter(mc => mc.status === 'pipeline')
         .reduce((sum, mc) => {
           const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
           return sum + (totalDays * mc.daily_rate);
         }, 0) || 0;
 
-      const signedRevenue = consultants?.filter(mc => mc.status === 'signed')
+      const signedRevenue = consultants
+        ?.filter(mc => mc.status === 'signed')
         .reduce((sum, mc) => {
           const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
           return sum + (totalDays * mc.daily_rate);
         }, 0) || 0;
+        
+      // Total budget is the sum of pipeline and signed plus margin revenue
+      const totalRevenue = pipelineRevenue + signedRevenue + mission.margin_revenue;
 
       // Calculate consultant cost
       const consultantCost = consultants?.reduce((sum, mc) => {
@@ -1241,7 +1275,7 @@ export function MissionDetailsDialog({
         .update({
           pipeline_budget: pipelineRevenue,
           signed_budget: signedRevenue,
-          total_budget: pipelineRevenue + signedRevenue + mission.margin_revenue,
+          total_budget: totalRevenue,
           consultant_cost: consultantCost
         })
         .eq('id', mission.id);
@@ -1250,15 +1284,21 @@ export function MissionDetailsDialog({
         ...prev,
         pipeline_budget: pipelineRevenue,
         signed_budget: signedRevenue,
-        total_budget: pipelineRevenue + signedRevenue + mission.margin_revenue,
+        total_budget: totalRevenue,
         consultant_cost: consultantCost
       }));
 
       await refetch();
       queryClient.invalidateQueries({ queryKey: ['missions'] });
+      queryClient.invalidateQueries({ queryKey: ['mission-consultants-profitability', mission.id] });
       
       // Clear confirmation state
       setConsultantToDelete(null);
+      
+      toast({
+        title: "Consultant supprimé",
+        description: "Le consultant a été retiré de la mission avec succès"
+      });
     };
 
     return (
@@ -1496,7 +1536,7 @@ export function MissionDetailsDialog({
         consultant: item.consultant || { id: '', full_name: '', email: '', cjm: 0 }
       })) as MissionConsultantData[];
     },
-    enabled: activeTab === 'profitability' // Only fetch when profitability tab is active
+    enabled: activeTab === 'profitability' || activeTab === 'financial' // Enable for both profitability and financial tabs
   });
 
   // Add these functions for profitability calculations
@@ -2260,20 +2300,26 @@ export function MissionDetailsDialog({
                 <div className=" gap-4">
                   
                   <div className="border rounded-lg p-4">
-                    <h3 className="text-lg font-medium mb-4">Budget & Facturation</h3>
+                    <h3 className="text-lg font-medium mb-4">Budget (hors frais refacturés)</h3>
                     
                     <div className="space-y-2">
                       <div className="flex justify-between">
                         <span className="text-sm">Budget consultant pipe:</span>
-                        <span className="font-medium">{`€${formData.pipeline_budget.toLocaleString()}`}</span>
+                        <span className="font-medium">{`€${(profitabilityData?.filter(mc => mc.status === 'pipeline').reduce((sum, mc) => {
+                          const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
+                          return sum + (totalDays * mc.daily_rate);
+                        }, 0) || 0).toLocaleString()}`}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-sm">Budget signé:</span>
-                        <span className="font-medium">{`€${formData.signed_budget.toLocaleString()}`}</span>
+                        <span className="font-medium">{`€${(profitabilityData?.filter(mc => mc.status === 'signed').reduce((sum, mc) => {
+                          const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
+                          return sum + (totalDays * mc.daily_rate);
+                        }, 0) || 0).toLocaleString()}`}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-sm">Budget total:</span>
-                        <span className="font-medium">{`€${formData.total_budget.toLocaleString()}`}</span>
+                        <span className="font-medium">{`€${(calculateBudgetConsultant(profitabilityData, 'all') || 0).toLocaleString()}`}</span>
                       </div>
                     </div>
                   </div>
@@ -2320,43 +2366,44 @@ export function MissionDetailsDialog({
                   {refacturableCosts && refacturableCosts.items?.length > 0 && (
                     <div className="space-y-4">
                       <div className="border rounded-lg overflow-hidden">
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead>Libellé</TableHead>
-                              <TableHead>Type</TableHead>
-                              <TableHead className="text-right">Montant</TableHead>
-                              <TableHead className="text-right">Montant refacturé</TableHead>
-                              <TableHead className="text-right">Marge</TableHead>
-                              {canEdit && <TableHead className="w-[70px]"></TableHead>}
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {refacturableCosts.items.map((cost) => (
-                              <TableRow key={cost.id}>
-                                <TableCell className="font-medium">{cost.label}</TableCell>
-                                <TableCell>{cost.type}</TableCell>
-                                <TableCell className="text-right">{`€${cost.amount.toLocaleString()}`}</TableCell>
-                                <TableCell className="text-right">{`€${cost.amount_refacture.toLocaleString()}`}</TableCell>
-                                <TableCell className="text-right">{`€${(cost.amount_refacture - cost.amount).toLocaleString()}`}</TableCell>
-                                {canEdit && (
-                                  <TableCell>
-                                    <Button 
-                                      variant="ghost" 
-                                      size="icon" 
-                                      className="h-7 w-7"
-                                      onClick={() => handleDeleteRefacturableCost(cost.id)}
-                                    >
-                                      <Trash2 className="h-4 w-4 text-destructive" />
-                                    </Button>
-                                  </TableCell>
-                                )}
+                        <div className="max-h-[200px] overflow-y-auto">
+                          <Table>
+                            <TableHeader className="sticky top-0 bg-background z-10">
+                              <TableRow>
+                                <TableHead>Libellé</TableHead>
+                                <TableHead>Type</TableHead>
+                                <TableHead className="text-right">Montant</TableHead>
+                                <TableHead className="text-right">Montant refacturé</TableHead>
+                                <TableHead className="text-right">Marge</TableHead>
+                                {canEdit && <TableHead className="w-[70px]"></TableHead>}
                               </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
+                            </TableHeader>
+                            <TableBody>
+                              {refacturableCosts.items.map((cost) => (
+                                <TableRow key={cost.id}>
+                                  <TableCell className="font-medium">{cost.label}</TableCell>
+                                  <TableCell>{cost.type}</TableCell>
+                                  <TableCell className="text-right">{`€${cost.amount.toLocaleString()}`}</TableCell>
+                                  <TableCell className="text-right">{`€${cost.amount_refacture.toLocaleString()}`}</TableCell>
+                                  <TableCell className="text-right">{`€${(cost.amount_refacture - cost.amount).toLocaleString()}`}</TableCell>
+                                  {canEdit && (
+                                    <TableCell>
+                                      <Button 
+                                        variant="ghost" 
+                                        size="icon" 
+                                        className="h-7 w-7"
+                                        onClick={() => handleDeleteRefacturableCost(cost.id)}
+                                      >
+                                        <Trash2 className="h-4 w-4 text-destructive" />
+                                      </Button>
+                                    </TableCell>
+                                  )}
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
                       </div>
-
                     </div>
                   )}
                 </div>
