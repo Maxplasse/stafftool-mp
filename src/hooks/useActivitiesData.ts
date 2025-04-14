@@ -11,6 +11,7 @@ interface MissionConsultant {
   };
   monthly_days?: number;
   reported_days: number;
+  status?: 'pipeline' | 'signed' | 'completed';
 }
 
 interface UseActivitiesDataReturn {
@@ -40,6 +41,7 @@ export function useActivitiesData(year: number, month: number): UseActivitiesDat
           id,
           mission_id,
           monthly_days,
+          status,
           mission:missions (
             id,
             label,
@@ -51,7 +53,8 @@ export function useActivitiesData(year: number, month: number): UseActivitiesDat
             )
           )
         `)
-        .eq('consultant_id', session.user.id);
+        .eq('consultant_id', session.user.id)
+        .neq('status', 'pipeline');
 
       if (missionsError) {
         console.error('Error fetching missions:', missionsError);
@@ -115,7 +118,8 @@ export function useActivitiesData(year: number, month: number): UseActivitiesDat
               client: (item.mission as any).client
             },
             monthly_days: monthlyDaysEntry.days,
-            reported_days: totalDays
+            reported_days: totalDays,
+            status: item.status
           } as MissionConsultant;
         })
         .filter((mission): mission is MissionConsultant => mission !== null);

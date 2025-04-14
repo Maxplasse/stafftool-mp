@@ -113,7 +113,22 @@ export default function Absences({ year, month }: AbsencesProps) {
   const isAbsenceDay = (day: Date) => {
     if (!absences) return false;
     
+    // Format the day to YYYY-MM-DD for comparison with absence dates
+    const year = day.getFullYear();
+    const month = day.getMonth();
+    const dayOfMonth = day.getDate();
+    const dateString = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
+    
     return absences.some(absence => {
+      // First check if dates_with_values exists and use that
+      if (absence.dates_with_values && Array.isArray(absence.dates_with_values)) {
+        return absence.dates_with_values.some(
+          (dateValue: { date: string, days: number }) => 
+            dateValue.date.split('T')[0] === dateString
+        );
+      }
+      
+      // Fallback to start/end date range check
       const startDate = new Date(absence.start_date);
       startDate.setHours(0, 0, 0, 0);  // Set to start of day
       
@@ -138,21 +153,48 @@ export default function Absences({ year, month }: AbsencesProps) {
 
   // Function to get formatted absence type
   const getFormattedAbsenceType = (type: string) => {
-    switch (type) {
-      case 'holidays_current_year': return `CP ${currentYear}`;
-      case 'holidays_previous_year': return `CP ${previousYear}`;
-      case 'rtt': return 'RTT';
-      case 'sick_leave': return 'Arrêt maladie';
-      case 'exceptional_leave': return 'Congé exceptionnel';
-      case 'unpaid_leave': return 'Congé sans solde';
-      default: return type;
-    }
+    const typeMap = {
+      'holidays_current_year': 'Congés payés',
+      'holidays_previous_year': 'Congés payés (N-1)',
+      'unpaid_leave': 'Congés sans solde', 
+      'sick_leave': 'Maladie',
+      'rtt': 'RTT',
+      'exceptional_leave': 'Congé exceptionnel'
+    };
+    
+    return typeMap[type as keyof typeof typeMap] || type;
   };
 
   const handleAbsenceSuccess = () => {
     setIsOpen(false);
     queryClient.invalidateQueries({ queryKey: ['absences'] });
     queryClient.invalidateQueries({ queryKey: ['absence-balances'] });
+  };
+
+  const getAbsenceTypeColor = (type: string) => {
+    const typeToColor = {
+      'holidays_current_year': 'bg-green-200 text-green-800',
+      'holidays_previous_year': 'bg-green-200 text-green-800',
+      'unpaid_leave': 'bg-orange-200 text-orange-800', 
+      'sick_leave': 'bg-red-200 text-red-800',
+      'rtt': 'bg-purple-200 text-purple-800',
+      'exceptional_leave': 'bg-yellow-200 text-yellow-800'
+    };
+    
+    return typeToColor[type as keyof typeof typeToColor] || 'bg-gray-200 text-gray-800';
+  };
+
+  const getAbsenceBorderColor = (type: string) => {
+    const typeToBorderColor = {
+      'holidays_current_year': 'border-green-200',
+      'holidays_previous_year': 'border-green-200',
+      'unpaid_leave': 'border-orange-200', 
+      'sick_leave': 'border-red-200',
+      'rtt': 'border-purple-200',
+      'exceptional_leave': 'border-yellow-200'
+    };
+    
+    return typeToBorderColor[type as keyof typeof typeToBorderColor] || 'border-gray-200';
   };
 
   if (isLoading) {
@@ -271,6 +313,7 @@ export default function Absences({ year, month }: AbsencesProps) {
                 onSuccess={handleAbsenceSuccess} 
                 balances={balances || []} 
                 selectedMonth={new Date(year, month - 1)}
+                preSelectedDate={date}
               />
             </SheetContent>
           </Sheet>
@@ -280,32 +323,114 @@ export default function Absences({ year, month }: AbsencesProps) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Début</TableHead>
-                <TableHead>Fin</TableHead>
+                <TableHead>Dates</TableHead>
                 <TableHead>Type</TableHead>
+                <TableHead>Jours</TableHead>
                 <TableHead>Statut</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {absences?.map((absence) => (
-                <TableRow key={absence.id}>
-                  <TableCell>
-                    {format(new Date(absence.start_date), 'dd/MM/yyyy')}
-                  </TableCell>
-                  <TableCell>
-                    {format(new Date(absence.end_date), 'dd/MM/yyyy')}
-                  </TableCell>
-                  <TableCell>
-                    {getFormattedAbsenceType(absence.type)}
-                  </TableCell>
-                  <TableCell>
-                    <span className={`px-2 py-1 rounded-full text-xs ${getStatusBadgeColor(absence.status)}`}>
-                      {absence.status === 'pending' ? 'En attente' : 
-                       absence.status === 'approved' ? 'Approuvé' : 'Refusé'}
-                    </span>
-                  </TableCell>
-                </TableRow>
-              ))}
+              {absences?.map((absence) => {
+                // Group dates by consecutive ranges
+                if (absence.dates_with_values && absence.dates_with_values.length > 0) {
+                  // Sort dates chronologically
+                  const sortedDates = [...absence.dates_with_values].sort((a, b) => 
+                    new Date(a.date).getTime() - new Date(b.date).getTime()
+                  );
+                  
+                  // Find consecutive date ranges
+                  const dateRanges: { start: string, end: string, days: number[] }[] = [];
+                  let currentRange: { start: string, end: string, days: number[] } | null = null;
+                  
+                  sortedDates.forEach((dateObj, index) => {
+                    const currentDate = new Date(dateObj.date);
+                    
+                    if (!currentRange) {
+                      // Start a new range
+                      currentRange = { 
+                        start: dateObj.date, 
+                        end: dateObj.date, 
+                        days: [dateObj.days] 
+                      };
+                    } else {
+                      // Check if this date is consecutive with the previous date
+                      const prevDate = new Date(sortedDates[index-1].date);
+                      prevDate.setDate(prevDate.getDate() + 1);
+                      
+                      if (currentDate.getTime() === prevDate.getTime() && 
+                          dateObj.days === sortedDates[index-1].days) {
+                        // Extend current range
+                        currentRange.end = dateObj.date;
+                        currentRange.days.push(dateObj.days);
+                      } else {
+                        // End current range and start a new one
+                        dateRanges.push(currentRange);
+                        currentRange = { 
+                          start: dateObj.date, 
+                          end: dateObj.date, 
+                          days: [dateObj.days] 
+                        };
+                      }
+                    }
+                    
+                    // Add the last range if we're at the end
+                    if (index === sortedDates.length - 1 && currentRange) {
+                      dateRanges.push(currentRange);
+                    }
+                  });
+                  
+                  // Render each range as a separate row
+                  return dateRanges.map((range, rangeIndex) => (
+                    <TableRow key={`${absence.id}-${rangeIndex}`}>
+                      <TableCell>
+                        {range.start === range.end ? 
+                          format(new Date(range.start), 'dd/MM/yyyy') : 
+                          `${format(new Date(range.start), 'dd/MM/yyyy')} - ${format(new Date(range.end), 'dd/MM/yyyy')}`
+                        }
+                      </TableCell>
+                      <TableCell>
+                        {getFormattedAbsenceType(absence.type)}
+                      </TableCell>
+                      <TableCell>
+                        {range.days[0] === 0.5 ? 
+                          `${range.days.length * 0.5}` : 
+                          range.days.length
+                        }
+                      </TableCell>
+                      <TableCell>
+                        <span className={`px-2 py-1 rounded-full text-xs ${getStatusBadgeColor(absence.status)}`}>
+                          {absence.status === 'pending' ? 'En attente' : 
+                           absence.status === 'approved' ? 'Approuvé' : 'Refusé'}
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                  ));
+                } else {
+                  // Fallback to start/end dates if dates_with_values is not available
+                  return (
+                    <TableRow key={absence.id}>
+                      <TableCell>
+                        {format(new Date(absence.start_date), 'dd/MM/yyyy') === format(new Date(absence.end_date), 'dd/MM/yyyy') ?
+                          format(new Date(absence.start_date), 'dd/MM/yyyy') :
+                          `${format(new Date(absence.start_date), 'dd/MM/yyyy')} - ${format(new Date(absence.end_date), 'dd/MM/yyyy')}`
+                        }
+                      </TableCell>
+                      <TableCell>
+                        {getFormattedAbsenceType(absence.type)}
+                      </TableCell>
+                      <TableCell>
+                        {absence.days_count}
+                      </TableCell>
+                      <TableCell>
+                        <span className={`px-2 py-1 rounded-full text-xs ${getStatusBadgeColor(absence.status)}`}>
+                          {absence.status === 'pending' ? 'En attente' : 
+                           absence.status === 'approved' ? 'Approuvé' : 'Refusé'}
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                  );
+                }
+              })}
             </TableBody>
           </Table>
         </div>
@@ -331,7 +456,62 @@ export default function Absences({ year, month }: AbsencesProps) {
             IconRight: () => <></>,
             Day: ({ date, displayMonth, ...props }) => {
               const dateStr = date.toISOString().split('T')[0];
-              const hasAbsence = isAbsenceDay(date);
+              
+              // Format the day to YYYY-MM-DD for absence checking
+              const year = date.getFullYear();
+              const month = date.getMonth();
+              const dayOfMonth = date.getDate();
+              const dateString = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
+              
+              // Find absences for this date
+              let absenceTypeColor = "";
+              let absenceBorderColor = "";
+              let isHalfDayAbsence = false;
+              let absenceTooltip = "";
+              
+              // Find all absences for this specific date
+              const dateAbsences = absences?.flatMap(absence => {
+                if (absence.dates_with_values && Array.isArray(absence.dates_with_values)) {
+                  return absence.dates_with_values
+                    .filter((dv: {date: string, days: number}) => dv.date.split('T')[0] === dateString)
+                    .map((dv: {date: string, days: number}) => ({
+                      type: absence.type,
+                      days: dv.days,
+                      status: absence.status
+                    }));
+                }
+                return [];
+              }) || [];
+              
+              // Determine styling based on the first absence found
+              if (dateAbsences.length > 0) {
+                const firstAbsence = dateAbsences[0];
+                isHalfDayAbsence = firstAbsence.days === 0.5;
+                
+                if (isHalfDayAbsence) {
+                  absenceBorderColor = getAbsenceBorderColor(firstAbsence.type);
+                  absenceTooltip = `Demi-journée: ${getFormattedAbsenceType(firstAbsence.type)}`;
+                } else {
+                  absenceTypeColor = getAbsenceTypeColor(firstAbsence.type);
+                  absenceTooltip = `Absence: ${getFormattedAbsenceType(firstAbsence.type)}`;
+                }
+              }
+              
+              // Check if we have any absence for this date
+              const hasAbsence = dateAbsences.length > 0;
+
+              // Handle day click - open the absence form
+              const handleDayClick = (e: React.MouseEvent) => {
+                // If there's already an absence, don't allow adding another
+                if (hasAbsence) return;
+                
+                e.preventDefault();
+                e.stopPropagation();
+                
+                // Set the clicked date and open the sheet
+                setDate(date);
+                setIsOpen(true);
+              };
 
               return (
                 <button
@@ -339,17 +519,18 @@ export default function Absences({ year, month }: AbsencesProps) {
                   {...props}
                   className={cn(
                     "relative h-9 w-9 p-0 font-normal",
-                    hasAbsence && "bg-blue-100 text-blue-600",
+                    hasAbsence && isHalfDayAbsence && "bg-white border-2 " + absenceBorderColor,
+                    hasAbsence && !isHalfDayAbsence && absenceTypeColor,
+                    !hasAbsence && "hover:bg-primary/10 cursor-pointer",
                     "hover:bg-accent rounded-md",
                     "focus:bg-accent focus:text-accent-foreground focus:ring-0"
                   )}
+                  onClick={handleDayClick}
+                  title={hasAbsence ? absenceTooltip : "Cliquez pour ajouter une absence"}
                 >
                   <time dateTime={dateStr}>
                     {date.getDate()}
                   </time>
-                  {hasAbsence && (
-                    <Icons.holiday className="h-3 w-3 absolute top-0 right-0 text-blue-500" />
-                  )}
                 </button>
               );
             },

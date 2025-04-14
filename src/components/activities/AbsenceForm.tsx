@@ -15,13 +15,16 @@ import { fr } from 'date-fns/locale';
 import { DayPicker, DateRange } from "react-day-picker";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { isWorkingDay } from '@/lib/utils/holidays';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { InfoIcon } from "lucide-react";
 
-type DurationType = 'half_day' | 'full_day' | 'multiple_days';
+type DurationType = 'half_day' | 'full_day' | 'multiple_days' | 'individual_days';
 
 interface AbsenceFormProps {
   onSuccess: () => void;
   balances: AbsenceBalance[];
   selectedMonth?: Date;
+  preSelectedDate?: Date;
 }
 
 interface ExistingAbsence {
@@ -30,13 +33,14 @@ interface ExistingAbsence {
   type: AbsenceType;
 }
 
-export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormProps) {
+export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDate }: AbsenceFormProps) {
   const [type, setType] = useState<AbsenceType>();
   const [durationType, setDurationType] = useState<DurationType>('full_day');
-  const [date, setDate] = useState<Date>();
-  const [dateRange, setDateRange] = useState<DateRange | undefined>();
+  const [date, setDate] = useState<Date | undefined>(preSelectedDate);
+  const [dateRange, setDateRange] = useState<DateRange | undefined>(preSelectedDate ? { from: preSelectedDate, to: preSelectedDate } : undefined);
+  const [selectedDates, setSelectedDates] = useState<Date[]>(preSelectedDate ? [preSelectedDate] : []);
   const [halfDayPeriod, setHalfDayPeriod] = useState<'morning' | 'afternoon'>('morning');
-  const [currentMonth, setCurrentMonth] = useState<Date>(selectedMonth || new Date());
+  const [currentMonth, setCurrentMonth] = useState<Date>(preSelectedDate || selectedMonth || new Date());
   const [existingAbsences, setExistingAbsences] = useState<ExistingAbsence[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
@@ -86,18 +90,15 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
           // Use dates_with_values if available
           if (absence.dates_with_values && Array.isArray(absence.dates_with_values)) {
             absence.dates_with_values.forEach((dateValue: { date: string, days: number }) => {
-              // Adjust for the day offset by subtracting one day from the date
-              const rawDateStr = dateValue.date.split('T')[0];
-              const dateObj = new Date(rawDateStr);
-              dateObj.setDate(dateObj.getDate() - 1); // Subtract one day to fix offset
-              const correctedDateStr = dateObj.toISOString().split('T')[0];
+              // Use the date string directly without any adjustment
+              const dateStr = dateValue.date.split('T')[0];
               
               // Only add dates within the current month
-              const absDate = new Date(correctedDateStr + 'T12:00:00Z');
+              const absDate = new Date(dateStr + 'T12:00:00Z');
               
               if (absDate >= start && absDate <= end) {
                 formattedData.push({
-                  date: correctedDateStr,
+                  date: dateStr,
                   days: dateValue.days,
                   type: absence.type as AbsenceType
                 });
@@ -105,18 +106,12 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
             });
           } else {
             // Fallback: Generate dates between start_date and end_date
-            // Fix the date shifting by properly parsing the dates without timezone issues
+            // Use the dates directly without adjustments
             const startDateStr = absence.start_date.split('T')[0];
             const endDateStr = absence.end_date.split('T')[0];
             
-            // Create dates and adjust by subtracting one day
-            const startDateObj = new Date(startDateStr);
-            const endDateObj = new Date(endDateStr);
-            startDateObj.setDate(startDateObj.getDate() - 1);
-            endDateObj.setDate(endDateObj.getDate() - 1);
-            
-            const startDate = new Date(startDateObj.toISOString().split('T')[0] + 'T12:00:00Z');
-            const endDate = new Date(endDateObj.toISOString().split('T')[0] + 'T12:00:00Z');
+            const startDate = new Date(startDateStr + 'T12:00:00Z');
+            const endDate = new Date(endDateStr + 'T12:00:00Z');
             
             const current = new Date(startDate);
             
@@ -167,17 +162,46 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
   // Direct handlers with explicit inline rendering
   const handleDateClick = useCallback((selectedDate: Date) => {
     console.log('Date directly clicked:', selectedDate);
-    // Check if date has an existing absence
-    const dateString = selectedDate.toISOString().split('T')[0];
-    const hasExistingAbsence = existingAbsences.some(absence => absence.date === dateString);
+    // Get the date string in YYYY-MM-DD format to avoid timezone issues
+    const year = selectedDate.getFullYear();
+    const month = selectedDate.getMonth();
+    const day = selectedDate.getDate();
+    const dateString = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     
-    if (hasExistingAbsence) {
+    console.log(`Checking absences for date: ${dateString} (day: ${day}, month: ${month + 1})`);
+    
+    // Find all absences for this date - direct comparison without offset
+    const dateAbsences = existingAbsences.filter(absence => absence.date === dateString);
+    
+    // Count how many half days exist for this date
+    const halfDayCount = dateAbsences.filter(abs => abs.days === 0.5).length;
+    
+    // Get the first absence (if any)
+    const existingAbsence = dateAbsences[0];
+    
+    // If there's an existing absence
+    if (existingAbsence) {
+      // If two half days or one full day, don't allow selection
+      if (halfDayCount >= 2 || existingAbsence.days === 1.0) {
+        toast({
+          title: "Date non disponible",
+          description: "Vous avez déjà une absence complète à cette date",
+          variant: "destructive",
+          duration: 1500
+        });
+        return false;
+      }
+      
+      // For half day absences, allow selection but force half-day mode
+      // Set duration type to half_day
+      setDurationType('half_day');
+      
+      // Show a notification about the half-day limitation
       toast({
-        title: "Date non disponible",
-        description: "Vous avez déjà une absence à cette date",
-        variant: "destructive"
+        title: "Demi-journée seulement",
+        description: "Vous avez déjà une absence d'une demi-journée à cette date.",
+        duration: 1500
       });
-      return false;
     }
     
     if (isWorkingDay(selectedDate)) {
@@ -185,19 +209,31 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
       return true; // indicate success
     }
     return false; // not a working day
-  }, [existingAbsences, toast]);
+  }, [existingAbsences, toast, setDurationType]);
   
   const handleRangeStartClick = useCallback((selectedDate: Date) => {
     console.log('Range start directly clicked:', selectedDate);
-    // Check if date has an existing absence
-    const dateString = selectedDate.toISOString().split('T')[0];
-    const hasExistingAbsence = existingAbsences.some(absence => absence.date === dateString);
+    // Get the date string in YYYY-MM-DD format to avoid timezone issues
+    const year = selectedDate.getFullYear();
+    const month = selectedDate.getMonth();
+    const day = selectedDate.getDate();
+    const dateString = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     
-    if (hasExistingAbsence) {
+    console.log(`Checking absences for range start: ${dateString} (day: ${day}, month: ${month + 1})`);
+    
+    // Find all absences for this date - direct comparison without offset
+    const dateAbsences = existingAbsences.filter(absence => absence.date === dateString);
+    
+    // Count how many half days exist for this date
+    const halfDayCount = dateAbsences.filter(abs => abs.days === 0.5).length;
+    
+    // If there's any existing absence of any type (full day or half day) or two half-days, don't allow selection
+    if (dateAbsences.length > 0 || halfDayCount >= 2) {
       toast({
         title: "Date non disponible",
         description: "Vous avez déjà une absence à cette date",
-        variant: "destructive"
+        variant: "destructive",
+        duration: 1500
       });
       return false;
     }
@@ -221,14 +257,28 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
       const current = new Date(start);
       
       while (current <= end) {
-        const dateString = current.toISOString().split('T')[0];
-        const hasExistingAbsence = existingAbsences.some(absence => absence.date === dateString);
+        // Get the date string in YYYY-MM-DD format to avoid timezone issues
+        const year = current.getFullYear();
+        const month = current.getMonth();
+        const day = current.getDate();
+        const dateString = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        
+        console.log(`Checking absences for range day: ${dateString} (day: ${day}, month: ${month + 1})`);
+        
+        // Find all absences for this date - direct comparison without offset
+        const dateAbsences = existingAbsences.filter(absence => absence.date === dateString);
+        
+        // Count how many half days exist for this date
+        const halfDayCount = dateAbsences.filter(abs => abs.days === 0.5).length;
+        
+        const hasExistingAbsence = dateAbsences.length > 0;
         
         if (hasExistingAbsence) {
           toast({
             title: "Période non disponible",
-            description: `Vous avez déjà une absence le ${new Date(dateString).toLocaleDateString('fr-FR')}`,
-            variant: "destructive"
+            description: `Vous avez déjà une absence le ${new Date(current).toLocaleDateString('fr-FR')}`,
+            variant: "destructive",
+            duration: 1500
           });
           return false;
         }
@@ -266,34 +316,38 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
           current.setDate(current.getDate() + 1);
         }
         return count;
+      case 'individual_days':
+        return selectedDates.filter(d => isWorkingDay(d)).length;
       default:
         return 0;
     }
   };
 
-  const generateDatesWithValues = (startDate: Date, endDate: Date): { date: string; days: number }[] => {
+  const generateDatesWithValues = (dates: Date[]): { date: string; days: number }[] => {
     const datesWithValues: { date: string; days: number }[] = [];
-    const currentDate = new Date(startDate);
-    currentDate.setHours(12);
-    const finalDate = new Date(endDate);
-    finalDate.setHours(12);
     
-    while (currentDate <= finalDate) {
+    for (const currentDate of dates) {
       if (isWorkingDay(currentDate)) {
-        const formattedDate = currentDate.toISOString().split('T')[0];
+        // Create a date string in YYYY-MM-DD format
+        // without adding any offset
+        const year = currentDate.getFullYear();
+        const month = currentDate.getMonth();
+        const day = currentDate.getDate();
+        
+        const formattedDate = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        
         // For half-day absences, only the specific date will have 0.5 days
-        const dayValue = durationType === 'half_day' && 
-                        currentDate.getDate() === startDate.getDate() && 
-                        currentDate.getMonth() === startDate.getMonth() && 
-                        currentDate.getFullYear() === startDate.getFullYear() 
-                        ? 0.5 : 1;
+        const dayValue = durationType === 'half_day' ? 0.5 : 1;
+        
         datesWithValues.push({ 
           date: formattedDate, 
           days: dayValue 
         });
+        
+        console.log(`Added absence for date: ${formattedDate} (original day: ${day}, month: ${month + 1})`);
       }
-      currentDate.setDate(currentDate.getDate() + 1);
     }
+    
     return datesWithValues;
   };
 
@@ -311,7 +365,8 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
         toast({
           title: "Erreur",
           description: "Veuillez sélectionner un type d'absence",
-          variant: "destructive"
+          variant: "destructive",
+          duration: 1500
         });
         return;
       }
@@ -320,7 +375,8 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
         toast({
           title: "Erreur",
           description: "Veuillez sélectionner une date",
-          variant: "destructive"
+          variant: "destructive",
+          duration: 1500
         });
         return;
       }
@@ -329,7 +385,18 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
         toast({
           title: "Erreur",
           description: "Veuillez sélectionner une période",
-          variant: "destructive"
+          variant: "destructive",
+          duration: 1500
+        });
+        return;
+      }
+
+      if (durationType === 'individual_days' && selectedDates.length === 0) {
+        toast({
+          title: "Erreur",
+          description: "Veuillez sélectionner au moins un jour",
+          variant: "destructive",
+          duration: 1500
         });
         return;
       }
@@ -349,30 +416,60 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
       if (!user) throw new Error('No user found');
 
       const fixDate = (d: Date) => {
-        const date = new Date(d);
-        date.setHours(12);
-        return date.toISOString();
+        // Create date string without shifting days
+        const year = d.getFullYear();
+        const month = d.getMonth();
+        const day = d.getDate();
+        
+        // Create a new Date with noon time to avoid timezone issues
+        const fixedDate = new Date(year, month, day, 12, 0, 0);
+        return fixedDate.toISOString();
       };
 
-      let startDate, endDate;
+      let startDate, endDate, dates_with_values;
+      
       if (durationType === 'multiple_days' && dateRange?.from && dateRange?.to) {
         startDate = dateRange.from;
         endDate = dateRange.to;
+        
+        // Generate a range of dates for continuous period
+        const datesList = [];
+        const current = new Date(startDate);
+        while (current <= endDate) {
+          datesList.push(new Date(current));
+          current.setDate(current.getDate() + 1);
+        }
+        dates_with_values = generateDatesWithValues(datesList);
+      } else if (durationType === 'individual_days') {
+        // Use the selected individual days
+        if (selectedDates.length === 0) {
+          toast({
+            title: "Erreur",
+            description: "Veuillez sélectionner au moins un jour",
+            variant: "destructive",
+            duration: 1500
+          });
+          return;
+        }
+        
+        // Sort dates chronologically
+        const sortedDates = [...selectedDates].sort((a, b) => a.getTime() - b.getTime());
+        startDate = sortedDates[0];
+        endDate = sortedDates[sortedDates.length - 1];
+        dates_with_values = generateDatesWithValues(sortedDates);
       } else if (date) {
         startDate = date;
         endDate = date;
+        dates_with_values = generateDatesWithValues([date]);
       } else {
         toast({
           title: "Erreur",
           description: "Problème avec la sélection de date",
-          variant: "destructive"
+          variant: "destructive",
+          duration: 1500
         });
         return;
       }
-
-      const dates_with_values = durationType === 'multiple_days' && dateRange?.from && dateRange?.to
-        ? generateDatesWithValues(dateRange.from, dateRange.to)
-        : generateDatesWithValues(date!, date!);
 
       console.log('Dates with values:', dates_with_values);
 
@@ -408,7 +505,8 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
           toast({
             title: "Solde insuffisant",
             description: `Vous n'avez pas assez de jours disponibles pour ce type d'absence.`,
-            variant: "destructive"
+            variant: "destructive",
+            duration: 1500
           });
           return;
         }
@@ -418,14 +516,16 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
         toast({
           title: "Erreur",
           description: rpcError.message || "Une erreur s'est produite lors de l'enregistrement de l'absence",
-          variant: "destructive"
+          variant: "destructive",
+          duration: 1500
         });
         return;
       }
 
       toast({
         title: "Succès",
-        description: "Absence enregistrée"
+        description: "Absence enregistrée",
+        duration: 1500
       });
       onSuccess();
     } catch (error) {
@@ -433,7 +533,8 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
       toast({
         title: "Erreur",
         description: "Impossible d'enregistrer l'absence",
-        variant: "destructive"
+        variant: "destructive",
+        duration: 1500
       });
     }
   };
@@ -512,7 +613,13 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
             const isSelected = durationType === 'multiple_days'
               ? (dateRange?.from && day.getTime() === dateRange.from.getTime()) || 
                 (dateRange?.to && day.getTime() === dateRange.to.getTime())
-              : date && day.getTime() === date.getTime();
+              : durationType === 'individual_days'
+                ? selectedDates.some(d => 
+                    d.getDate() === day.getDate() && 
+                    d.getMonth() === day.getMonth() && 
+                    d.getFullYear() === day.getFullYear()
+                  )
+                : date && day.getTime() === date.getTime();
             
             const isInRange = durationType === 'multiple_days' && 
               dateRange?.from && 
@@ -521,16 +628,30 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
               day <= dateRange.to;
             
             // Check if this day has an existing absence
-            const dateString = day.toISOString().split('T')[0];
+            const year = day.getFullYear();
+            const month = day.getMonth();
+            const dayOfMonth = day.getDate();
+            const dateString = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
             
-            // Simple direct match now that we've already adjusted the dates
-            const existingAbsence = existingAbsences.find(absence => 
-              absence.date.split('T')[0] === dateString
-            );
+            // Find all absences for this date - direct comparison without offset
+            const dateAbsences = existingAbsences.filter(absence => absence.date === dateString);
             
-            const hasExistingAbsence = Boolean(existingAbsence);
+            // Get the first absence (for styling purposes)
+            const existingAbsence = dateAbsences[0];
             
-            const isDisabled = !isWorkingDay(day) || hasExistingAbsence;
+            // Count how many half days exist for this date
+            const halfDayCount = dateAbsences.filter(abs => abs.days === 0.5).length;
+            
+            const hasExistingAbsence = dateAbsences.length > 0;
+            const isHalfDayAbsence = existingAbsence?.days === 0.5 && halfDayCount === 1;
+            
+            // Disable if:
+            // - not a working day
+            // - has a full day absence
+            // - has two half-day absences (which equals a full day)
+            const isDisabled = !isWorkingDay(day) || 
+                               (hasExistingAbsence && !isHalfDayAbsence) || 
+                               halfDayCount >= 2;
             
             // Handle click based on current mode
             const handleClick = () => {
@@ -545,6 +666,25 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
                   // Reset range and set new start
                   setDateRange({ from: day, to: undefined });
                 }
+              } else if (durationType === 'individual_days') {
+                // Toggle the date in the selectedDates array
+                const dateExists = selectedDates.some(d => 
+                  d.getDate() === day.getDate() && 
+                  d.getMonth() === day.getMonth() && 
+                  d.getFullYear() === day.getFullYear()
+                );
+                
+                if (dateExists) {
+                  // Remove the date if it already exists
+                  setSelectedDates(selectedDates.filter(d => 
+                    !(d.getDate() === day.getDate() && 
+                      d.getMonth() === day.getMonth() && 
+                      d.getFullYear() === day.getFullYear())
+                  ));
+                } else {
+                  // Add the date if it doesn't exist
+                  setSelectedDates([...selectedDates, new Date(day)]);
+                }
               } else {
                 handleDateClick(day);
               }
@@ -552,6 +692,7 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
             
             // Determine background color for existing absences by type
             let absenceTypeColor = "";
+            let absenceBorderColor = "";
             if (hasExistingAbsence && existingAbsence) {
               console.log(`Coloring day ${dateString} for absence type:`, existingAbsence.type);
               
@@ -565,15 +706,29 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
                 'exceptional_leave': 'bg-yellow-200'
               };
               
+              const typeToBorderColor = {
+                'holidays_current_year': 'border-green-200',
+                'holidays_previous_year': 'border-green-200',
+                'unpaid_leave': 'border-orange-200', 
+                'sick_leave': 'border-red-200',
+                'rtt': 'border-purple-200',
+                'exceptional_leave': 'border-yellow-200'
+              };
+              
               // Get the color from the mapping or use gray as fallback
-              absenceTypeColor = typeToColor[existingAbsence.type as keyof typeof typeToColor] || 'bg-gray-200';
-              console.log(`Applied color for ${dateString}:`, absenceTypeColor);
+              if (isHalfDayAbsence) {
+                absenceBorderColor = typeToBorderColor[existingAbsence.type as keyof typeof typeToBorderColor] || 'border-gray-200';
+              } else {
+                absenceTypeColor = typeToColor[existingAbsence.type as keyof typeof typeToColor] || 'bg-gray-200';
+              }
+              console.log(`Applied color for ${dateString}:`, isHalfDayAbsence ? absenceBorderColor : absenceTypeColor);
             }
             
             const buttonClasses = cn(
               "h-8 w-8 rounded-full flex items-center justify-center text-sm",
               // Apply styles in order of priority
-              hasExistingAbsence ? absenceTypeColor : "", // Absence color has highest priority
+              hasExistingAbsence && !isHalfDayAbsence ? absenceTypeColor : "", // Full-day: solid background
+              hasExistingAbsence && isHalfDayAbsence ? "bg-white border-2 " + absenceBorderColor : "", // Half-day: white background with border
               hasExistingAbsence && "font-bold !text-black", // Make text bold and force black color with higher specificity
               !hasExistingAbsence && isSelected && "bg-blue-600 text-white",
               !hasExistingAbsence && !isSelected && isInRange && "bg-blue-100",
@@ -582,34 +737,39 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
             );
             
             return (
-              <button
-                key={day.getTime()}
-                type="button"
-                onClick={handleClick}
-                className={buttonClasses}
-                disabled={isDisabled}
-                title={hasExistingAbsence ? `Absence: ${balances.find(b => b.type === existingAbsence?.type)?.label || 'Absence'}` : ''}
-              >
-                {day.getDate()}
-              </button>
+              hasExistingAbsence && isHalfDayAbsence ? (
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        key={day.getTime()}
+                        type="button"
+                        onClick={handleClick}
+                        className={buttonClasses}
+                        disabled={isDisabled}
+                      >
+                        {day.getDate()}
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>{`${balances.find(b => b.type === existingAbsence?.type)?.label || 'Absence'} - Demi-journée`}</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              ) : (
+                <button
+                  key={day.getTime()}
+                  type="button"
+                  onClick={handleClick}
+                  className={buttonClasses}
+                  disabled={isDisabled}
+                  title={hasExistingAbsence ? `Absence: ${balances.find(b => b.type === existingAbsence?.type)?.label || 'Absence'}` : ''}
+                >
+                  {day.getDate()}
+                </button>
+              )
             );
           })}
-        </div>
-        
-        {/* Show current selection */}
-        <div className="mt-3 text-sm">
-          {durationType === 'multiple_days' ? (
-            <div>
-              {dateRange?.from && (
-                <div>Début: {dateRange.from.toLocaleDateString('fr-FR')}</div>
-              )}
-              {dateRange?.to && (
-                <div>Fin: {dateRange.to.toLocaleDateString('fr-FR')}</div>
-              )}
-            </div>
-          ) : date ? (
-            <div>Sélection: {date.toLocaleDateString('fr-FR')}</div>
-          ) : null}
         </div>
         
         {/* Show legend for absence types */}
@@ -636,6 +796,20 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
               <div className="w-3 h-3 rounded-full bg-yellow-200"></div>
               <span>Congé exceptionnel</span>
             </div>
+            <div className="flex items-center space-x-1">
+              <div className="w-3 h-3 rounded-full bg-white border-2 border-green-200"></div>
+              <span>Demi-journée</span>
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger>
+                    <InfoIcon className="h-3 w-3 text-muted-foreground" />
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <p>Une absence sur une demi-journée (matin ou après-midi)</p>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            </div>
           </div>
         </div>
       </div>
@@ -661,7 +835,22 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
 
       <div className="space-y-4">
         <Label>Durée</Label>
-        <RadioGroup value={durationType} onValueChange={(v) => setDurationType(v as DurationType)}>
+        <RadioGroup value={durationType} onValueChange={(v) => {
+          const newDurationType = v as DurationType;
+          setDurationType(newDurationType);
+          
+          // Reset date selections when changing modes
+          if (newDurationType === 'half_day' || newDurationType === 'full_day') {
+            setDateRange(undefined);
+            setSelectedDates([]);
+          } else if (newDurationType === 'multiple_days') {
+            setDate(undefined);
+            setSelectedDates([]);
+          } else if (newDurationType === 'individual_days') {
+            setDate(undefined);
+            setDateRange(undefined);
+          }
+        }}>
           <div className="flex items-center space-x-2">
             <RadioGroupItem value="half_day" id="half_day" />
             <Label htmlFor="half_day">Demi-journée</Label>
@@ -674,12 +863,22 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth }: AbsenceFormP
             <RadioGroupItem value="multiple_days" id="multiple_days" />
             <Label htmlFor="multiple_days">Plusieurs journées</Label>
           </div>
+          <div className="flex items-center space-x-2">
+            <RadioGroupItem value="individual_days" id="individual_days" />
+            <Label htmlFor="individual_days">Jours individuels</Label>
+          </div>
         </RadioGroup>
       </div>
 
-      {(durationType === 'half_day' || durationType === 'full_day' || durationType === 'multiple_days') && (
+      {(durationType === 'half_day' || durationType === 'full_day' || durationType === 'multiple_days' || durationType === 'individual_days') && (
         <div className="space-y-4">
-          <Label>{durationType === 'multiple_days' ? 'Période' : 'Date'}</Label>
+          <Label>
+            {durationType === 'multiple_days' 
+              ? 'Période' 
+              : durationType === 'individual_days'
+                ? 'Sélection des jours'
+                : 'Date'}
+          </Label>
           {isLoading ? (
             <div className="flex justify-center p-4">
               <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>

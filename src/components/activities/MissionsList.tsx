@@ -12,6 +12,7 @@ interface MissionsListProps {
     };
     monthly_days?: number;
     reported_days: number;
+    status?: 'pipeline' | 'signed' | 'completed';
   }>;
   onMissionClick: (mission: { id: string; label: string }) => void;
   selectedMonth?: number;
