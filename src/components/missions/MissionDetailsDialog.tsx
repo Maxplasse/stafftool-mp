@@ -3,12 +3,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Info, DollarSign, Users, ChevronDown, ChevronRight, Plus, X, Trash2, TrendingUp, MessageSquare, Star, Loader2, FileIcon, ExternalLink, Paperclip, ChevronsUpDown } from "lucide-react";
+import { Info, DollarSign, Users, ChevronDown, ChevronRight, Plus, X, Trash2, TrendingUp, MessageSquare, Star, Loader2, FileIcon, ExternalLink, Paperclip, ChevronsUpDown, CheckIcon } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -57,6 +57,8 @@ interface MissionDetailsDialogProps {
     margin_revenue: number;
     total_budget: number;
     consultants?: MissionConsultant[];
+    responsable_id?: string;
+    manager_id?: string;
   };
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -164,6 +166,13 @@ interface FileUpload {
   progress: number;
 }
 
+// Add interface for user profiles
+interface UserProfile {
+  id: string;
+  full_name: string;
+  user_roles?: { role: string }[];
+}
+
 export function MissionDetailsDialog({ 
   open, 
   onOpenChange,
@@ -181,6 +190,8 @@ export function MissionDetailsDialog({
     signed_budget: mission.signed_budget,
     margin_revenue: mission.margin_revenue,
     total_budget: mission.total_budget,
+    responsable_id: mission.responsable_id || '',
+    manager_id: mission.manager_id || '',
   });
   // Add state for REX feedback
   const [feedbackContent, setFeedbackContent] = useState("");
@@ -212,6 +223,34 @@ export function MissionDetailsDialog({
   // Add state for confirmation dialogs
   const [confirmDeleteConsultant, setConfirmDeleteConsultant] = useState<string | null>(null);
   const [confirmDeleteMonth, setConfirmDeleteMonth] = useState<{consultantId: string, month: string} | null>(null);
+  // Add state for users selection
+  const [users, setUsers] = useState<UserProfile[]>([]);
+  const [responsableOpen, setResponsableOpen] = useState(false);
+  const [managerOpen, setManagerOpen] = useState(false);
+  // Add search states for filtering
+  const [responsableSearch, setResponsableSearch] = useState("");
+  const [managerSearch, setManagerSearch] = useState("");
+  
+  // Add refs for dropdown containers
+  const responsableDropdownRef = useRef<HTMLDivElement>(null);
+  const managerDropdownRef = useRef<HTMLDivElement>(null);
+
+  // Add useEffect for click outside handler
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (responsableDropdownRef.current && !responsableDropdownRef.current.contains(event.target as Node)) {
+        setResponsableOpen(false);
+      }
+      if (managerDropdownRef.current && !managerDropdownRef.current.contains(event.target as Node)) {
+        setManagerOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
 
   const { data: userProfile } = useQuery({
     queryKey: ['user-profile'],
@@ -256,6 +295,8 @@ export function MissionDetailsDialog({
       signed_budget: mission.signed_budget,
       margin_revenue: mission.margin_revenue,
       total_budget: mission.total_budget,
+      responsable_id: mission.responsable_id || '',
+      manager_id: mission.manager_id || '',
     });
   }, [mission]);
 
@@ -296,6 +337,26 @@ export function MissionDetailsDialog({
     fetchAllConsultants();
   }, [mission.consultants]);
 
+  // Add effect to fetch users for responsable/manager selection
+  useEffect(() => {
+    const fetchUsers = async () => {
+      const { data } = await supabase
+        .from('profiles')
+        .select(`
+          id,
+          full_name,
+          user_roles (
+            role
+          )
+        `)
+        .order('full_name');
+      
+      if (data) setUsers(data);
+    };
+
+    fetchUsers();
+  }, []);
+
   const handleUpdate = async () => {
     try {
       const { error } = await supabase
@@ -305,10 +366,12 @@ export function MissionDetailsDialog({
           client_id: formData.client,
           type: formData.type,
           status: formData.status,
-          pipeline_budget: parseFloat(formData.pipeline_budget.toString()),
-          signed_budget: parseFloat(formData.signed_budget.toString()),
-          margin_revenue: parseFloat(formData.margin_revenue.toString()),
-          total_budget: parseFloat(formData.total_budget.toString()),
+          pipeline_budget: parseFloat((formData.pipeline_budget || 0).toString()),
+          signed_budget: parseFloat((formData.signed_budget || 0).toString()),
+          margin_revenue: parseFloat((formData.margin_revenue || 0).toString()),
+          total_budget: parseFloat((formData.total_budget || 0).toString()),
+          responsable_id: formData.responsable_id || null,
+          manager_id: formData.manager_id || null,
         })
         .eq('id', mission.id);
 
@@ -1909,6 +1972,21 @@ export function MissionDetailsDialog({
     return `€${(actualCost || 0).toLocaleString()}`;
   }
 
+  // Add filtered users for search functionality
+  const filteredResponsables = useMemo(() => {
+    if (!responsableSearch.trim()) return users;
+    return users.filter(user => 
+      user.full_name.toLowerCase().includes(responsableSearch.toLowerCase())
+    );
+  }, [users, responsableSearch]);
+
+  const filteredManagers = useMemo(() => {
+    if (!managerSearch.trim()) return users;
+    return users.filter(user => 
+      user.full_name.toLowerCase().includes(managerSearch.toLowerCase())
+    );
+  }, [users, managerSearch]);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
@@ -1927,116 +2005,252 @@ export function MissionDetailsDialog({
           >
             <TabsList className="w-full grid grid-cols-5 bg-muted/50">
               <TabsTrigger value="general" className="flex items-center gap-2">
-                <Info className="h-4 w-4" />
+                <Info className="h-4 w-4 flex-shrink-0" />
                 Infos Générales
               </TabsTrigger>
               <TabsTrigger value="financial" className="flex items-center gap-2">
-                <DollarSign className="h-4 w-4" />
+                <DollarSign className="h-4 w-4 flex-shrink-0" />
                 Infos Financières
               </TabsTrigger>
               <TabsTrigger value="consultants" className="flex items-center gap-2">
-                <Users className="h-4 w-4" />
+                <Users className="h-4 w-4 flex-shrink-0" />
                 Consultants
               </TabsTrigger>
               <TabsTrigger value="profitability" className="flex items-center gap-2">
-                <TrendingUp className="h-4 w-4" />
+                <TrendingUp className="h-4 w-4 flex-shrink-0" />
                 Rentabilité
               </TabsTrigger>
               <TabsTrigger value="rex" className="flex items-center gap-2">
-                <MessageSquare className="h-4 w-4" />
+                <MessageSquare className="h-4 w-4 flex-shrink-0" />
                 REX
               </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="general" className="space-y-6 pr-2">
-              <div className="border rounded-lg p-4 space-y-4">
-                <div className="space-y-2">
-                  <Label>Nom de la mission</Label>
-                  <Input
-                    disabled={!canEdit}
-                    value={formData.label}
-                    onChange={(e) => setFormData(prev => ({
-                      ...prev,
-                      label: e.target.value
-                    }))}
-                  />
-                </div>
+            <TabsContent value="general" className="flex-1 overflow-hidden">
+              <ScrollArea className="h-[calc(85vh-10rem)] pb-6">
+                <div className="space-y-6 pr-2">
+                  <div className="border rounded-lg p-4 space-y-4">
+                    <div className="space-y-2">
+                      <Label>Nom de la mission</Label>
+                      <Input
+                        disabled={!canEdit}
+                        value={formData.label}
+                        onChange={(e) => setFormData(prev => ({
+                          ...prev,
+                          label: e.target.value
+                        }))}
+                      />
+                    </div>
 
-                <div className="space-y-2">
-                  <Label>Client</Label>
-                  <Select
-                    disabled={!canEdit}
-                    value={formData.client}
-                    onValueChange={(value) => setFormData(prev => ({
-                      ...prev,
-                      client: value
-                    }))}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Sélectionner un client" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {clients.map((client) => (
-                        <SelectItem key={client.id} value={client.id}>
-                          {client.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                    <div className="space-y-2">
+                      <Label>Client</Label>
+                      <Select
+                        disabled={!canEdit}
+                        value={formData.client}
+                        onValueChange={(value) => setFormData(prev => ({
+                          ...prev,
+                          client: value
+                        }))}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Sélectionner un client" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {clients.map((client) => (
+                            <SelectItem key={client.id} value={client.id}>
+                              {client.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
 
-                <div className="space-y-2">
-                  <Label>Type</Label>
-                  <Select
-                    disabled={!canEdit}
-                    value={formData.type}
-                    onValueChange={(value) => setFormData(prev => ({
-                      ...prev,
-                      type: value as "billable" | "internal"
-                    }))}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Sélectionner un type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {MISSION_TYPES.map((type) => (
-                        <SelectItem key={type.value} value={type.value}>
-                          {type.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                    <div className="space-y-2">
+                      <Label>Responsable</Label>
+                      <div className="relative" ref={responsableDropdownRef}>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="w-full justify-between"
+                          onClick={() => setResponsableOpen(!responsableOpen)}
+                          disabled={!canEdit}
+                        >
+                          {formData.responsable_id
+                            ? users.find((user) => user.id === formData.responsable_id)?.full_name
+                            : "Sélectionner un responsable"}
+                          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                        </Button>
+                        
+                        {responsableOpen && (
+                          <div className="absolute z-50 mt-1 w-full rounded-md border border-gray-200 bg-white shadow-lg">
+                            <div className="p-2">
+                              <Input
+                                placeholder="Rechercher un responsable..."
+                                value={responsableSearch}
+                                onChange={(e) => setResponsableSearch(e.target.value)}
+                                onClick={(e) => e.stopPropagation()}
+                                className="border-gray-300"
+                              />
+                            </div>
+                            <div className="max-h-60 overflow-auto p-1">
+                              {filteredResponsables.length === 0 ? (
+                                <div className="py-2 px-2 text-sm text-gray-500">
+                                  Aucun utilisateur trouvé
+                                </div>
+                              ) : (
+                                filteredResponsables.map((user) => (
+                                  <div
+                                    key={user.id}
+                                    className={cn(
+                                      "flex cursor-pointer items-center rounded-md px-2 py-1.5 text-sm",
+                                      "hover:bg-gray-100",
+                                      formData.responsable_id === user.id && "bg-gray-100"
+                                    )}
+                                    onClick={() => {
+                                      setFormData(prev => ({
+                                        ...prev,
+                                        responsable_id: user.id === formData.responsable_id ? '' : user.id
+                                      }));
+                                      setResponsableSearch("");
+                                      setResponsableOpen(false);
+                                    }}
+                                  >
+                                    <CheckIcon
+                                      className={cn(
+                                        "mr-2 h-4 w-4",
+                                        formData.responsable_id === user.id ? "opacity-100" : "opacity-0"
+                                      )}
+                                    />
+                                    {user.full_name}
+                                  </div>
+                                ))
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
 
-                <div className="space-y-2">
-                  <Label>Statut</Label>
-                  <Select
-                    disabled={!canEdit}
-                    value={formData.status}
-                    onValueChange={(value: MissionStatus) => setFormData(prev => ({
-                      ...prev,
-                      status: value
-                    }))}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Sélectionner un statut" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="pipeline">Pipeline</SelectItem>
-                      <SelectItem value="signed">Signé</SelectItem>
-                      <SelectItem value="completed">Terminé</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
+                    <div className="space-y-2">
+                      <Label>Manager</Label>
+                      <div className="relative" ref={managerDropdownRef}>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="w-full justify-between"
+                          onClick={() => setManagerOpen(!managerOpen)}
+                          disabled={!canEdit}
+                        >
+                          {formData.manager_id
+                            ? users.find((user) => user.id === formData.manager_id)?.full_name
+                            : "Sélectionner un manager"}
+                          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                        </Button>
+                        
+                        {managerOpen && (
+                          <div className="absolute z-50 mt-1 w-full rounded-md border border-gray-200 bg-white shadow-lg">
+                            <div className="p-2">
+                              <Input
+                                placeholder="Rechercher un manager..."
+                                value={managerSearch}
+                                onChange={(e) => setManagerSearch(e.target.value)}
+                                onClick={(e) => e.stopPropagation()}
+                                className="border-gray-300"
+                              />
+                            </div>
+                            <div className="max-h-60 overflow-auto p-1">
+                              {filteredManagers.length === 0 ? (
+                                <div className="py-2 px-2 text-sm text-gray-500">
+                                  Aucun utilisateur trouvé
+                                </div>
+                              ) : (
+                                filteredManagers.map((user) => (
+                                  <div
+                                    key={user.id}
+                                    className={cn(
+                                      "flex cursor-pointer items-center rounded-md px-2 py-1.5 text-sm",
+                                      "hover:bg-gray-100",
+                                      formData.manager_id === user.id && "bg-gray-100"
+                                    )}
+                                    onClick={() => {
+                                      setFormData(prev => ({
+                                        ...prev,
+                                        manager_id: user.id === formData.manager_id ? '' : user.id
+                                      }));
+                                      setManagerSearch("");
+                                      setManagerOpen(false);
+                                    }}
+                                  >
+                                    <CheckIcon
+                                      className={cn(
+                                        "mr-2 h-4 w-4",
+                                        formData.manager_id === user.id ? "opacity-100" : "opacity-0"
+                                      )}
+                                    />
+                                    {user.full_name}
+                                  </div>
+                                ))
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
 
-              {canEdit && (
-                <div className="flex gap-2 mt-4 mb-16">
-                  <Button onClick={handleUpdate} className="flex-1" variant="default">
-                    Mettre à jour
-                  </Button>
+                    <div className="space-y-2">
+                      <Label>Type</Label>
+                      <Select
+                        disabled={!canEdit}
+                        value={formData.type}
+                        onValueChange={(value) => setFormData(prev => ({
+                          ...prev,
+                          type: value as "billable" | "internal"
+                        }))}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Sélectionner un type" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {MISSION_TYPES.map((type) => (
+                            <SelectItem key={type.value} value={type.value}>
+                              {type.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label>Statut</Label>
+                      <Select
+                        disabled={!canEdit}
+                        value={formData.status}
+                        onValueChange={(value: MissionStatus) => setFormData(prev => ({
+                          ...prev,
+                          status: value
+                        }))}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Sélectionner un statut" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="pipeline">Pipeline</SelectItem>
+                          <SelectItem value="signed">Signé</SelectItem>
+                          <SelectItem value="completed">Terminé</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  {canEdit && (
+                    <div className="flex gap-2 mt-4 mb-12">
+                      <Button onClick={handleUpdate} className="flex-1" variant="default">
+                        Mettre à jour
+                      </Button>
+                    </div>
+                  )}
                 </div>
-              )}
+              </ScrollArea>
             </TabsContent>
 
             <TabsContent value="financial">
