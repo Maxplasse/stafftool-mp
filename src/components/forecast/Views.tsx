@@ -83,7 +83,7 @@ interface MissionConsultantData {
   };
 }
 
-function MissionTable({ missions, year }: { missions: MissionConsultant[], year: number }) {
+function MissionTable({ missions, calculationMissions, year }: { missions: MissionConsultant[], calculationMissions?: MissionConsultant[], year: number }) {
   const months = [
     "Janv.", "Fév.", "Mars", "Avril", "Mai", "Juin",
     "Juillet", "Aout", "Sept.", "Oct.", "Nov.", "Dec."
@@ -91,6 +91,9 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
 
   // Get user_id from the consultant data
   const { data: absences } = useAbsences(year, undefined, undefined, "approved");
+
+  // Use calculationMissions for metrics if provided, otherwise use all missions
+  const missionsForCalculations = calculationMissions || missions;
 
   // Sort missions: billable first (grouped by client), then internal
   const sortedMissions = useMemo(() => {
@@ -166,35 +169,63 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
     getWorkingDaysInMonth(year, index)
   );
   
+  // Function to check if a month is in the past
+  const isPastMonth = (monthIndex: number) => {
+    const currentDate = new Date();
+    const currentYear = currentDate.getFullYear();
+    const currentMonth = currentDate.getMonth(); // 0-indexed
+    
+    return (year < currentYear) || (year === currentYear && monthIndex < currentMonth);
+  };
+  
+  // Check if this is the current month or a future month
+  const isCurrentOrFutureMonth = (monthIndex: number) => {
+    const currentDate = new Date();
+    return (year === currentDate.getFullYear() && monthIndex >= currentDate.getMonth()) ||
+           (year > currentDate.getFullYear());
+  };
+  
   // Calculate total days declared per month (all missions)
   const totalDaysDeclared = Array(12).fill(0).map((_, index) => {
     const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-    return sortedMissions.reduce((total, mission) => {
+    return missionsForCalculations.reduce((total, mission) => {
       const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
       return total + days;
     }, 0);
   });
   
-  // Calculate billable days per month (excluding internal missions)
+  // Calculate billable days per month (excluding internal missions and pipeline)
   const totalDaysBilled = Array(12).fill(0).map((_, index) => {
     const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-    return sortedMissions
-      .filter(mission => mission.mission.type === 'billable')
+    return missionsForCalculations
+      .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
       .reduce((total, mission) => {
         const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
         return total + days;
       }, 0);
   });
   
-  // Calculate billable days per month (including all billable missions, both signed and pipeline)
+  // Calculate billable days per month (including pipeline for current and future months)
   const totalBillableDaysWithPipe = Array(12).fill(0).map((_, index) => {
     const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-    return sortedMissions
-      .filter(mission => mission.mission.type === 'billable')
-      .reduce((total, mission) => {
-        const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
-        return total + days;
-      }, 0);
+    
+    if (isPastMonth(index)) {
+      // For past months, use only non-pipeline missions
+      return missionsForCalculations
+        .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
+        .reduce((total, mission) => {
+          const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+          return total + days;
+        }, 0);
+    } else {
+      // For current and future months, include pipeline missions
+      return missionsForCalculations
+        .filter(mission => mission.mission.type === 'billable')
+        .reduce((total, mission) => {
+          const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+          return total + days;
+        }, 0);
+    }
   });
   
   // Calculate inter-contract days
@@ -202,25 +233,28 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
     return Math.max(0, days - totalDaysDeclared[index] - absenceDays[index]);
   });
   
-  // Calculate staffing rate (excluding pipeline)
+  // Calculate staffing rate (production rate)
   const staffingRate = workingDays.map((days, index) => {
-    // Debug log to verify absence days
-    console.log(`DEBUG - Staffing rate calculation for month ${index + 1}:`, {
-      workingDays: days,
-      absenceDays: absenceDays[index],
-      adjustedWorkingDays: Math.max(0, days - absenceDays[index])
-    });
-    
     // Adjust working days by subtracting absence days
     const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
-    return adjustedWorkingDays > 0 ? ((totalDaysDeclared[index]) / adjustedWorkingDays) * 100 : 0;
-  });
-  
-  // Calculate billing rate (including pipeline)
-  const billingRateWithPipe = workingDays.map((days, index) => {
-    // Adjust working days by subtracting absence days for consistent calculation
-    const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
-    return adjustedWorkingDays > 0 ? (totalBillableDaysWithPipe[index] / adjustedWorkingDays) * 100 : 0;
+    
+    // Calculate days to use for the staffing rate
+    let daysToUse = totalDaysDeclared[index];
+    
+    // For current and future months, exclude days from pipeline missions
+    if (isCurrentOrFutureMonth(index)) {
+      const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+      const pipelineDays = missionsForCalculations
+        .filter(mission => mission.status === 'pipeline')
+        .reduce((total, mission) => {
+          const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+          return total + days;
+        }, 0);
+      
+      daysToUse = Math.max(0, daysToUse - pipelineDays);
+    }
+    
+    return adjustedWorkingDays > 0 ? (daysToUse / adjustedWorkingDays) * 100 : 0;
   });
   
   // Calculate billing rate (excluding pipeline)
@@ -230,14 +264,68 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
     return adjustedWorkingDays > 0 ? (totalDaysBilled[index] / adjustedWorkingDays) * 100 : 0;
   });
   
-  // Calculate invoicing rate (excluding pipeline)
-  const invoicingRateWithoutPipe = workingDays.map((days, index) => {
-    return days > 0 ? (totalDaysBilled[index] / (days - absenceDays[index])) * 100 : 0;
+  // Calculate billing rate (including pipeline for current and future months)
+  const billingRateWithPipe = workingDays.map((days, index) => {
+    const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+    
+    // Check if this is the current month or a future month
+    const isCurrentOrFutureMonth = (() => {
+      const currentDate = new Date();
+      return (year === currentDate.getFullYear() && index >= currentDate.getMonth()) ||
+            (year > currentDate.getFullYear());
+    })();
+    
+    // For past months, use billable days without pipeline
+    // For current and future months, use correctly filtered billable mission data
+    let daysToUse;
+    if (isPastMonth(index) && !isCurrentOrFutureMonth) {
+      // For past months, same as billingRateWithoutPipe
+      daysToUse = totalDaysBilled[index];
+    } else {
+      // For current and future months, use billable days including pipeline missions
+      daysToUse = missionsForCalculations
+        .filter(mission => mission.mission.type === 'billable')
+        .reduce((total, mission) => {
+          const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+          const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+          return total + days;
+        }, 0);
+    }
+    
+    return adjustedWorkingDays > 0 ? (daysToUse / adjustedWorkingDays) * 100 : 0;
   });
   
-  // Calculate invoicing rate (including pipeline)
+  // Calculate invoicing rate (excluding pipeline)
+  const invoicingRateWithoutPipe = workingDays.map((days, index) => {
+    const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+    return adjustedWorkingDays > 0 ? (totalDaysBilled[index] / adjustedWorkingDays) * 100 : 0;
+  });
+  
+  // Calculate invoicing rate (including pipeline for current and future months)
   const invoicingRateWithPipe = workingDays.map((days, index) => {
-    return days > 0 ? (totalBillableDaysWithPipe[index] / (days - absenceDays[index])) * 100 : 0;
+    const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+    
+    // Use the same calculation as billingRateWithPipe
+    const isCurrentOrFutureMonth = (() => {
+      const currentDate = new Date();
+      return (year === currentDate.getFullYear() && index >= currentDate.getMonth()) ||
+            (year > currentDate.getFullYear());
+    })();
+    
+    let daysToUse;
+    if (isPastMonth(index) && !isCurrentOrFutureMonth) {
+      daysToUse = totalDaysBilled[index];
+    } else {
+      daysToUse = missionsForCalculations
+        .filter(mission => mission.mission.type === 'billable')
+        .reduce((total, mission) => {
+          const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+          const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+          return total + days;
+        }, 0);
+    }
+    
+    return adjustedWorkingDays > 0 ? (daysToUse / adjustedWorkingDays) * 100 : 0;
   });
 
   return (
@@ -355,9 +443,14 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
         <tr className="border-b hover:bg-gray-50">
           <td className="p-2.5 font-medium">Taux de facturation (avec pipe)</td>
           <td className="text-right p-2.5">-</td>
-          {billingRateWithPipe.map((rate, i) => (
-            <td key={i} className="text-right p-2.5">{rate.toFixed(1)}%</td>
-          ))}
+          {billingRateWithPipe.map((rate, i) => {
+            const isPastMonthValue = isPastMonth(i);
+            return (
+              <td key={i} className="text-right p-2.5">
+                {rate.toFixed(1)}%
+              </td>
+            );
+          })}
         </tr>
       </tbody>
     </table>
@@ -365,49 +458,241 @@ function MissionTable({ missions, year }: { missions: MissionConsultant[], year:
 }
 
 export function PersonalForecastView({ data, year, isLoading, error }: ForecastViewProps) {
-  if (isLoading) return <div></div>;
+  const [reportedDays, setReportedDays] = useState<Record<string, number[]>>({});
+  const [isDataLoaded, setIsDataLoaded] = useState(false);
+
+  // Fetch CRA data for past months
+  useEffect(() => {
+    const fetchCraData = async () => {
+      if (!data?.consultants?.[0]?.id) return;
+      
+      try {
+        // Get consultant ID
+        const consultantId = data.consultants[0].id;
+        
+        // Initialize reported days structure
+        let missionReportedDays: Record<string, number[]> = {};
+        
+        // Get CRA data for this consultant for the selected year
+        const yearStart = `${year}-01-01`;
+        const yearEnd = `${year}-12-31`;
+        
+        // Query to get CRA entries with date in the selected year range
+        const { data: craData, error } = await supabase
+          .from('cra')
+          .select('*')
+          .eq('user_id', consultantId)
+          .gte('date', yearStart)
+          .lte('date', yearEnd);
+          
+        // Second query to fetch entries with days_values that might not be caught by date range
+        const { data: craDataWithDaysValues, error: daysValuesError } = await supabase
+          .from('cra')
+          .select('*')
+          .eq('user_id', consultantId)
+          .not('days_values', 'is', null);
+        
+        // Combine results, deduplicating by ID
+        const combinedCraData = [...(craData || [])];
+        if (craDataWithDaysValues?.length) {
+          const existingIds = new Set(combinedCraData.map(entry => entry.id));
+          craDataWithDaysValues.forEach(entry => {
+            if (!existingIds.has(entry.id)) {
+              combinedCraData.push(entry);
+            }
+          });
+        }
+        
+        if (error || daysValuesError) {
+          console.error('Error fetching CRA data:', error || daysValuesError);
+        } else {
+          // Initialize missionReportedDays with zeroes for all months for each mission
+          data.consultants[0].missions.forEach(mission => {
+            if (mission.mission?.id) {
+              missionReportedDays[mission.mission.id] = Array(12).fill(0);
+            }
+          });
+          
+          // Process CRA data
+          if (combinedCraData && combinedCraData.length > 0) {
+            combinedCraData.forEach(cra => {
+              const missionId = cra.mission_id;
+              
+              // Skip if no mission ID
+              if (!missionId) return;
+              
+              // Initialize array for this mission if not exists
+              if (!missionReportedDays[missionId]) {
+                missionReportedDays[missionId] = Array(12).fill(0);
+              }
+              
+              // Prioritize days_values if available (contains more detailed information)
+              // Otherwise fall back to the date field and days_count
+              if (cra.days_values) {
+                try {
+                  // Parse JSON if it's a string
+                  let daysValues = cra.days_values;
+                  if (typeof daysValues === 'string') {
+                    try {
+                      daysValues = JSON.parse(daysValues);
+                    } catch (e) {
+                      console.error('Failed to parse days_values JSON string:', e);
+                      return; // Skip this entry
+                    }
+                  }
+                  
+                  if (daysValues && typeof daysValues === 'object') {
+                    // Process each day's value
+                    Object.entries(daysValues).forEach(([dateStr, value]) => {
+                      if (!value) return;
+                      
+                      // Convert value to number
+                      const numValue = typeof value === 'number' ? value : 
+                                      typeof value === 'string' ? parseFloat(value) : 0;
+                      
+                      if (numValue <= 0) return;
+                      
+                      // Extract month from date string
+                      let month = -1;
+                      
+                      if (dateStr.includes('-')) {
+                        // Format: "2025-03-06"
+                        const parts = dateStr.split('-');
+                        if (parts.length >= 2) {
+                          // Verify year matches selected year
+                          const dateYear = parseInt(parts[0], 10);
+                          if (dateYear !== year) return;
+                          
+                          month = parseInt(parts[1], 10) - 1; // 0-indexed
+                        }
+                      } else if (dateStr.match(/^\d{8}$/)) {
+                        // Format: "20250306"
+                        const dateYear = parseInt(dateStr.substring(0, 4), 10);
+                        if (dateYear !== year) return;
+                        
+                        month = parseInt(dateStr.substring(4, 6), 10) - 1;
+                      }
+                      
+                      // Skip if invalid month
+                      if (month < 0 || month > 11) return;
+                      
+                      // Add to mission total
+                      missionReportedDays[missionId][month] += numValue;
+                    });
+                  }
+                } catch (e) {
+                  console.error('Error processing days_values for mission', missionId, e);
+                }
+              } 
+              // Only process date and days_count if days_values wasn't processed
+              else if (cra.date) {
+                const date = new Date(cra.date);
+                const month = date.getMonth();
+                const value = parseFloat(cra.days_count) || 0;
+                
+                if (value > 0) {
+                  missionReportedDays[missionId][month] += value;
+                }
+              }
+            });
+          }
+          
+          setReportedDays(missionReportedDays);
+        }
+      } catch (error) {
+        console.error('Error fetching or processing CRA data:', error);
+      }
+      
+      setIsDataLoaded(true);
+    };
+    
+    fetchCraData();
+  }, [data, year]);
+
+  if (isLoading || !isDataLoaded) return <TableSkeleton />;
   if (error) return <div>Error loading forecast: {(error as Error).message}</div>;
   if (!data) return <EmptyState message="Données non disponibles" />;
   if (!data.consultants?.[0]?.missions?.length) {
     return <EmptyState message="Aucune mission pour cette année" />;
   }
 
-  // Sort missions: billable first, then internal
-  // Group billable missions by client
+  // Get all missions
   const missions = data.consultants[0].missions as MissionConsultant[];
   
-  // Debug mission types
-  console.log('Mission types in Personal Forecast:', 
-    missions.map(m => ({
-      label: m.mission.label,
-      type: m.mission.type,
-      client: m.mission.client?.name,
-      status: m.status
-    }))
-  );
-
-  // First, separate missions by type
-  const billableMissions = missions.filter(m => m.mission.type === 'billable');
-  const internalMissions = missions.filter(m => m.mission.type !== 'billable');
+  // Function to check if a month is in the past
+  const isPastMonth = (monthIndex: number) => {
+    const currentDate = new Date();
+    const currentYear = currentDate.getFullYear();
+    const currentMonth = currentDate.getMonth(); // 0-indexed
+    
+    return (year < currentYear) || (year === currentYear && monthIndex < currentMonth);
+  };
   
-  // Group billable missions by client
-  const clientGroups: Record<string, MissionConsultant[]> = {};
+  // Check if this is the current month or a future month
+  const isCurrentOrFutureMonth = (monthIndex: number) => {
+    const currentDate = new Date();
+    return (year === currentDate.getFullYear() && monthIndex >= currentDate.getMonth()) ||
+           (year > currentDate.getFullYear());
+  };
   
-  billableMissions.forEach(mission => {
+  // For display purposes we'll use all missions including pipeline
+  const displayMissions = missions;
+  
+  // Separate display missions by type
+  const displayBillableMissions = displayMissions.filter(m => m.mission.type === 'billable');
+  const displayInternalMissions = displayMissions.filter(m => m.mission.type !== 'billable');
+  
+  // Group display billable missions by client
+  const displayClientGroups: Record<string, MissionConsultant[]> = {};
+  
+  displayBillableMissions.forEach(mission => {
     const clientName = mission.mission.client?.name || 'Sans client';
-    if (!clientGroups[clientName]) {
-      clientGroups[clientName] = [];
+    if (!displayClientGroups[clientName]) {
+      displayClientGroups[clientName] = [];
     }
-    clientGroups[clientName].push(mission);
+    displayClientGroups[clientName].push(mission);
   });
   
-  // Flatten the grouped billable missions
-  const flattenedBillableMissions = Object.values(clientGroups).flat();
+  // Flatten the grouped display billable missions
+  const flattenedDisplayBillableMissions = Object.values(displayClientGroups).flat();
   
-  // Combine the flattened billable missions with internal missions
-  const sortedMissions = [...flattenedBillableMissions, ...internalMissions];
+  // Combine the missions for display
+  const sortedDisplayMissions = [...flattenedDisplayBillableMissions, ...displayInternalMissions];
+  
+  // Enhance missions with CRA data for past months
+  const enhancedMissions = sortedDisplayMissions.map(mission => {
+    // Create a deep copy of the mission object
+    const enhancedMission = { ...mission, monthly_days: [...mission.monthly_days] };
+    
+    // For past months, check if we have CRA data and replace allocation days
+    if (mission.mission?.id && reportedDays[mission.mission.id]) {
+      enhancedMission.monthly_days = enhancedMission.monthly_days.map((md, index) => {
+        const month = parseInt(md.month.split('-')[1], 10) - 1; // Convert '2024-01' to 0 (January)
+        const monthStr = md.month; // Keep the original month string format
+        
+        // For past months with CRA data, replace allocation days with reported days
+        if (isPastMonth(month) && reportedDays[mission.mission.id][month] > 0) {
+          return {
+            month: monthStr,
+            days: reportedDays[mission.mission.id][month]
+          };
+        }
+        
+        // For future months or no CRA data, keep original allocation
+        return md;
+      });
+    }
+    
+    return enhancedMission;
+  });
 
-  return <MissionTable missions={sortedMissions} year={year} />;
+  // Return the MissionTable component with all missions
+  // Important: We're passing all missions to ensure pipeline missions are included for billingRateWithPipe calculation
+  return <MissionTable 
+    missions={enhancedMissions} 
+    calculationMissions={missions} 
+    year={year} 
+  />;
 }
 
 export function TeamForecastView({ 
@@ -540,28 +825,12 @@ export function TeamForecastView({
       let workingDaysInPeriod = 0;
       
       if (selectedMonth > 0) {
-        // For a specific month, calculate working days
-        const daysInMonth = new Date(year, selectedMonth, 0).getDate();
-        for (let day = 1; day <= daysInMonth; day++) {
-          const date = new Date(year, selectedMonth - 1, day);
-          const dayOfWeek = date.getDay();
-          // 0 = Sunday, 6 = Saturday
-          if (dayOfWeek !== 0 && dayOfWeek !== 6) {
-            workingDaysInPeriod++;
-          }
-        }
+        // For a specific month, get working days using the utility function
+        workingDaysInPeriod = getWorkingDaysInMonth(year, selectedMonth - 1); // -1 because the function expects 0-indexed month
       } else {
         // For the entire year, sum up working days for each month
-        for (let month = 1; month <= 12; month++) {
-          const daysInMonth = new Date(year, month, 0).getDate();
-          for (let day = 1; day <= daysInMonth; day++) {
-            const date = new Date(year, month - 1, day);
-            const dayOfWeek = date.getDay();
-            // 0 = Sunday, 6 = Saturday
-            if (dayOfWeek !== 0 && dayOfWeek !== 6) {
-              workingDaysInPeriod++;
-            }
-          }
+        for (let month = 0; month < 12; month++) {
+          workingDaysInPeriod += getWorkingDaysInMonth(year, month);
         }
       }
       
@@ -657,22 +926,31 @@ export function TeamForecastView({
             console.error("Error fetching CRA data:", craError);
           }
           
-          // Filter CRA data for the selected time period
-          const filteredCraData = (craData || []).filter(cra => {
-            if (selectedMonth > 0) {
-              // Specific month filter
-              const monthStr = `${year}-${String(selectedMonth).padStart(2, '0')}`;
-              return cra.date?.startsWith(monthStr);
-            } else {
-              // Year filter
-              return cra.date?.startsWith(`${year}-`);
-            }
-          });
+          // Also fetch CRA entries with days_values that might not be caught by date range
+          const { data: craDataWithDaysValues, error: daysValuesError } = await supabase
+            .from('cra')
+            .select('*')
+            .not('days_values', 'is', null);
+          
+          if (daysValuesError) {
+            console.error("Error fetching CRA data with days_values:", daysValuesError);
+          }
+          
+          // Combine results, deduplicating by ID
+          const combinedCraData = [...(craData || [])];
+          if (craDataWithDaysValues?.length) {
+            const existingIds = new Set(combinedCraData.map(entry => entry.id));
+            craDataWithDaysValues.forEach(entry => {
+              if (!existingIds.has(entry.id)) {
+                combinedCraData.push(entry);
+              }
+            });
+          }
           
           // Group CRA entries by consultant ID 
           const craByConsultant = new Map();
           
-          filteredCraData.forEach(cra => {
+          combinedCraData.forEach(cra => {
             if (!cra.user_id) return;
             
             const userId = cra.user_id.toString();
@@ -692,10 +970,8 @@ export function TeamForecastView({
             const consultantId = consultant.id.toString();
             const consultantCras = craByConsultant.get(consultantId) || [];
             
-            // Sum up the days count from CRAs
-            const totalDaysDeclared = consultantCras.reduce((sum, cra) => {
-              return sum + (parseFloat(cra.days_count) || 0);
-            }, 0);
+            // Initialize total days declared from CRA
+            let totalDaysDeclared = 0;
             
             // Get absence days for this consultant
             const consultantAbsenceDays = absenceDays[consultantId] || 0;
@@ -714,6 +990,66 @@ export function TeamForecastView({
             
             // Calculate production rate (same as staffing rate in the modal)
             if (isPastPeriod && consultantCras.length > 0) {
+              // Process each CRA entry to calculate total days declared
+              consultantCras.forEach(cra => {
+                // Prioritize days_values if available (contains more detailed information)
+                // Otherwise fall back to the date field and days_count
+                if (cra.days_values) {
+                  try {
+                    // Parse JSON if it's a string
+                    let daysValues = cra.days_values;
+                    if (typeof daysValues === 'string') {
+                      try {
+                        daysValues = JSON.parse(daysValues);
+                      } catch (e) {
+                        console.error('Failed to parse days_values JSON string:', e);
+                        return; // Skip this entry
+                      }
+                    }
+                    
+                    if (daysValues && typeof daysValues === 'object') {
+                      // Process each day's value
+                      Object.entries(daysValues).forEach(([dateStr, value]) => {
+                        if (!value) return;
+                        
+                        // Convert value to number
+                        const numValue = typeof value === 'number' ? value : 
+                                        typeof value === 'string' ? parseFloat(value) : 0;
+                        
+                        if (numValue <= 0) return;
+                        
+                        // Check if date is in our selected period
+                        if (selectedMonth > 0) {
+                          // For specific month
+                          const monthStr = `${year}-${String(selectedMonth).padStart(2, '0')}`;
+                          if (dateStr.startsWith(monthStr)) {
+                            totalDaysDeclared += numValue;
+                          }
+                        } else if (dateStr.startsWith(`${year}`)) {
+                          // For whole year
+                          totalDaysDeclared += numValue;
+                        }
+                      });
+                    }
+                  } catch (e) {
+                    console.error('Error processing days_values:', e);
+                  }
+                } 
+                // Only process date and days_count if days_values wasn't processed
+                else if (cra.date) {
+                  const craDate = new Date(cra.date);
+                  const craYear = craDate.getFullYear();
+                  const craMonth = craDate.getMonth() + 1; // Make 1-indexed
+                  
+                  if (
+                    (selectedMonth > 0 && craYear === year && craMonth === selectedMonth) || 
+                    (selectedMonth === 0 && craYear === year)
+                  ) {
+                    totalDaysDeclared += (parseFloat(cra.days_count) || 0);
+                  }
+                }
+              });
+              
               // Calculate the production rate based on real CRA days
               // Remove absence days from the denominator for production rate
               const denominator = Math.max(0, workingDaysInPeriod - consultantAbsenceDays);
@@ -721,34 +1057,110 @@ export function TeamForecastView({
                 ? (totalDaysDeclared / denominator) * 100 
                 : 0;
               
+              // Log numerator and denominator for current month calculation
+              const currentDate = new Date();
+              const isCurrentMonth = selectedMonth > 0 && 
+                                     year === currentDate.getFullYear() && 
+                                     selectedMonth === currentDate.getMonth() + 1;
+              if (isCurrentMonth) {
+                console.log(`TAUX DE PRODUCTION - CURRENT MONTH (${consultant.full_name}):`, {
+                  numerator: totalDaysDeclared,
+                  denominator: denominator,
+                  workingDays: workingDaysInPeriod,
+                  absenceDays: consultantAbsenceDays,
+                  formula: `(${totalDaysDeclared} / (${workingDaysInPeriod} - ${consultantAbsenceDays})) * 100 = ${productionRates[consultantId].toFixed(1)}%`,
+                  source: "CRA_DATA"
+                });
+              }
+              
               // We still need to calculate invoicing rates even when using CRA data for production rate
               // Calculate days billed (excluding internal missions)
               let totalDaysBilled = 0;
               let totalMissionDays = 0;
               let totalBillableDaysWithPipe = 0;
               
+              // For calculating invoicing rates, we need to consider mission types from the CRA data
+              // Create a mapping of mission IDs to reported days from CRA data
+              const missionReportedDays = new Map();
+              
+              // Initialize with zeros first
+              consultant.missions.forEach(mission => {
+                if (mission.mission?.id) {
+                  missionReportedDays.set(mission.mission.id, 0);
+                }
+              });
+              
+              // Populate from CRA data
+              consultantCras.forEach(cra => {
+                const missionId = cra.mission_id;
+                if (!missionId) return;
+                
+                if (!missionReportedDays.has(missionId)) {
+                  missionReportedDays.set(missionId, 0);
+                }
+                
+                // Add days from days_values if available
+                if (cra.days_values) {
+                  try {
+                    let daysValues = cra.days_values;
+                    if (typeof daysValues === 'string') {
+                      daysValues = JSON.parse(daysValues);
+                    }
+                    
+                    if (daysValues && typeof daysValues === 'object') {
+                      Object.entries(daysValues).forEach(([dateStr, value]) => {
+                        if (!value) return;
+                        
+                        const numValue = typeof value === 'number' ? value : 
+                                        typeof value === 'string' ? parseFloat(value) : 0;
+                        
+                        if (numValue <= 0) return;
+                        
+                        // Check if date is in our selected period
+                        if (selectedMonth > 0) {
+                          // For specific month
+                          const monthStr = `${year}-${String(selectedMonth).padStart(2, '0')}`;
+                          if (dateStr.startsWith(monthStr)) {
+                            missionReportedDays.set(missionId, missionReportedDays.get(missionId) + numValue);
+                          }
+                        } else if (dateStr.startsWith(`${year}`)) {
+                          // For whole year
+                          missionReportedDays.set(missionId, missionReportedDays.get(missionId) + numValue);
+                        }
+                      });
+                    }
+                  } catch (e) {
+                    console.error('Error processing mission days_values:', e);
+                  }
+                }
+                // Fall back to days_count if days_values not available
+                else if (cra.date) {
+                  const craDate = new Date(cra.date);
+                  const craYear = craDate.getFullYear();
+                  const craMonth = craDate.getMonth() + 1; // Make 1-indexed
+                  
+                  if (
+                    (selectedMonth > 0 && craYear === year && craMonth === selectedMonth) || 
+                    (selectedMonth === 0 && craYear === year)
+                  ) {
+                    missionReportedDays.set(
+                      missionId, 
+                      missionReportedDays.get(missionId) + (parseFloat(cra.days_count) || 0)
+                    );
+                  }
+                }
+              });
+              
+              // Calculate totals based on mission type and status
               consultant.missions.forEach(mission => {
                 // Type assertion for mission with status
                 const missionWithStatus = mission as MissionConsultant & { status?: 'pipeline' | 'signed' | 'completed' };
+                const missionId = mission.mission?.id;
                 
-                let missionDays = 0;
+                if (!missionId) return;
                 
-                // Sum up days for the selected period
-                if (selectedMonth > 0) {
-                  // For specific month
-                  const monthStr = `${year}-${String(selectedMonth).padStart(2, '0')}`;
-                  const monthData = mission.monthly_days.find(md => md.month === monthStr);
-                  if (monthData) {
-                    missionDays = monthData.days;
-                  }
-                } else {
-                  // For whole year
-                  mission.monthly_days.forEach(md => {
-                    if (md.month.startsWith(`${year}-`)) {
-                      missionDays += md.days;
-                    }
-                  });
-                }
+                // Get days from CRA data for this mission
+                const missionDays = missionReportedDays.get(missionId) || 0;
                 
                 // Skip pipeline missions for internal projects
                 if (mission.mission.type === 'internal' && missionWithStatus.status === 'pipeline') {
@@ -770,6 +1182,52 @@ export function TeamForecastView({
                 }
               });
               
+              // If no CRA data for specific missions, fall back to mission allocations
+              if (totalMissionDays === 0) {
+                consultant.missions.forEach(mission => {
+                  // Type assertion for mission with status
+                  const missionWithStatus = mission as MissionConsultant & { status?: 'pipeline' | 'signed' | 'completed' };
+                  
+                  let missionDays = 0;
+                  
+                  // Sum up days for the selected period from mission allocations
+                  if (selectedMonth > 0) {
+                    // For specific month
+                    const monthStr = `${year}-${String(selectedMonth).padStart(2, '0')}`;
+                    const monthData = mission.monthly_days.find(md => md.month === monthStr);
+                    if (monthData) {
+                      missionDays = monthData.days;
+                    }
+                  } else {
+                    // For whole year
+                    mission.monthly_days.forEach(md => {
+                      if (md.month.startsWith(`${year}-`)) {
+                        missionDays += md.days;
+                      }
+                    });
+                  }
+                  
+                  // Skip pipeline missions for internal projects
+                  if (mission.mission.type === 'internal' && missionWithStatus.status === 'pipeline') {
+                    return;
+                  }
+                  
+                  // Add to total days declared (all missions except internal pipeline)
+                  totalMissionDays += missionDays;
+                  
+                  // Add to billable days only if mission is billable
+                  if (mission.mission.type === 'billable') {
+                    // Include all billable missions (with pipeline) in this calculation
+                    totalBillableDaysWithPipe += missionDays;
+                    
+                    // Non-pipeline billable missions
+                    if (missionWithStatus.status !== 'pipeline') {
+                      totalDaysBilled += missionDays;
+                    }
+                  }
+                });
+              }
+              
               // Calculate invoicing rates (use adjusted working days for these)
               if (adjustedWorkingDays > 0) {
                 // Excluding pipeline (only billable missions)
@@ -781,6 +1239,25 @@ export function TeamForecastView({
                 invoicingRatesExclPipe[consultantId] = 0;
                 invoicingRatesInclPipe[consultantId] = 0;
               }
+              
+              console.log(`DEBUG - Production and invoicing rates from CRA DATA for ${consultant.full_name}:`, {
+                id: consultant.id,
+                stringId: consultantId,
+                totalDaysDeclared,
+                totalMissionDays,
+                totalDaysBilled,
+                totalBillableDaysWithPipe,
+                workingDaysInPeriod,
+                absenceDays: consultantAbsenceDays,
+                adjustedWorkingDays,
+                productionRate: productionRates[consultantId],
+                invoicingRateExclPipe: invoicingRatesExclPipe[consultantId],
+                invoicingRateInclPipe: invoicingRatesInclPipe[consultantId],
+                source: "CRA_DATA",
+                isPastPeriod,
+                craEntries: consultantCras.length,
+                missions: consultant.missions.length
+              });
             } else {
               // FALLBACK: For future periods or when no CRA data available, calculate from mission allocations
               let totalMissionDays = 0;
@@ -821,9 +1298,29 @@ export function TeamForecastView({
                   return;
                 }
                 
-                // Add to total days (all missions except internal pipeline)
-                totalValidMissionDays += missionDays;
-                totalMissionDays += missionDays;
+                // Check if this is the current month or a future month
+                const isPastPeriod = (() => {
+                  const currentDate = new Date();
+                  const currentYear = currentDate.getFullYear();
+                  const currentMonth = currentDate.getMonth() + 1; // Make 1-indexed
+                  
+                  return (year < currentYear) || 
+                         (year === currentYear && 
+                          (selectedMonth === 0 || selectedMonth < currentMonth));
+                })();
+                
+                const isCurrentOrFutureMonth = !isPastPeriod;
+                
+                // For current and future months, exclude pipeline days from production rate calculation
+                if (isCurrentOrFutureMonth && missionWithStatus.status === 'pipeline') {
+                  // Skip pipeline missions for production rate in current and future months
+                  // Still count it for totalValidMissionDays for other calculations
+                  totalValidMissionDays += missionDays;
+                } else {
+                  // For past months or non-pipeline missions, add to both totals
+                  totalValidMissionDays += missionDays;
+                  totalMissionDays += missionDays;
+                }
                 
                 // Only billable missions that are NOT pipeline
                 if (mission.mission.type === 'billable' && missionWithStatus.status !== 'pipeline') {
@@ -841,7 +1338,23 @@ export function TeamForecastView({
               productionRates[consultantId] = denominator > 0 
                 ? (totalMissionDays / denominator) * 100 
                 : 0;
-                
+              
+              // Log numerator and denominator for current month calculation
+              const currentDate = new Date();
+              const isCurrentMonth = selectedMonth > 0 && 
+                                     year === currentDate.getFullYear() && 
+                                     selectedMonth === currentDate.getMonth() + 1;
+              if (isCurrentMonth) {
+                console.log(`TAUX DE PRODUCTION - CURRENT MONTH (${consultant.full_name}):`, {
+                  numerator: totalMissionDays,
+                  denominator: denominator,
+                  workingDays: workingDaysInPeriod,
+                  absenceDays: consultantAbsenceDays,
+                  formula: `(${totalMissionDays} / (${workingDaysInPeriod} - ${consultantAbsenceDays})) * 100 = ${productionRates[consultantId].toFixed(1)}%`,
+                  source: "MISSION_ALLOCATION"
+                });
+              }
+              
               // For invoicing rates, continue using adjusted working days
               // Excluding pipeline (only billable missions that are not pipeline)
               invoicingRatesExclPipe[consultantId] = adjustedWorkingDays > 0

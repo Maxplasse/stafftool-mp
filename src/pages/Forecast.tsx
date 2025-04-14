@@ -235,7 +235,7 @@ export default function Forecast() {
             <TabsList>
               <TabsTrigger value="personal">Mon prévisionnel</TabsTrigger>
               <TabsTrigger value="team">Mon équipe</TabsTrigger>
-              {canAccessDigiView && <TabsTrigger value="digi">Digi View</TabsTrigger>}
+              {canAccessDigiView && <TabsTrigger value="digi">Digi</TabsTrigger>}
             </TabsList>
 
             <TabsContent value="personal">

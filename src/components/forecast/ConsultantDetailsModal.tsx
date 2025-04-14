@@ -327,15 +327,25 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
         
         // Calculate billable days with pipeline from CRA for past months
         const billableDaysWithPipeFromCra = Array(12).fill(0).map((_, index) => {
+          // For past months, we should use the same calculation as billableDaysFromCra (no pipeline)
+          if (isPastMonth(index)) {
+            return billableDaysFromCra[index];
+          }
+          
+          // For future months, include all billable missions (both regular and pipeline)
+          // but exclude internal missions entirely
           return consultant.missions
-            .filter(mission => (mission.mission.type === 'billable') || 
-                               (mission.mission.type === 'internal' && mission.status !== 'pipeline'))
+            .filter(mission => mission.mission.type === 'billable')
             .reduce((total, mission) => {
               // Use reported days for this mission if available
               if (mission.mission?.id && reportedDays[mission.mission.id] && isPastMonth(index)) {
                 return total + (reportedDays[mission.mission.id][index] || 0);
               }
-              return total;
+              
+              // For future months, use the allocation from monthly_days
+              const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+              const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+              return total + days;
             }, 0);
         });
         
@@ -348,7 +358,31 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
         const staffingRate = workingDays.map((days, index) => {
           // Adjust working days by subtracting absence days
           const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
-          return adjustedWorkingDays > 0 ? (totalDaysDeclared[index] / adjustedWorkingDays) * 100 : 0;
+          
+          // Check if this is the current month or a future month
+          const isCurrentOrFutureMonth = (() => {
+            const currentDate = new Date();
+            return year === currentDate.getFullYear() && index >= currentDate.getMonth() ||
+                  year > currentDate.getFullYear();
+          })();
+
+          // Calculate days to use for the staffing rate
+          let daysToUse = totalDaysDeclared[index];
+          
+          // For current and future months, exclude days from pipeline missions
+          if (isCurrentOrFutureMonth) {
+            const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+            const pipelineDays = consultant.missions
+              .filter(mission => mission.status === 'pipeline')
+              .reduce((total, mission) => {
+                const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+                return total + days;
+              }, 0);
+            
+            daysToUse = Math.max(0, daysToUse - pipelineDays);
+          }
+          
+          return adjustedWorkingDays > 0 ? (daysToUse / adjustedWorkingDays) * 100 : 0;
         });
         
         // Calculate billing rate (excluding pipeline)
@@ -368,12 +402,30 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
         const billingRateWithPipe = workingDays.map((days, index) => {
           const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
           
-          // For past months with CRA data, use billable days with pipeline from CRA
-          // For future months, use mission allocation data
-          const daysToUse = isPastMonth(index) && billableDaysWithPipeFromCra[index] > 0 
-            ? billableDaysWithPipeFromCra[index] 
-            : totalValidMissionDays[index];
-            
+          // Check if this is the current month or a future month
+          const isCurrentOrFutureMonth = (() => {
+            const currentDate = new Date();
+            return year === currentDate.getFullYear() && index >= currentDate.getMonth() ||
+                  year > currentDate.getFullYear();
+          })();
+          
+          // For past months, use billable days from CRA
+          // For current and future months, use correctly filtered billable mission data
+          let daysToUse;
+          if (isPastMonth(index) && !isCurrentOrFutureMonth) {
+            // For past months, always use the same value as billingRateWithoutPipe
+            daysToUse = billableDaysFromCra[index] > 0 ? billableDaysFromCra[index] : totalDaysBilled[index];
+          } else {
+            // For current and future months, use billable days including pipeline missions
+            daysToUse = consultant.missions
+              .filter(mission => mission.mission.type === 'billable')
+              .reduce((total, mission) => {
+                const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+                const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+                return total + days;
+              }, 0);
+          }
+          
           return adjustedWorkingDays > 0 ? (daysToUse / adjustedWorkingDays) * 100 : 0;
         });
         
@@ -458,6 +510,11 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
     fetchCraData();
   }, [consultant, year, absenceDays]);
 
+  // Remove the helper function entirely
+  const getFutureMonthStyle = (index: number) => {
+    return {}; // Return empty object instead of background style
+  };
+
   // Sort missions by type and group billable missions by client
   const sortedMissions = (() => {
     if (!consultant?.missions?.length) return [];
@@ -512,7 +569,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                 <td className="p-2.5 font-medium max-w-[220px]">Absences</td>
                 <td className="text-right p-2.5">-</td>
                 {absenceDays.map((days, index) => (
-                  <td key={index} className="text-right p-2">
+                  <td key={index} className="text-right p-2" style={getFutureMonthStyle(index)}>
                     {days > 0 ? days : '-'}
                   </td>
                 ))}
@@ -556,7 +613,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                     }
                     
                     return (
-                      <td key={monthStr} className={`text-right p-2 ${isPastMonthValue && hasCraData ? 'font-medium text-blue-700' : ''}`}>
+                      <td key={monthStr} className={`text-right p-2`} style={getFutureMonthStyle(index)}>
                         {displayDays || '-'}
                       </td>
                     );
@@ -574,57 +631,76 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                 <td className="p-2.5 font-medium max-w-[220px]">Jours ouvrés</td>
                 <td className="text-right p-2.5">-</td>
                 {metrics.workingDays.map((days, i) => (
-                  <td key={i} className="text-right p-2">{days}</td>
+                  <td key={i} className="text-right p-2" style={getFutureMonthStyle(i)}>
+                    {days}
+                  </td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
                 <td className="p-2.5 font-medium max-w-[220px]">Jours déclarés</td>
                 <td className="text-right p-2.5">-</td>
                 {metrics.totalDaysDeclared.map((days, i) => (
-                  <td key={i} className="text-right p-2">{days.toFixed(1)}</td>
+                  <td key={i} className="text-right p-2" style={getFutureMonthStyle(i)}>
+                    {days.toFixed(1)}
+                  </td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
                 <td className="p-2.5 font-medium max-w-[220px]">Jours facturés</td>
                 <td className="text-right p-2.5">-</td>
                 {metrics.totalDaysBilled.map((days, i) => (
-                  <td key={i} className="text-right p-2">{days.toFixed(1)}</td>
+                  <td key={i} className="text-right p-2" style={getFutureMonthStyle(i)}>
+                    {days.toFixed(1)}
+                  </td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
                 <td className="p-2.5 font-medium max-w-[220px]">Absences</td>
                 <td className="text-right p-2.5">-</td>
                 {metrics.absenceDays.map((days, i) => (
-                  <td key={i} className="text-right p-2">{days > 0 ? days.toFixed(1) : '-'}</td>
+                  <td key={i} className="text-right p-2" style={getFutureMonthStyle(i)}>
+                    {days > 0 ? days.toFixed(1) : '-'}
+                  </td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
                 <td className="p-2.5 font-medium max-w-[220px]">Inter-contrat</td>
                 <td className="text-right p-2.5">-</td>
                 {metrics.intercontractDays.map((days, i) => (
-                  <td key={i} className="text-right p-2">{days.toFixed(1)}</td>
+                  <td key={i} className="text-right p-2" style={getFutureMonthStyle(i)}>
+                    {days.toFixed(1)}
+                  </td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
                 <td className="p-2.5 font-medium max-w-[220px]">Taux de production</td>
                 <td className="text-right p-2.5">-</td>
                 {metrics.staffingRate.map((rate, i) => (
-                  <td key={i} className="text-right p-2">{rate.toFixed(1)}%</td>
+                  <td key={i} className="text-right p-2" style={getFutureMonthStyle(i)}>
+                    {rate.toFixed(1)}%
+                  </td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
                 <td className="p-2.5 font-medium max-w-[220px]">Taux de facturation (hors pipe)</td>
                 <td className="text-right p-2.5">-</td>
                 {metrics.billingRateWithoutPipe.map((rate, i) => (
-                  <td key={i} className="text-right p-2">{rate.toFixed(1)}%</td>
+                  <td key={i} className="text-right p-2" style={getFutureMonthStyle(i)}>
+                    {rate.toFixed(1)}%
+                  </td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
                 <td className="p-2.5 font-medium max-w-[220px]">Taux de facturation (avec pipe)</td>
                 <td className="text-right p-2.5">-</td>
-                {metrics.billingRateWithPipe.map((rate, i) => (
-                  <td key={i} className="text-right p-2">{rate.toFixed(1)}%</td>
-                ))}
+                {metrics.billingRateWithPipe.map((rate, i) => {
+                  const isPastMonthValue = isPastMonth(i);
+                  return (
+                    <td key={i} className={`text-right p-2`} style={getFutureMonthStyle(i)}>
+                      {rate.toFixed(1)}%
+                    </td>
+                  );
+                })}
               </tr>
             </tbody>
           </table>

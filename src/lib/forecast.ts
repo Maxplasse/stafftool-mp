@@ -91,13 +91,6 @@ function formatMissionConsultant(mc: MissionConsultantRow, year: number, include
     return null;
   }
   
-  // Enhanced debugging - log full mission data structure
-  console.log('Mission data:', JSON.stringify({
-    id: mission.id,
-    label: mission.label, 
-    type: mission.type
-  }, null, 2));
-  
   // Ensure mission type is one of the expected values
   let missionType: 'billable' | 'internal' | 'other' = 'other';
   
@@ -105,9 +98,6 @@ function formatMissionConsultant(mc: MissionConsultantRow, year: number, include
     missionType = mission.type;
   }
   
-  // Log the final mission type value
-  console.log(`Mission ${mission.label} (${mission.id}): Original type=${mission.type}, Final type=${missionType}`);
-
   return {
     id: mc.id,
     mission: {
