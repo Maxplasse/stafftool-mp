@@ -9,7 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useForecastData } from "@/hooks/useForecastData";
 import { getWorkingDaysInMonth } from "@/lib/utils/holidays";
 import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
-import { Info } from "lucide-react";
+import { Info, ChevronUp, ChevronDown } from "lucide-react";
 
 interface Mission {
   id: string;
@@ -741,6 +741,8 @@ export function TeamForecastView({
   const [managedConsultants, setManagedConsultants] = useState<string[]>([]);
   const [isDataLoaded, setIsDataLoaded] = useState(false);
   const [isAllTeams, setIsAllTeams] = useState(false);
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc' | null>(null);
+  const [sortColumn, setSortColumn] = useState<'production' | 'invoicing' | 'invoicingPipe' | null>(null);
   
   // Fetch current user's managed consultants
   useEffect(() => {
@@ -1531,6 +1533,48 @@ export function TeamForecastView({
     fetchConsultantData();
   }, [data, year, selectedMonth]);
   
+  // Function to handle sort clicking
+  const handleSortClick = (column: 'production' | 'invoicing' | 'invoicingPipe') => {
+    if (sortColumn !== column) {
+      // New column selected - start with descending
+      setSortColumn(column);
+      setSortDirection('desc');
+    } else if (sortDirection === null) {
+      setSortDirection('desc'); // First click, sort descending (highest to lowest)
+    } else if (sortDirection === 'desc') {
+      setSortDirection('asc'); // Second click, sort ascending (lowest to highest)
+    } else {
+      setSortDirection(null); // Third click, remove sorting
+      setSortColumn(null);
+    }
+  };
+  
+  // Function to sort consultants based on selected column
+  const sortConsultants = (consultants: ConsultantWithMissions[]) => {
+    if (sortDirection === null || sortColumn === null) {
+      return consultants.slice().sort((a, b) => a.full_name.localeCompare(b.full_name)); // Default sort by name
+    }
+    
+    return consultants.slice().sort((a, b) => {
+      const aStringId = a.id.toString();
+      const bStringId = b.id.toString();
+      
+      if (sortColumn === 'production') {
+        const aRate = productionRates[aStringId] || 0;
+        const bRate = productionRates[bStringId] || 0;
+        return sortDirection === 'asc' ? aRate - bRate : bRate - aRate;
+      } else if (sortColumn === 'invoicing') { 
+        const aRate = invoicingRatesExclPipe[aStringId] || 0;
+        const bRate = invoicingRatesExclPipe[bStringId] || 0;
+        return sortDirection === 'asc' ? aRate - bRate : bRate - aRate;
+      } else { // invoicingPipe
+        const aRate = invoicingRatesInclPipe[aStringId] || 0;
+        const bRate = invoicingRatesInclPipe[bStringId] || 0;
+        return sortDirection === 'asc' ? aRate - bRate : bRate - aRate;
+      }
+    });
+  };
+  
   if (isLoading) return <TableSkeleton />;
   if (error) return <div>Error loading forecast: {(error as Error).message}</div>;
   if (!data?.consultants?.length) {
@@ -1658,16 +1702,58 @@ export function TeamForecastView({
                   <th className="text-left p-2.5">Équipe</th>
                   <th className="text-right p-2.5">Nb missions</th>
                   <th className="text-right p-2.5">Absences</th>
-                  <th className="text-right p-2.5">Taux de production</th>
-                  <th className="text-right p-2.5">Taux de facturation (hors pipe)</th>
-                  <th className="text-right p-2.5">Taux de facturation (avec pipe)</th>
+                  <th 
+                    className="text-right p-2.5 cursor-pointer select-none"
+                    onClick={() => handleSortClick('production')}
+                  >
+                    <div className="flex items-center justify-end gap-1">
+                      Taux de production
+                      {sortColumn === 'production' && sortDirection === 'desc' && <ChevronDown className="h-4 w-4" />}
+                      {sortColumn === 'production' && sortDirection === 'asc' && <ChevronUp className="h-4 w-4" />}
+                      {(sortColumn !== 'production' || sortDirection === null) && (
+                        <div className="flex flex-col">
+                          <ChevronUp className="h-3 w-3" />
+                          <ChevronDown className="h-3 w-3" />
+                        </div>
+                      )}
+                    </div>
+                  </th>
+                  <th 
+                    className="text-right p-2.5 cursor-pointer select-none"
+                    onClick={() => handleSortClick('invoicing')}
+                  >
+                    <div className="flex items-center justify-end gap-1">
+                      Taux de facturation (hors pipe)
+                      {sortColumn === 'invoicing' && sortDirection === 'desc' && <ChevronDown className="h-4 w-4" />}
+                      {sortColumn === 'invoicing' && sortDirection === 'asc' && <ChevronUp className="h-4 w-4" />}
+                      {(sortColumn !== 'invoicing' || sortDirection === null) && (
+                        <div className="flex flex-col">
+                          <ChevronUp className="h-3 w-3" />
+                          <ChevronDown className="h-3 w-3" />
+                        </div>
+                      )}
+                    </div>
+                  </th>
+                  <th 
+                    className="text-right p-2.5 cursor-pointer select-none"
+                    onClick={() => handleSortClick('invoicingPipe')}
+                  >
+                    <div className="flex items-center justify-end gap-1">
+                      Taux de facturation (avec pipe)
+                      {sortColumn === 'invoicingPipe' && sortDirection === 'desc' && <ChevronDown className="h-4 w-4" />}
+                      {sortColumn === 'invoicingPipe' && sortDirection === 'asc' && <ChevronUp className="h-4 w-4" />}
+                      {(sortColumn !== 'invoicingPipe' || sortDirection === null) && (
+                        <div className="flex flex-col">
+                          <ChevronUp className="h-3 w-3" />
+                          <ChevronDown className="h-3 w-3" />
+                        </div>
+                      )}
+                    </div>
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {data.consultants
-                  .slice() // Create a copy to avoid mutating the original array
-                  .sort((a, b) => a.full_name.localeCompare(b.full_name))
-                  .map(consultant => {
+                {sortConsultants(data.consultants).map(consultant => {
                   // Get actual missions count for this year
                   const consultantStringId = consultant.id.toString();
                   const missionsCount = missionsCountMap[consultantStringId] || 0;
@@ -1705,6 +1791,9 @@ export function TeamForecastView({
             const teamConsultants = consultantsByTeam[team];
             if (!teamConsultants.length) return null;
             
+            // Sort team consultants if sorting is enabled
+            const sortedTeamConsultants = sortConsultants(teamConsultants);
+            
             return (
               <div key={team} className="space-y-3">
                 <h3 className="text-lg font-semibold capitalize">{team}</h3>
@@ -1715,13 +1804,58 @@ export function TeamForecastView({
                       <th className="text-left p-2.5">Consultant</th>
                       <th className="text-right p-2.5">Nb missions</th>
                       <th className="text-right p-2.5">Absences</th>
-                      <th className="text-right p-2.5">Taux de production</th>
-                      <th className="text-right p-2.5">Taux de facturation (hors pipe)</th>
-                      <th className="text-right p-2.5">Taux de facturation (avec pipe)</th>
+                      <th 
+                        className="text-right p-2.5 cursor-pointer select-none"
+                        onClick={() => handleSortClick('production')}
+                      >
+                        <div className="flex items-center justify-end gap-1">
+                          Taux de production
+                          {sortColumn === 'production' && sortDirection === 'desc' && <ChevronDown className="h-4 w-4" />}
+                          {sortColumn === 'production' && sortDirection === 'asc' && <ChevronUp className="h-4 w-4" />}
+                          {(sortColumn !== 'production' || sortDirection === null) && (
+                            <div className="flex flex-col">
+                              <ChevronUp className="h-3 w-3" />
+                              <ChevronDown className="h-3 w-3" />
+                            </div>
+                          )}
+                        </div>
+                      </th>
+                      <th 
+                        className="text-right p-2.5 cursor-pointer select-none"
+                        onClick={() => handleSortClick('invoicing')}
+                      >
+                        <div className="flex items-center justify-end gap-1">
+                          Taux de facturation (hors pipe)
+                          {sortColumn === 'invoicing' && sortDirection === 'desc' && <ChevronDown className="h-4 w-4" />}
+                          {sortColumn === 'invoicing' && sortDirection === 'asc' && <ChevronUp className="h-4 w-4" />}
+                          {(sortColumn !== 'invoicing' || sortDirection === null) && (
+                            <div className="flex flex-col">
+                              <ChevronUp className="h-3 w-3" />
+                              <ChevronDown className="h-3 w-3" />
+                            </div>
+                          )}
+                        </div>
+                      </th>
+                      <th 
+                        className="text-right p-2.5 cursor-pointer select-none"
+                        onClick={() => handleSortClick('invoicingPipe')}
+                      >
+                        <div className="flex items-center justify-end gap-1">
+                          Taux de facturation (avec pipe)
+                          {sortColumn === 'invoicingPipe' && sortDirection === 'desc' && <ChevronDown className="h-4 w-4" />}
+                          {sortColumn === 'invoicingPipe' && sortDirection === 'asc' && <ChevronUp className="h-4 w-4" />}
+                          {(sortColumn !== 'invoicingPipe' || sortDirection === null) && (
+                            <div className="flex flex-col">
+                              <ChevronUp className="h-3 w-3" />
+                              <ChevronDown className="h-3 w-3" />
+                            </div>
+                          )}
+                        </div>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
-                    {teamConsultants.map(consultant => {
+                    {sortedTeamConsultants.map(consultant => {
                       // Get actual missions count for this year
                       const consultantStringId = consultant.id.toString();
                       const missionsCount = missionsCountMap[consultantStringId] || 0;
