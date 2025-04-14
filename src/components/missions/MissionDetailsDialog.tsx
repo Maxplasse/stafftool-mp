@@ -8,7 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Info, DollarSign, Users, ChevronDown, ChevronRight, Plus, X, Trash2, TrendingUp, MessageSquare, Star, Loader2, FileIcon, ExternalLink, Paperclip, ChevronsUpDown, CheckIcon } from "lucide-react";
+import { Info, DollarSign, Users, ChevronDown, ChevronRight, Plus, X, Trash2, TrendingUp, MessageSquare, Star, Loader2, FileIcon, ExternalLink, Paperclip, ChevronsUpDown, CheckIcon, CreditCard } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -773,68 +773,86 @@ export function MissionDetailsDialog({
 
     // Interactive view for admins and managers
     return (
-      <div className="pl-8 space-y-2">
+      <div className="pl-8 space-y-4">
+        <div className="grid grid-cols-[1fr_150px_100px_80px] gap-4 w-full mb-2">
+          <div className="font-semibold">Mois</div>
+          <div className="font-semibold text-center">TJM</div>
+          <div className="font-semibold text-center">Nb jours</div>
+          <div className="font-semibold">Action</div>
+        </div>
+        
         {sortedMonthlyDays.map((monthData) => (
-          <div key={monthData.month} className="flex items-center gap-4">
-            <Select
-              value={monthData.month}
-              onValueChange={(newMonth) => handleUpdateMonth(monthData.month, newMonth)}
-            >
-              <SelectTrigger className="w-[200px]">
-                <SelectValue>
-                  {new Date(monthData.month + "-01").toLocaleDateString("fr", {
-                    month: "long",
-                    year: "numeric"
-                  })}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {[monthData.month, ...getAvailableMonths()].map((m) => (
-                  <SelectItem key={m} value={m}>
-                    {new Date(m + "-01").toLocaleDateString("fr", {
+          <div key={monthData.month} className="grid grid-cols-[1fr_150px_100px_80px] gap-4 w-full items-center">
+            <div>
+              <Select
+                value={monthData.month}
+                onValueChange={(newMonth) => handleUpdateMonth(monthData.month, newMonth)}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue>
+                    {new Date(monthData.month + "-01").toLocaleDateString("fr", {
                       month: "long",
                       year: "numeric"
                     })}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {[monthData.month, ...getAvailableMonths()].map((m) => (
+                    <SelectItem key={m} value={m}>
+                      {new Date(m + "-01").toLocaleDateString("fr", {
+                        month: "long",
+                        year: "numeric"
+                      })}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-            <Input
-              type="number"
-              value={monthData.tjm}
-              onChange={(e) => handleUpdateMonthlyTJM(monthData.month, Number(e.target.value))}
-              className="w-[120px] text-right"
-            />
+            <div className="flex justify-center">
+              <Input
+                type="number"
+                value={monthData.tjm}
+                onChange={(e) => handleUpdateMonthlyTJM(monthData.month, Number(e.target.value))}
+                className="w-[120px] text-right"
+              />
+            </div>
 
-            <Input
-              type="number"
-              min="0.5"
-              step="0.5"
-              value={monthData.days}
-              onChange={(e) => handleDaysChange(monthData.month, parseFloat(e.target.value) || 0)}
-              className="w-[100px] text-right"
-            />
-            <Button
-              variant="ghost"
-              size="icon"
-              className="text-destructive"
-              onClick={() => handleRemoveMonth(monthData.month)}
-            >
-              <X className="h-4 w-4" />
-            </Button>
+            <div className="flex justify-center">
+              <Input
+                type="number"
+                min="0.5"
+                step="0.5"
+                value={monthData.days}
+                onChange={(e) => handleDaysChange(monthData.month, parseFloat(e.target.value) || 0)}
+                className="w-[100px] text-right"
+              />
+            </div>
+            
+            <div className="flex">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-destructive"
+                onClick={() => handleRemoveMonth(monthData.month)}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
         ))}
-        <Button 
-          variant="ghost" 
-          size="sm" 
-          onClick={handleAddMonth}
-          disabled={getAvailableMonths().length === 0}
-          className="mt-2"
-        >
-          <Plus className="h-4 w-4 mr-2" />
-          Ajouter un mois
-        </Button>
+        
+        {canModifyConsultants && (
+          <Button 
+            onClick={handleAddMonth} 
+            variant="outline" 
+            size="sm" 
+            className="mt-4"
+          >
+            <Plus className="h-4 w-4 mr-1" />
+            Ajouter un mois
+          </Button>
+        )}
         
         {/* Add confirmation dialog inside the component */}
         {monthToDelete && (
@@ -1298,7 +1316,7 @@ export function MissionDetailsDialog({
           )}
         </div>
 
-        <div className="h-[400px] border rounded-lg overflow-auto">
+        <div className="border rounded-lg overflow-auto max-h-[400px]">
           {!missionConsultants || missionConsultants.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center p-6 text-muted-foreground">
               <Users className="h-12 w-12 mb-4 opacity-20" />
@@ -1320,10 +1338,13 @@ export function MissionDetailsDialog({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {missionConsultants?.map((mc) => (
+                {missionConsultants
+                  ?.slice() // Create a copy of the array to avoid mutating the original
+                  .sort((a, b) => a.consultant.full_name.localeCompare(b.consultant.full_name)) // Sort alphabetically by consultant name
+                  .map((mc) => (
                   <React.Fragment key={mc.id}>
-                    <TableRow className="group hover:bg-muted/50 transition-colors">
-                      <TableCell className="cursor-pointer" onClick={(e) => {
+                    <TableRow className="group bg-slate-100 hover:bg-muted/5 transition-colors border-t h-12">
+                      <TableCell className="cursor-pointer p-3" onClick={(e) => {
                         e.stopPropagation();
                         toggleRow(mc.id);
                       }}>
@@ -1377,9 +1398,12 @@ export function MissionDetailsDialog({
                       </TableCell>
                     </TableRow>
                     {expandedRows.includes(mc.id) && (
-                      <TableRow>
+                      <TableRow className="bg-white">
                         <TableCell colSpan={6} className="p-0">
                           <div className="py-4">
+                            <div className="mb-4 border-b pb-2">
+                              <h3 className="text-lg font-semibold px-4">Détail des jours pour {mc.consultant.full_name}</h3>
+                            </div>
                             <MonthlyAllocations 
                               consultantId={mc.id}
                               monthlyDays={mc.monthly_days?.map(m => ({
@@ -1531,46 +1555,19 @@ export function MissionDetailsDialog({
     return (1 - costs / budget);
   };
 
-  // Add this function with the other calculation functions
-  const calculateActualBudgetConsultant = async (consultants: MissionConsultantData[] | null, month: string) => {
-    if (!consultants) return 0;
-    
-    // Get mission_consultants data for TJM lookup
-    const { data: missionConsultants } = await supabase
-      .from('mission_consultants')
-      .select(`
-        consultant_id,
-        monthly_days,
-        daily_rate
-      `)
-      .eq('mission_id', mission.id);
+  // Add this missing function for signed budget calculations
+  const calculateSignedBudget = (consultants: MissionConsultantData[] | null, month: string) => {
+    // For now, reuse the budget consultant calculation
+    // This can be customized later as needed
+    return calculateBudgetConsultant(consultants, month);
+  };
 
-    // Get CRAs for this mission
-    const { data: cras } = await supabase
-      .from('cra')
-      .select('*')
-      .eq('mission_id', mission.id);
-
-    if (!cras || !missionConsultants) return 0;
-
-    // Calculate total budget
-    return cras.reduce((total, cra) => {
-      // Find corresponding mission_consultant
-      const missionConsultant = missionConsultants.find(mc => 
-        mc.consultant_id === cra.user_id
-      );
-
-      if (!missionConsultant) return total;
-
-      // Find TJM for the specific month in monthly_days
-      const monthlyData = missionConsultant.monthly_days?.find(md => 
-        md.month === cra.date.substring(0, 7)  // Compare YYYY-MM
-      );
-
-      const tjm = monthlyData?.tjm || missionConsultant.daily_rate || 0;
-      
-      return total + (cra.days_count * tjm);
-    }, 0);
+  // Add this function for profitability label
+  const calculateProfitabilityLabel = (profitability: number) => {
+    if (profitability >= 0.45) return "Excellente";
+    if (profitability >= 0.35) return "Bonne";
+    if (profitability >= 0.25) return "Moyenne";
+    return "Faible";
   };
 
   // Add this component to handle the async calculation
@@ -1578,7 +1575,8 @@ export function MissionDetailsDialog({
     const [actualBudget, setActualBudget] = useState<number>(0);
 
     useEffect(() => {
-      calculateActualBudgetConsultant(consultants, month).then(setActualBudget);
+      // Update to use the available function since calculateActualBudgetConsultant was removed
+      setActualBudget(calculateBudgetConsultant(consultants, month));
     }, [consultants, month]);
 
     return `€${(actualBudget || 0).toLocaleString()}`;
@@ -1840,9 +1838,13 @@ export function MissionDetailsDialog({
   // Function to create a new refacturable cost
   const handleCreateRefacturableCost = async () => {
     try {
+      // Generate a UUID for the new cost
+      const id = crypto.randomUUID();
+      
       const { error } = await supabase
         .from('couts_refacturables')
         .insert({
+          id: id,
           label: newCost.label,
           mission_id: mission.id,
           amount: newCost.amount,
@@ -2253,99 +2255,111 @@ export function MissionDetailsDialog({
               </ScrollArea>
             </TabsContent>
 
-            <TabsContent value="financial">
-              <div className="grid gap-4 pr-2 pb-16">
-                <div className="space-y-2">
-                  <Label>Budget consultant pipe (€)</Label>
-                  <div className="p-2 border rounded-md bg-muted">
-                    {(formData.pipeline_budget || 0).toLocaleString()}€
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label>Budget consultant signé (€)</Label>
-                  <div className="p-2 border rounded-md bg-muted">
-                    {(formData.signed_budget || 0).toLocaleString()}€
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label>Budget coûts refacturables (€)</Label>
-                  <div className="flex items-center gap-2">
-                    <div className="flex-1">
-                      <Label className="text-xs">Montant</Label>
-                      <div className="p-2 border rounded-md bg-muted">
-                        {(refacturableCosts?.totalAmount || 0).toLocaleString()}€
+            <TabsContent value="financial" className="flex-1 h-[calc(85vh-8rem)] overflow-y-auto pr-2">
+              <div className="space-y-4 p-4 mb-16">
+                <div className=" gap-4">
+                  
+                  <div className="border rounded-lg p-4">
+                    <h3 className="text-lg font-medium mb-4">Budget & Facturation</h3>
+                    
+                    <div className="space-y-2">
+                      <div className="flex justify-between">
+                        <span className="text-sm">Budget consultant pipe:</span>
+                        <span className="font-medium">{`€${formData.pipeline_budget.toLocaleString()}`}</span>
                       </div>
-                    </div>
-                    <div className="flex-1">
-                      <Label className="text-xs">Montant refacturé</Label>
-                      <div className="p-2 border rounded-md bg-muted">
-                        {(refacturableCosts?.totalRefactured || 0).toLocaleString()}€
+                      <div className="flex justify-between">
+                        <span className="text-sm">Budget signé:</span>
+                        <span className="font-medium">{`€${formData.signed_budget.toLocaleString()}`}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-sm">Budget total:</span>
+                        <span className="font-medium">{`€${formData.total_budget.toLocaleString()}`}</span>
                       </div>
                     </div>
                   </div>
                   
-                  {refacturableCosts?.items && refacturableCosts.items.length > 0 ? (
-                    <div className="mt-4 border rounded-md overflow-hidden">
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Label</TableHead>
-                            <TableHead>Type</TableHead>
-                            <TableHead className="text-right">Montant</TableHead>
-                            <TableHead className="text-right">Montant refacturé</TableHead>
-                            {canEdit && <TableHead className="w-[50px]"></TableHead>}
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {refacturableCosts.items.map((item) => (
-                            <TableRow key={item.id}>
-                              <TableCell>{item.label}</TableCell>
-                              <TableCell>{item.type}</TableCell>
-                              <TableCell className="text-right">{Number(item.amount).toLocaleString()}€</TableCell>
-                              <TableCell className="text-right">{Number(item.amount_refacture).toLocaleString()}€</TableCell>
-                              {canEdit && (
-                                <TableCell>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="h-8 w-8 p-0 text-destructive"
-                                    onClick={() => handleDeleteRefacturableCost(item.id)}
-                                  >
-                                    <Trash2 className="h-4 w-4" />
-                                  </Button>
-                                </TableCell>
-                              )}
+
+                </div>
+                
+                <div className="border rounded-lg p-4">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-lg font-medium">Frais refacturables</h3>
+                    {canEdit && (
+                      <Button 
+                        size="sm" 
+                        onClick={() => {
+                          setNewCost({
+                            label: '',
+                            type: 'Sous-traitant',
+                            amount: 0,
+                            amount_refacture: 0,
+                          });
+                          setOpenNewCostDialog(true);
+                        }}
+                      >
+                        <Plus className="h-4 w-4 mr-1" />
+                        Ajouter
+                      </Button>
+                    )}
+                  </div>
+                  
+                  {/* No refacturable costs message */}
+                  {(!refacturableCosts || refacturableCosts.items?.length === 0) && (
+                    <div className="py-8 flex flex-col items-center justify-center text-center space-y-2 bg-muted/20 rounded-lg border border-dashed">
+                      <CreditCard className="h-8 w-8 text-muted-foreground opacity-50" />
+                      <div>
+                        <h4 className="text-sm font-medium">Aucun frais refacturable</h4>
+                        <p className="text-xs text-muted-foreground max-w-sm">
+                          Vous pouvez ajouter des frais refacturables comme de la sous-traitance ou des licences d'outils.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                  
+                  {/* Display costs table if costs exist */}
+                  {refacturableCosts && refacturableCosts.items?.length > 0 && (
+                    <div className="space-y-4">
+                      <div className="border rounded-lg overflow-hidden">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Libellé</TableHead>
+                              <TableHead>Type</TableHead>
+                              <TableHead className="text-right">Montant</TableHead>
+                              <TableHead className="text-right">Montant refacturé</TableHead>
+                              <TableHead className="text-right">Marge</TableHead>
+                              {canEdit && <TableHead className="w-[70px]"></TableHead>}
                             </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </div>
-                  ) : (
-                    <div className="mt-2 text-sm text-muted-foreground italic">
-                      Aucun coût refacturable pour cette mission
+                          </TableHeader>
+                          <TableBody>
+                            {refacturableCosts.items.map((cost) => (
+                              <TableRow key={cost.id}>
+                                <TableCell className="font-medium">{cost.label}</TableCell>
+                                <TableCell>{cost.type}</TableCell>
+                                <TableCell className="text-right">{`€${cost.amount.toLocaleString()}`}</TableCell>
+                                <TableCell className="text-right">{`€${cost.amount_refacture.toLocaleString()}`}</TableCell>
+                                <TableCell className="text-right">{`€${(cost.amount_refacture - cost.amount).toLocaleString()}`}</TableCell>
+                                {canEdit && (
+                                  <TableCell>
+                                    <Button 
+                                      variant="ghost" 
+                                      size="icon" 
+                                      className="h-7 w-7"
+                                      onClick={() => handleDeleteRefacturableCost(cost.id)}
+                                    >
+                                      <Trash2 className="h-4 w-4 text-destructive" />
+                                    </Button>
+                                  </TableCell>
+                                )}
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+
                     </div>
                   )}
-                  
-                  {canEdit && (
-                    <Button 
-                      variant="outline" 
-                      size="sm" 
-                      className="mt-2"
-                      onClick={() => setOpenNewCostDialog(true)}
-                    >
-                      <Plus className="h-4 w-4 mr-2" />
-                      Ajouter un coût refacturable
-                    </Button>
-                  )}
                 </div>
-                <div className="space-y-2">
-                  <Label>Budget Total (€)</Label>
-                  <div className="p-2 border rounded-md bg-muted">
-                    {(formData.total_budget || 0).toLocaleString()}€
-                  </div>
-                </div>
-
-
               </div>
             </TabsContent>
 
