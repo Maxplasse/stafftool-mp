@@ -558,20 +558,20 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
           <table className="w-full text-sm min-w-max">
             <thead className="sticky top-0 bg-white">
               <tr className="border-b">
-                <th className="text-left p-2.5 max-w-[220px]">Missions / Absences / Métriques</th>
-                <th className="text-right p-2.5 whitespace-nowrap w-20">TJM</th>
+                <th className="text-left py-1.5 px-2.5 max-w-[220px]">Missions / Absences / Métriques</th>
+                <th className="text-right py-1.5 px-2.5 whitespace-nowrap w-20">TJM</th>
                 {months.map(month => (
-                  <th key={month} className="text-right p-2 whitespace-nowrap w-16">{month}</th>
+                  <th key={month} className="text-right py-1 px-2 whitespace-nowrap w-16">{month}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {/* Add Absences row */}
               <tr className="border-b bg-gray-50">
-                <td className="p-2.5 font-medium max-w-[220px]">Absences</td>
-                <td className="text-right p-2.5">-</td>
+                <td className="py-1.5 px-2.5 font-medium max-w-[220px]">Absences</td>
+                <td className="text-right py-1.5 px-2.5">-</td>
                 {absenceDays.map((days, index) => (
-                  <td key={index} className="text-right p-2" style={getFutureMonthStyle(index)}>
+                  <td key={index} className="text-right py-1 px-2" style={getFutureMonthStyle(index)}>
                     {days > 0 ? days : '-'}
                   </td>
                 ))}
@@ -581,24 +581,26 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                   key={mission.id} 
                   className={`border-b hover:bg-gray-50 ${mission.status === 'pipeline' ? 'bg-blue-50' : ''}`}
                 >
-                  <td className="p-2.5 max-w-[220px] break-words">
-                    <div className="flex items-center gap-2">
+                  <td className="py-1.5 px-2.5 max-w-[220px] break-words">
+                    <div className="flex flex-col gap-1">
                       <span>{mission.mission.label}</span>
-                      {mission.status === 'pipeline' && (
-                        <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-blue-100 text-blue-800">
-                          Pipeline
+                      <div className="flex gap-1 mt-0.5">
+                        {mission.status === 'pipeline' && (
+                          <span className="px-1.5 py-0.5 text-[10px] font-medium rounded-full bg-blue-100 text-blue-800">
+                            Pipeline
+                          </span>
+                        )}
+                        <span className={`px-1.5 py-0.5 text-[10px] font-medium rounded-full ${
+                          mission.mission.type === 'billable' 
+                            ? 'bg-green-100 text-green-800' 
+                            : 'bg-gray-100 text-gray-800'
+                        }`}>
+                          {mission.mission.type === 'billable' ? 'Facturable' : 'Interne'}
                         </span>
-                      )}
-                      <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${
-                        mission.mission.type === 'billable' 
-                          ? 'bg-green-100 text-green-800' 
-                          : 'bg-gray-100 text-gray-800'
-                      }`}>
-                        {mission.mission.type === 'billable' ? 'Facturable' : 'Interne'}
-                      </span>
+                      </div>
                     </div>
                   </td>
-                  <td className="text-right p-2.5">{mission.mission.tjm}€</td>
+                  <td className="text-right py-1.5 px-2.5">{mission.mission.tjm}€</td>
                   {months.map((_, index) => {
                     const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
                     // Use reported days for past months if available, otherwise use allocation
@@ -615,7 +617,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                     }
                     
                     return (
-                      <td key={monthStr} className={`text-right p-2`} style={getFutureMonthStyle(index)}>
+                      <td key={monthStr} className={`text-right py-1 px-2`} style={getFutureMonthStyle(index)}>
                         {displayDays || '-'}
                       </td>
                     );
@@ -630,16 +632,16 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
               
               {/* Metrics rows */}
               <tr className="border-b hover:bg-gray-50">
-                <td className="p-2.5 font-medium max-w-[220px]">Jours ouvrés</td>
-                <td className="text-right p-2.5">-</td>
+                <td className="py-1.5 px-2.5 font-medium max-w-[220px]">Jours ouvrés</td>
+                <td className="text-right py-1.5 px-2.5">-</td>
                 {metrics.workingDays.map((days, i) => (
-                  <td key={i} className="text-right p-2" style={getFutureMonthStyle(i)}>
+                  <td key={i} className="text-right py-1 px-2" style={getFutureMonthStyle(i)}>
                     {days}
                   </td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
-                <td className="p-2.5 font-medium max-w-[220px]">
+                <td className="py-1.5 px-2.5 font-medium max-w-[220px]">
                   <div className="flex items-center gap-2">
                     Jours déclarés
                     <TooltipProvider delayDuration={300}>
@@ -657,65 +659,65 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                     </TooltipProvider>
                   </div>
                 </td>
-                <td className="text-right p-2.5">-</td>
+                <td className="text-right py-1.5 px-2.5">-</td>
                 {metrics.totalDaysDeclared.map((days, i) => (
-                  <td key={i} className="text-right p-2" style={getFutureMonthStyle(i)}>
+                  <td key={i} className="text-right py-1 px-2" style={getFutureMonthStyle(i)}>
                     {days.toFixed(1)}
                   </td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
-                <td className="p-2.5 font-medium max-w-[220px]">Jours facturés</td>
-                <td className="text-right p-2.5">-</td>
+                <td className="py-1.5 px-2.5 font-medium max-w-[220px]">Jours facturés</td>
+                <td className="text-right py-1.5 px-2.5">-</td>
                 {metrics.totalDaysBilled.map((days, i) => (
-                  <td key={i} className="text-right p-2" style={getFutureMonthStyle(i)}>
+                  <td key={i} className="text-right py-1 px-2" style={getFutureMonthStyle(i)}>
                     {days.toFixed(1)}
                   </td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
-                <td className="p-2.5 font-medium max-w-[220px]">Absences</td>
-                <td className="text-right p-2.5">-</td>
+                <td className="py-1.5 px-2.5 font-medium max-w-[220px]">Absences</td>
+                <td className="text-right py-1.5 px-2.5">-</td>
                 {metrics.absenceDays.map((days, i) => (
-                  <td key={i} className="text-right p-2" style={getFutureMonthStyle(i)}>
+                  <td key={i} className="text-right py-1 px-2" style={getFutureMonthStyle(i)}>
                     {days > 0 ? days.toFixed(1) : '-'}
                   </td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
-                <td className="p-2.5 font-medium max-w-[220px]">Inter-contrat</td>
-                <td className="text-right p-2.5">-</td>
+                <td className="py-1.5 px-2.5 font-medium max-w-[220px]">Inter-contrat</td>
+                <td className="text-right py-1.5 px-2.5">-</td>
                 {metrics.intercontractDays.map((days, i) => (
-                  <td key={i} className="text-right p-2" style={getFutureMonthStyle(i)}>
+                  <td key={i} className="text-right py-1 px-2" style={getFutureMonthStyle(i)}>
                     {days.toFixed(1)}
                   </td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
-                <td className="p-2.5 font-medium max-w-[220px]">Taux de production</td>
-                <td className="text-right p-2.5">-</td>
+                <td className="py-1.5 px-2.5 font-medium max-w-[220px]">Taux de production</td>
+                <td className="text-right py-1.5 px-2.5">-</td>
                 {metrics.staffingRate.map((rate, i) => (
-                  <td key={i} className="text-right p-2" style={getFutureMonthStyle(i)}>
+                  <td key={i} className="text-right py-1 px-2" style={getFutureMonthStyle(i)}>
                     {rate.toFixed(1)}%
                   </td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
-                <td className="p-2.5 font-medium max-w-[220px]">Taux de facturation (hors pipe)</td>
-                <td className="text-right p-2.5">-</td>
+                <td className="py-1.5 px-2.5 font-medium max-w-[220px]">Taux de facturation (hors pipe)</td>
+                <td className="text-right py-1.5 px-2.5">-</td>
                 {metrics.billingRateWithoutPipe.map((rate, i) => (
-                  <td key={i} className="text-right p-2" style={getFutureMonthStyle(i)}>
+                  <td key={i} className="text-right py-1 px-2" style={getFutureMonthStyle(i)}>
                     {rate.toFixed(1)}%
                   </td>
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
-                <td className="p-2.5 font-medium max-w-[220px]">Taux de facturation (avec pipe)</td>
-                <td className="text-right p-2.5">-</td>
+                <td className="py-1.5 px-2.5 font-medium max-w-[220px]">Taux de facturation (avec pipe)</td>
+                <td className="text-right py-1.5 px-2.5">-</td>
                 {metrics.billingRateWithPipe.map((rate, i) => {
                   const isPastMonthValue = isPastMonth(i);
                   return (
-                    <td key={i} className={`text-right p-2`} style={getFutureMonthStyle(i)}>
+                    <td key={i} className={`text-right py-1 px-2`} style={getFutureMonthStyle(i)}>
                       {rate.toFixed(1)}%
                     </td>
                   );

@@ -346,20 +346,20 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
     <table className="w-full text-sm">
       <thead>
         <tr className="border-b">
-          <th className="text-left p-2.5">Missions / Absences</th>
-          <th className="text-right p-2.5">TJM</th>
+          <th className="text-left py-1.5 px-2.5">Missions / Absences</th>
+          <th className="text-right py-1.5 px-2.5">TJM</th>
           {months.map(month => (
-            <th key={month} className="text-right p-2.5">{month}</th>
+            <th key={month} className="text-right py-1.5 px-2.5">{month}</th>
           ))}
         </tr>
       </thead>
       <tbody>
           {/* Add Absences row */}
           <tr className="border-b bg-gray-50">
-          <td className="p-2.5 font-medium">Absences</td>
-          <td className="text-right p-2.5">-</td>
+          <td className="py-1.5 px-2.5 font-medium">Absences</td>
+          <td className="text-right py-1.5 px-2.5">-</td>
           {absenceDays.map((days, index) => (
-            <td key={index} className="text-right p-2.5">
+            <td key={index} className="text-right py-1.5 px-2.5">
               {days > 0 ? days : '-'}
             </td>
           ))}
@@ -368,29 +368,31 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
           const isPipeline = mission.status === 'pipeline';
           return (
             <tr key={mission.id} className={`border-b ${isPipeline ? 'bg-blue-50' : ''}`}>
-              <td className="p-2.5 max-w-[220px] break-words">
-                <div className="flex items-center gap-2">
+              <td className="py-1.5 px-2.5 max-w-[220px] break-words">
+                <div className="flex flex-col gap-1">
                   <span>{mission.mission.label}</span>
-                  {isPipeline && (
-                    <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-blue-100 text-blue-800">
-                      Pipeline
+                  <div className="flex gap-1 mt-0.5">
+                    {isPipeline && (
+                      <span className="px-1.5 py-0.5 text-[10px] font-medium rounded-full bg-blue-100 text-blue-800">
+                        Pipeline
+                      </span>
+                    )}
+                    <span className={`px-1.5 py-0.5 text-[10px] font-medium rounded-full ${
+                      mission.mission.type === 'billable' 
+                        ? 'bg-green-100 text-green-800' 
+                        : 'bg-gray-100 text-gray-800'
+                    }`}>
+                      {mission.mission.type === 'billable' ? 'Facturable' : 'Interne'}
                     </span>
-                  )}
-                  <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${
-                    mission.mission.type === 'billable' 
-                      ? 'bg-green-100 text-green-800' 
-                      : 'bg-gray-100 text-gray-800'
-                  }`}>
-                    {mission.mission.type === 'billable' ? 'Facturable' : 'Interne'}
-                  </span>
+                  </div>
                 </div>
               </td>
-              <td className="text-right p-2.5">{mission.mission.tjm}€</td>
+              <td className="text-right py-1.5 px-2.5">{mission.mission.tjm}€</td>
               {months.map((_, index) => {
                 const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
                 const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
                 return (
-                  <td key={monthStr} className="text-right p-2.5">
+                  <td key={monthStr} className="text-right py-1.5 px-2.5">
                     {days || '-'}
                   </td>
                 );
@@ -406,14 +408,14 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
         
         {/* Metrics rows */}
         <tr className="border-b hover:bg-gray-50">
-          <td className="p-2.5 font-medium">Jours ouvrés</td>
-          <td className="text-right p-2.5">-</td>
+          <td className="py-1.5 px-2.5 font-medium">Jours ouvrés</td>
+          <td className="text-right py-1.5 px-2.5">-</td>
           {workingDays.map((days, i) => (
-            <td key={i} className="text-right p-2.5">{days}</td>
+            <td key={i} className="text-right py-1.5 px-2.5">{days}</td>
           ))}
         </tr>
         <tr className="border-b hover:bg-gray-50">
-          <td className="p-2.5 font-medium">
+          <td className="py-1.5 px-2.5 font-medium">
             <div className="flex items-center gap-2">
               Jours déclarés
               <TooltipProvider>
@@ -429,53 +431,53 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
               </TooltipProvider>
             </div>
           </td>
-          <td className="text-right p-2.5">-</td>
+          <td className="text-right py-1.5 px-2.5">-</td>
           {totalDaysDeclared.map((days, i) => (
-            <td key={i} className="text-right p-2.5">{days.toFixed(1)}</td>
+            <td key={i} className="text-right py-1.5 px-2.5">{days.toFixed(1)}</td>
           ))}
         </tr>
         <tr className="border-b hover:bg-gray-50">
-          <td className="p-2.5 font-medium">Jours facturés</td>
-          <td className="text-right p-2.5">-</td>
+          <td className="py-1.5 px-2.5 font-medium">Jours facturés</td>
+          <td className="text-right py-1.5 px-2.5">-</td>
           {totalDaysBilled.map((days, i) => (
-            <td key={i} className="text-right p-2.5">{days.toFixed(1)}</td>
+            <td key={i} className="text-right py-1.5 px-2.5">{days.toFixed(1)}</td>
           ))}
         </tr>
         <tr className="border-b hover:bg-gray-50">
-          <td className="p-2.5 font-medium">Absences</td>
-          <td className="text-right p-2.5">-</td>
+          <td className="py-1.5 px-2.5 font-medium">Absences</td>
+          <td className="text-right py-1.5 px-2.5">-</td>
           {absenceDays.map((days, i) => (
-            <td key={i} className="text-right p-2.5">{days > 0 ? days.toFixed(1) : '-'}</td>
+            <td key={i} className="text-right py-1.5 px-2.5">{days > 0 ? days.toFixed(1) : '-'}</td>
           ))}
         </tr>
         <tr className="border-b hover:bg-gray-50">
-          <td className="p-2.5 font-medium">Inter-contrat</td>
-          <td className="text-right p-2.5">-</td>
+          <td className="py-1.5 px-2.5 font-medium">Inter-contrat</td>
+          <td className="text-right py-1.5 px-2.5">-</td>
           {intercontractDays.map((days, i) => (
-            <td key={i} className="text-right p-2.5">{days.toFixed(1)}</td>
+            <td key={i} className="text-right py-1.5 px-2.5">{days.toFixed(1)}</td>
           ))}
         </tr>
         <tr className="border-b hover:bg-gray-50">
-          <td className="p-2.5 font-medium">Taux de staffing</td>
-          <td className="text-right p-2.5">-</td>
+          <td className="py-1.5 px-2.5 font-medium">Taux de staffing</td>
+          <td className="text-right py-1.5 px-2.5">-</td>
           {staffingRate.map((rate, i) => (
-            <td key={i} className="text-right p-2.5">{rate.toFixed(1)}%</td>
+            <td key={i} className="text-right py-1.5 px-2.5">{rate.toFixed(1)}%</td>
           ))}
         </tr>
         <tr className="border-b hover:bg-gray-50">
-          <td className="p-2.5 font-medium">Taux de facturation (hors pipe)</td>
-          <td className="text-right p-2.5">-</td>
+          <td className="py-1.5 px-2.5 font-medium">Taux de facturation (hors pipe)</td>
+          <td className="text-right py-1.5 px-2.5">-</td>
           {billingRateWithoutPipe.map((rate, i) => (
-            <td key={i} className="text-right p-2.5">{rate.toFixed(1)}%</td>
+            <td key={i} className="text-right py-1.5 px-2.5">{rate.toFixed(1)}%</td>
           ))}
         </tr>
         <tr className="border-b hover:bg-gray-50">
-          <td className="p-2.5 font-medium">Taux de facturation (avec pipe)</td>
-          <td className="text-right p-2.5">-</td>
+          <td className="py-1.5 px-2.5 font-medium">Taux de facturation (avec pipe)</td>
+          <td className="text-right py-1.5 px-2.5">-</td>
           {billingRateWithPipe.map((rate, i) => {
             const isPastMonthValue = isPastMonth(i);
             return (
-              <td key={i} className="text-right p-2.5">
+              <td key={i} className="text-right py-1.5 px-2.5">
                 {rate.toFixed(1)}%
               </td>
             );
@@ -1671,12 +1673,12 @@ export function TeamForecastView({
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b">
-                  <th className="text-left p-2.5">Consultant</th>
-                  <th className="text-left p-2.5">Équipe</th>
-                  <th className="text-right p-2.5">Nb missions</th>
-                  <th className="text-right p-2.5">Absences</th>
+                  <th className="text-left py-1.5 px-2.5">Consultant</th>
+                  <th className="text-left py-1.5 px-2.5">Équipe</th>
+                  <th className="text-right py-1.5 px-2.5">Nb missions</th>
+                  <th className="text-right py-1.5 px-2.5">Absences</th>
                   <th 
-                    className="text-right p-2.5 cursor-pointer select-none"
+                    className="text-right py-1.5 px-2.5 cursor-pointer select-none"
                     onClick={() => handleSortClick('production')}
                   >
                     <div className="flex items-center justify-end gap-1">
@@ -1692,7 +1694,7 @@ export function TeamForecastView({
                     </div>
                   </th>
                   <th 
-                    className="text-right p-2.5 cursor-pointer select-none"
+                    className="text-right py-1.5 px-2.5 cursor-pointer select-none"
                     onClick={() => handleSortClick('invoicing')}
                   >
                     <div className="flex items-center justify-end gap-1">
@@ -1708,7 +1710,7 @@ export function TeamForecastView({
                     </div>
                   </th>
                   <th 
-                    className="text-right p-2.5 cursor-pointer select-none"
+                    className="text-right py-1.5 px-2.5 cursor-pointer select-none"
                     onClick={() => handleSortClick('invoicingPipe')}
                   >
                     <div className="flex items-center justify-end gap-1">
@@ -1739,19 +1741,19 @@ export function TeamForecastView({
                       className="border-b hover:bg-gray-50 cursor-pointer"
                       onClick={() => handleConsultantClick(consultant)}
                     >
-                      <td className="p-2.5">
+                      <td className="py-1.5 px-2.5">
                         <div className="flex items-center gap-2">
                           {consultant.full_name}
                         </div>
                       </td>
-                      <td className="p-2.5 capitalize">
+                      <td className="py-1.5 px-2.5 capitalize">
                         {consultant.team || 'Sans équipe'}
                       </td>
-                      <td className="text-right p-2.5">{missionsCount}</td>
-                      <td className="text-right p-2.5">{(absenceDays).toFixed(1)}</td>
-                      <td className="text-right p-2.5">{(productionRates[consultantStringId] || 0).toFixed(1)}%</td>
-                      <td className="text-right p-2.5">{(invoicingRatesExclPipe[consultantStringId] || 0).toFixed(1)}%</td>
-                      <td className="text-right p-2.5">{(invoicingRatesInclPipe[consultantStringId] || 0).toFixed(1)}%</td>
+                      <td className="text-right py-1.5 px-2.5">{missionsCount}</td>
+                      <td className="text-right py-1.5 px-2.5">{(absenceDays).toFixed(1)}</td>
+                      <td className="text-right py-1.5 px-2.5">{(productionRates[consultantStringId] || 0).toFixed(1)}%</td>
+                      <td className="text-right py-1.5 px-2.5">{(invoicingRatesExclPipe[consultantStringId] || 0).toFixed(1)}%</td>
+                      <td className="text-right py-1.5 px-2.5">{(invoicingRatesInclPipe[consultantStringId] || 0).toFixed(1)}%</td>
                     </tr>
                   );
                 })}
@@ -1774,11 +1776,11 @@ export function TeamForecastView({
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b">
-                      <th className="text-left p-2.5">Consultant</th>
-                      <th className="text-right p-2.5">Nb missions</th>
-                      <th className="text-right p-2.5">Absences</th>
+                      <th className="text-left py-1.5 px-2.5">Consultant</th>
+                      <th className="text-right py-1.5 px-2.5">Nb missions</th>
+                      <th className="text-right py-1.5 px-2.5">Absences</th>
                       <th 
-                        className="text-right p-2.5 cursor-pointer select-none"
+                        className="text-right py-1.5 px-2.5 cursor-pointer select-none"
                         onClick={() => handleSortClick('production')}
                       >
                         <div className="flex items-center justify-end gap-1">
@@ -1794,7 +1796,7 @@ export function TeamForecastView({
                         </div>
                       </th>
                       <th 
-                        className="text-right p-2.5 cursor-pointer select-none"
+                        className="text-right py-1.5 px-2.5 cursor-pointer select-none"
                         onClick={() => handleSortClick('invoicing')}
                       >
                         <div className="flex items-center justify-end gap-1">
@@ -1810,7 +1812,7 @@ export function TeamForecastView({
                         </div>
                       </th>
                       <th 
-                        className="text-right p-2.5 cursor-pointer select-none"
+                        className="text-right py-1.5 px-2.5 cursor-pointer select-none"
                         onClick={() => handleSortClick('invoicingPipe')}
                       >
                         <div className="flex items-center justify-end gap-1">
@@ -1841,16 +1843,16 @@ export function TeamForecastView({
                           className="border-b hover:bg-gray-50 cursor-pointer"
                           onClick={() => handleConsultantClick(consultant)}
                         >
-                          <td className="p-2.5">
+                          <td className="py-1.5 px-2.5">
                             <div className="flex items-center gap-2">
                               {consultant.full_name}
                             </div>
                           </td>
-                          <td className="text-right p-2.5">{missionsCount}</td>
-                          <td className="text-right p-2.5">{(absenceDays).toFixed(1)}</td>
-                          <td className="text-right p-2.5">{(productionRates[consultantStringId] || 0).toFixed(1)}%</td>
-                          <td className="text-right p-2.5">{(invoicingRatesExclPipe[consultantStringId] || 0).toFixed(1)}%</td>
-                          <td className="text-right p-2.5">{(invoicingRatesInclPipe[consultantStringId] || 0).toFixed(1)}%</td>
+                          <td className="text-right py-1.5 px-2.5">{missionsCount}</td>
+                          <td className="text-right py-1.5 px-2.5">{(absenceDays).toFixed(1)}</td>
+                          <td className="text-right py-1.5 px-2.5">{(productionRates[consultantStringId] || 0).toFixed(1)}%</td>
+                          <td className="text-right py-1.5 px-2.5">{(invoicingRatesExclPipe[consultantStringId] || 0).toFixed(1)}%</td>
+                          <td className="text-right py-1.5 px-2.5">{(invoicingRatesInclPipe[consultantStringId] || 0).toFixed(1)}%</td>
                         </tr>
                       );
                     })}
