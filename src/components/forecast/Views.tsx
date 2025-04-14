@@ -8,6 +8,8 @@ import { ConsultantDetailsModal } from "./ConsultantDetailsModal";
 import { supabase } from "@/integrations/supabase/client";
 import { useForecastData } from "@/hooks/useForecastData";
 import { getWorkingDaysInMonth } from "@/lib/utils/holidays";
+import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
+import { Info } from "lucide-react";
 
 interface Mission {
   id: string;
@@ -185,9 +187,21 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
            (year > currentDate.getFullYear());
   };
   
-  // Calculate total days declared per month (all missions)
-  const totalDaysDeclared = Array(12).fill(0).map((_, index) => {
-    const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+  // Calculate total days declared per month
+  const totalDaysDeclared = months.map((_, i) => {
+    const monthStr = `${year}-${String(i + 1).padStart(2, '0')}`;
+    
+    // For past months, exclude pipeline missions for all views
+    if (isPastMonth(i)) {
+      return missionsForCalculations
+        .filter(mission => mission.status !== 'pipeline')
+        .reduce((total, mission) => {
+          const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+          return total + days;
+        }, 0);
+    } 
+    
+    // For future months, include all missions including pipeline
     return missionsForCalculations.reduce((total, mission) => {
       const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
       return total + days;
@@ -399,7 +413,22 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
           ))}
         </tr>
         <tr className="border-b hover:bg-gray-50">
-          <td className="p-2.5 font-medium">Jours déclarés</td>
+          <td className="p-2.5 font-medium">
+            <div className="flex items-center gap-2">
+              Jours déclarés
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger>
+                    <Info className="h-4 w-4 text-muted-foreground" />
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <p>Utilise les jours réels du CRA pour les mois passés, et les jours prévus pour les mois futurs.</p>
+                    <p>Les jours en pipe sont exclus pour les mois passés mais inclus pour les mois futurs.</p>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            </div>
+          </td>
           <td className="text-right p-2.5">-</td>
           {totalDaysDeclared.map((days, i) => (
             <td key={i} className="text-right p-2.5">{days.toFixed(1)}</td>

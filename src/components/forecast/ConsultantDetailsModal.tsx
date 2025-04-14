@@ -4,6 +4,8 @@ import React, { useEffect, useState } from "react";
 import { useAbsences } from "@/hooks/useAbsences";
 import { getWorkingDaysInMonth } from "@/lib/utils/holidays";
 import { supabase } from "@/integrations/supabase/client";
+import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
+import { Info } from "lucide-react";
 
 // Extended interface to ensure status is one of our specific types
 interface ExtendedMissionConsultant extends Omit<MissionConsultant, 'status'> {
@@ -637,7 +639,22 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
-                <td className="p-2.5 font-medium max-w-[220px]">Jours déclarés</td>
+                <td className="p-2.5 font-medium max-w-[220px]">
+                  <div className="flex items-center gap-2">
+                    Jours déclarés
+                    <TooltipProvider>
+                      <Tooltip>
+                        <TooltipTrigger>
+                          <Info className="h-4 w-4 text-muted-foreground" />
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          <p>Utilise les jours réels du CRA pour les mois passés, et les jours prévus pour les mois futurs.</p>
+                          <p>Les jours en pipe sont exclus pour les mois passés mais inclus pour les mois futurs.</p>
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                  </div>
+                </td>
                 <td className="text-right p-2.5">-</td>
                 {metrics.totalDaysDeclared.map((days, i) => (
                   <td key={i} className="text-right p-2" style={getFutureMonthStyle(i)}>
