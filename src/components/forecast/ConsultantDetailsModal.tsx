@@ -642,10 +642,12 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                 <td className="p-2.5 font-medium max-w-[220px]">
                   <div className="flex items-center gap-2">
                     Jours déclarés
-                    <TooltipProvider>
-                      <Tooltip>
-                        <TooltipTrigger>
-                          <Info className="h-4 w-4 text-muted-foreground" />
+                    <TooltipProvider delayDuration={300}>
+                      <Tooltip defaultOpen={false}>
+                        <TooltipTrigger asChild>
+                          <button type="button" className="cursor-help">
+                            <Info className="h-4 w-4 text-muted-foreground" />
+                          </button>
                         </TooltipTrigger>
                         <TooltipContent>
                           <p>Utilise les jours réels du CRA pour les mois passés, et les jours prévus pour les mois futurs.</p>
