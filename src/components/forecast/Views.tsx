@@ -1198,66 +1198,37 @@ export function TeamForecastView({
                   return;
                 }
                 
+                // Check if this is a past period
+                const isPastPeriod = (() => {
+                  const currentDate = new Date();
+                  const currentYear = currentDate.getFullYear();
+                  const currentMonth = currentDate.getMonth() + 1; // Make 1-indexed
+                  
+                  return (year < currentYear) || 
+                        (year === currentYear && 
+                          (selectedMonth === 0 || selectedMonth < currentMonth));
+                })();
+                
+                const isCurrentOrFutureMonth = !isPastPeriod;
+                
                 // Add to total days declared (all missions except internal pipeline)
                 totalMissionDays += missionDays;
                 
                 // Add to billable days only if mission is billable
                 if (mission.mission.type === 'billable') {
-                  // Include all billable missions (with pipeline) in this calculation
-                  totalBillableDaysWithPipe += missionDays;
-                  
-                  // Non-pipeline billable missions
-                  if (missionWithStatus.status !== 'pipeline') {
+                  // For pipeline missions, only include in the "with pipe" calculation for current/future months
+                  if (missionWithStatus.status === 'pipeline') {
+                    // Only include pipeline days for current/future months
+                    if (isCurrentOrFutureMonth) {
+                      totalBillableDaysWithPipe += missionDays;
+                    }
+                  } else {
+                    // For non-pipeline missions, always include in both calculations
+                    totalBillableDaysWithPipe += missionDays;
                     totalDaysBilled += missionDays;
                   }
                 }
               });
-              
-              // If no CRA data for specific missions, fall back to mission allocations
-              if (totalMissionDays === 0) {
-                consultant.missions.forEach(mission => {
-                  // Type assertion for mission with status
-                  const missionWithStatus = mission as MissionConsultant & { status?: 'pipeline' | 'signed' | 'completed' };
-                  
-                  let missionDays = 0;
-                  
-                  // Sum up days for the selected period from mission allocations
-                  if (selectedMonth > 0) {
-                    // For specific month
-                    const monthStr = `${year}-${String(selectedMonth).padStart(2, '0')}`;
-                    const monthData = mission.monthly_days.find(md => md.month === monthStr);
-                    if (monthData) {
-                      missionDays = monthData.days;
-                    }
-                  } else {
-                    // For whole year
-                    mission.monthly_days.forEach(md => {
-                      if (md.month.startsWith(`${year}-`)) {
-                        missionDays += md.days;
-                      }
-                    });
-                  }
-                  
-                  // Skip pipeline missions for internal projects
-                  if (mission.mission.type === 'internal' && missionWithStatus.status === 'pipeline') {
-                    return;
-                  }
-                  
-                  // Add to total days declared (all missions except internal pipeline)
-                  totalMissionDays += missionDays;
-                  
-                  // Add to billable days only if mission is billable
-                  if (mission.mission.type === 'billable') {
-                    // Include all billable missions (with pipeline) in this calculation
-                    totalBillableDaysWithPipe += missionDays;
-                    
-                    // Non-pipeline billable missions
-                    if (missionWithStatus.status !== 'pipeline') {
-                      totalDaysBilled += missionDays;
-                    }
-                  }
-                });
-              }
               
               // Calculate invoicing rates (use adjusted working days for these)
               if (adjustedWorkingDays > 0) {
@@ -1358,9 +1329,11 @@ export function TeamForecastView({
                   totalBillableDays += missionDays;
                 }
                 
-                // All billable missions including pipeline
+                // All billable missions including pipeline - but only for current/future months
                 if (mission.mission.type === 'billable') {
-                  totalBillableDaysWithPipe += missionDays;
+                  if (isCurrentOrFutureMonth || (isPastPeriod && missionWithStatus.status !== 'pipeline')) {
+                    totalBillableDaysWithPipe += missionDays;
+                  }
                 }
               });
               
@@ -1392,7 +1365,7 @@ export function TeamForecastView({
                 ? (totalBillableDays / adjustedWorkingDays) * 100
                 : 0;
               
-              // Including pipeline (all billable missions including pipeline)
+              // Including pipeline (all billable missions including pipeline, but only for current/future)
               invoicingRatesInclPipe[consultantId] = adjustedWorkingDays > 0
                 ? (totalBillableDaysWithPipe / adjustedWorkingDays) * 100
                 : 0;
