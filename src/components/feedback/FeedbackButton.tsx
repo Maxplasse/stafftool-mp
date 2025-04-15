@@ -1,5 +1,7 @@
 import { useState, useRef, FC, useEffect } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogHeader, DialogTitle, DialogPortal, DialogOverlay } from '@/components/ui/dialog';
+import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { cn } from "@/lib/utils";
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
@@ -7,6 +9,30 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import html2canvas from 'html2canvas';
 import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
+import * as React from 'react';
+
+// Custom DialogContent without the close button
+const DialogContentWithoutCloseButton = React.forwardRef<
+  React.ElementRef<typeof DialogPrimitive.Content>,
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
+>(({ className, children, ...props }, ref) => (
+  <DialogPortal>
+    <DialogOverlay />
+    <DialogPrimitive.Content
+      ref={ref}
+      className={cn(
+        "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-lg",
+        className
+      )}
+      {...props}
+    >
+      {children}
+      {/* No close button here */}
+    </DialogPrimitive.Content>
+  </DialogPortal>
+));
+DialogContentWithoutCloseButton.displayName = DialogPrimitive.Content.displayName;
 
 // Airtable configuration from environment variables
 const AIRTABLE_BASE_ID = import.meta.env.VITE_AIRTABLE_BASE_ID;
@@ -25,10 +51,70 @@ const FeedbackButton: FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCapturing, setIsCapturing] = useState(false);
   const [screenshotData, setScreenshotData] = useState<string | null>(null);
+  const [isFeedbackMode, setIsFeedbackMode] = useState(false);
   const selectionBoxRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const { toast } = useToast();
   const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+
+  // Add a style element to hide the close button when component mounts
+  useEffect(() => {
+    const style = document.createElement('style');
+    style.innerHTML = `
+      [role="dialog"] > button[data-state] {
+        display: none !important;
+      }
+    `;
+    document.head.appendChild(style);
+    
+    return () => {
+      if (document.head.contains(style)) {
+        document.head.removeChild(style);
+      }
+    };
+  }, []);
+
+  // Check if URL contains /feedback
+  useEffect(() => {
+    const checkFeedbackMode = () => {
+      setIsFeedbackMode(window.location.pathname.includes('/feedback') || isOpen);
+    };
+    
+    checkFeedbackMode();
+    
+    // Listen for navigation events
+    window.addEventListener('popstate', checkFeedbackMode);
+    
+    return () => {
+      window.removeEventListener('popstate', checkFeedbackMode);
+    };
+  }, [isOpen]);
+
+  // Functions for URL manipulation on hover
+  const handleMouseEnter = () => {
+    if (!window.location.pathname.includes('/feedback')) {
+      const newUrl = window.location.pathname + (window.location.pathname.endsWith('/') ? '' : '/') + 'feedback' + window.location.search;
+      window.history.replaceState({}, '', newUrl);
+    }
+  };
+
+  const handleMouseLeave = () => {
+    if (window.location.pathname.includes('/feedback') && !isOpen) {
+      const newUrl = window.location.pathname.replace('/feedback', '') + window.location.search;
+      window.history.replaceState({}, '', newUrl);
+    }
+  };
+
+  const exitFeedbackMode = () => {
+    if (window.location.pathname.includes('/feedback')) {
+      const newUrl = window.location.pathname.replace('/feedback', '') + window.location.search;
+      window.history.replaceState({}, '', newUrl);
+    }
+    setIsFeedbackMode(false);
+    if (isOpen) {
+      handleClose();
+    }
+  };
 
   // Use a global click handler to capture clicks on modals
   useEffect(() => {
@@ -62,6 +148,12 @@ const FeedbackButton: FC = () => {
           e.stopImmediatePropagation();
         }
         
+        // Add /feedback to the URL if it's not there
+        if (!window.location.pathname.includes('/feedback')) {
+          const newUrl = window.location.pathname + (window.location.pathname.endsWith('/') ? '' : '/') + 'feedback' + window.location.search;
+          window.history.replaceState({}, '', newUrl);
+        }
+        
         // Trigger the feedback dialog
         setIsOpen(true);
         
@@ -79,10 +171,18 @@ const FeedbackButton: FC = () => {
   }, []);
 
   const handleOpen = () => {
+    // Add /feedback to the URL if it's not there
+    if (!window.location.pathname.includes('/feedback')) {
+      const newUrl = window.location.pathname + (window.location.pathname.endsWith('/') ? '' : '/') + 'feedback' + window.location.search;
+      window.history.replaceState({}, '', newUrl);
+    }
     setIsOpen(true);
+    setIsFeedbackMode(true);
   };
 
   const handleClose = () => {
+    // No need to modify URL here as it's now handled in the Dialog's onOpenChange
+    
     setIsOpen(false);
     // Reset form
     setStep('type');
@@ -91,6 +191,7 @@ const FeedbackButton: FC = () => {
     setFeedback('');
     setBugSeverity('');
     setScreenshotData(null);
+    setIsFeedbackMode(false);
     if (selectionBoxRef.current && selectionBoxRef.current.parentNode) {
       selectionBoxRef.current.parentNode.removeChild(selectionBoxRef.current);
       selectionBoxRef.current = null;
@@ -383,6 +484,12 @@ const FeedbackButton: FC = () => {
       // Send to Airtable
       await sendToAirtable(feedbackData);
 
+      // Remove /feedback from URL immediately after successful submission
+      if (window.location.pathname.includes('/feedback')) {
+        const newUrl = window.location.pathname.replace('/feedback', '') + window.location.search;
+        window.history.replaceState({}, '', newUrl);
+      }
+
       toast({
         title: 'Merci pour votre feedback!',
         description: 'Votre feedback a été envoyé avec succès.'
@@ -422,6 +529,8 @@ const FeedbackButton: FC = () => {
               e.stopPropagation();
               handleOpen();
             }}
+            onMouseEnter={handleMouseEnter}
+            onMouseLeave={handleMouseLeave}
             style={{ 
               backgroundColor: '#F44242',
               marginRight: '14px'
@@ -429,15 +538,33 @@ const FeedbackButton: FC = () => {
           >
             Feedback
           </button>
+          
+          {isFeedbackMode && (
+            <button
+              className="fixed top-4 right-4 bg-red-500 text-white rounded-full w-10 h-10 flex items-center justify-center cursor-pointer shadow-lg pointer-events-auto z-[100000] hover:bg-red-600"
+              onClick={exitFeedbackMode}
+              title="Exit feedback mode"
+            >
+              <span className="text-xl font-bold">✕</span>
+            </button>
+          )}
         </div>,
         document.body
       )}
 
       {isOpen && (
         <Dialog open={isOpen} onOpenChange={(open) => {
-          if (!open) handleClose();
+          if (!open) {
+            // Remove /feedback from URL when closing the dialog
+            if (window.location.pathname.includes('/feedback')) {
+              const newUrl = window.location.pathname.replace('/feedback', '') + window.location.search;
+              window.history.replaceState({}, '', newUrl);
+              setIsFeedbackMode(false);
+            }
+            handleClose();
+          }
         }}>
-          <DialogContent className="sm:max-w-md">
+          <DialogContentWithoutCloseButton className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>
                 {step === 'type' 
@@ -550,7 +677,14 @@ const FeedbackButton: FC = () => {
                 )}
 
                 <div className="flex justify-end gap-2 pt-4">
-                  <Button variant="outline" onClick={handleClose}>
+                  <Button variant="outline" onClick={() => {
+                    // Remove /feedback from URL when canceling
+                    if (window.location.pathname.includes('/feedback')) {
+                      const newUrl = window.location.pathname.replace('/feedback', '') + window.location.search;
+                      window.history.replaceState({}, '', newUrl);
+                    }
+                    handleClose();
+                  }}>
                     Annuler
                   </Button>
                   <Button 
@@ -567,7 +701,7 @@ const FeedbackButton: FC = () => {
                 </div>
               </div>
             )}
-          </DialogContent>
+          </DialogContentWithoutCloseButton>
         </Dialog>
       )}
     </>
