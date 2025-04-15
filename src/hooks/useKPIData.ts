@@ -511,65 +511,6 @@ export function useKPIData(teamId: string | null, year: number) {
           };
         });
 
-        // Then calculate TJM using billable days (excluding internal missions)
-        const monthlyTJM = monthlyCAVA.map((revenue, index) => {
-          const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-          
-          // Sum billable days (excluding internal missions and pipeline)
-          const billableDays = missionsData
-            .filter(mission => {
-              // Skip if not the right team
-              if (teamName && mission.profiles?.team !== teamName) {
-                return false;
-              }
-              // Skip internal missions and pipeline
-              if (mission.mission?.type === 'internal' || mission.status === 'pipeline') {
-                return false;
-              }
-              return true;
-            })
-            .reduce((total, mission) => {
-              const monthlyDays = typeof mission.monthly_days === 'string' 
-                ? JSON.parse(mission.monthly_days) 
-                : mission.monthly_days;
-              return total + (monthlyDays
-                ?.filter(md => md.month === monthStr)
-                ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
-            }, 0);
-
-          return billableDays > 0 ? Math.round(revenue / billableDays) : 0;
-        });
-
-        // Similarly for yearly TJM
-        const yearlyBillableDays = missionsData
-          .filter(mission => {
-            // Skip if not the right team
-            if (teamName && mission.profiles?.team !== teamName) {
-              return false;
-            }
-            // Skip internal missions and pipeline
-            if (mission.mission?.type === 'internal' || mission.status === 'pipeline') {
-              return false;
-            }
-            return true;
-          })
-          .reduce((total, mission) => {
-            const monthlyDays = typeof mission.monthly_days === 'string' 
-              ? JSON.parse(mission.monthly_days) 
-              : mission.monthly_days;
-
-            // Sum all days for this year
-            const yearDays = monthlyDays
-              ?.filter(md => md.month.startsWith(year.toString()))
-              ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0;
-
-            return total + yearDays;
-          }, 0);
-
-        const yearlyTJM = yearlyBillableDays > 0 
-          ? Math.round(CAVAYearTotal / yearlyBillableDays)
-          : 0;
-
         // Calculate varCum /cibleCA (cumulative variance from target)
         let cumulativeVariance = 0;
         const varCum = monthlyRates.map((rate, index) => {
@@ -639,6 +580,131 @@ export function useKPIData(teamId: string | null, year: number) {
         
         console.log('Monthly raw pipeline revenue:', monthlyPipelineRevenue);
         
+        // Then calculate TJM using billable days (excluding internal missions)
+        const monthlyTJM = monthlyCAVA.map((revenue, index) => {
+          const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+          
+          // Get full pipeline revenue for this month (before weighting)
+          const pipelineRevenue = monthlyPipelineRevenue[index] || 0;
+          
+          // Sum billable days (excluding internal missions and pipeline)
+          const billableDays = missionsData
+            .filter(mission => {
+              // Skip if not the right team
+              if (teamName && mission.profiles?.team !== teamName) {
+                return false;
+              }
+              // Skip internal missions and pipeline
+              if (mission.mission?.type === 'internal' || mission.status === 'pipeline') {
+                return false;
+              }
+              return true;
+            })
+            .reduce((total, mission) => {
+              const monthlyDays = typeof mission.monthly_days === 'string' 
+                ? JSON.parse(mission.monthly_days) 
+                : mission.monthly_days;
+              return total + (monthlyDays
+                ?.filter(md => md.month === monthStr)
+                ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
+            }, 0);
+          
+          // Sum pipeline days
+          const pipelineDays = missionsData
+            .filter(mission => {
+              // Skip if not the right team
+              if (teamName && mission.profiles?.team !== teamName) {
+                return false;
+              }
+              // Only include pipeline missions
+              if (mission.status !== 'pipeline') {
+                return false;
+              }
+              return true;
+            })
+            .reduce((total, mission) => {
+              const monthlyDays = typeof mission.monthly_days === 'string' 
+                ? JSON.parse(mission.monthly_days) 
+                : mission.monthly_days;
+              return total + (monthlyDays
+                ?.filter(md => md.month === monthStr)
+                ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0);
+            }, 0);
+          
+          // Calculate total billable days including pipeline
+          const totalBillableDays = billableDays + pipelineDays;
+          
+          // Calculate TJM based on total revenue (CA + full pipeline) and total billable days
+          const totalRevenue = revenue + pipelineRevenue;
+          
+          return totalBillableDays > 0 ? Math.round(totalRevenue / totalBillableDays) : 0;
+        });
+
+        // Similarly for yearly TJM
+        const yearlyBillableDays = missionsData
+          .filter(mission => {
+            // Skip if not the right team
+            if (teamName && mission.profiles?.team !== teamName) {
+              return false;
+            }
+            // Skip internal missions and pipeline
+            if (mission.mission?.type === 'internal' || mission.status === 'pipeline') {
+              return false;
+            }
+            return true;
+          })
+          .reduce((total, mission) => {
+            const monthlyDays = typeof mission.monthly_days === 'string' 
+              ? JSON.parse(mission.monthly_days) 
+              : mission.monthly_days;
+
+            // Sum all days for this year
+            const yearDays = monthlyDays
+              ?.filter(md => md.month.startsWith(year.toString()))
+              ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0;
+
+            return total + yearDays;
+          }, 0);
+          
+        // Sum yearly pipeline days
+        const yearlyPipelineDays = missionsData
+          .filter(mission => {
+            // Skip if not the right team
+            if (teamName && mission.profiles?.team !== teamName) {
+              return false;
+            }
+            // Only include pipeline missions
+            if (mission.status !== 'pipeline') {
+              return false;
+            }
+            return true;
+          })
+          .reduce((total, mission) => {
+            const monthlyDays = typeof mission.monthly_days === 'string'
+              ? JSON.parse(mission.monthly_days)
+              : mission.monthly_days;
+
+            // Sum all days for this year
+            const yearDays = monthlyDays
+              ?.filter(md => md.month.startsWith(year.toString()))
+              ?.reduce((sum, md) => sum + parseFloat(String(md.days)), 0) || 0;
+
+            return total + yearDays;
+          }, 0);
+          
+        // Calculate yearly pipeline revenue (before weighting)
+        const yearlyPipelineRevenue = monthlyPipelineRevenue.reduce((sum, revenue) => sum + revenue, 0);
+        
+        // Calculate total billable days including pipeline
+        const totalYearlyBillableDays = yearlyBillableDays + yearlyPipelineDays;
+        
+        // Calculate TJM based on total revenue (CA + full pipeline) and total billable days
+        const totalYearlyRevenue = CAVAYearTotal + yearlyPipelineRevenue;
+
+        const yearlyTJM = totalYearlyBillableDays > 0 
+          ? Math.round(totalYearlyRevenue / totalYearlyBillableDays)
+          : 0;
+          
         // Apply weighting factor and convert to thousands (k€)
         const weight = 0.8; // Pipeline weighting factor
         const pipePondere = monthlyPipelineRevenue.map((revenue, index) => {
@@ -646,12 +712,6 @@ export function useKPIData(teamId: string | null, year: number) {
           console.log(`Month ${index + 1}: Raw=${revenue}€, Weighted=${revenue * weight}€, Final=${weightedValue}k€`);
           return weightedValue;
         });
-        
-        // Calculate the yearly total for pipe pondere
-        const pipePondereYearly = pipePondere.reduce((sum, val) => sum + val, 0);
-
-        console.log('Final pipePondere values (k€):', pipePondere);
-        console.log('==== END PIPELINE CALCULATION DEBUG ====');
 
         // Calculate CA + PipeP
         console.log('==== CA + PIPE CALCULATION DEBUG ====');
@@ -668,7 +728,7 @@ export function useKPIData(teamId: string | null, year: number) {
         // Calculate yearly totals
         const CAVAInK = Math.round(CAVAYearTotal / 1000); // CAVA in thousands
         const caPlusPipePYearly = caPlusPipeP.reduce((sum, val) => sum + val, 0);
-        const yearlyTotalInK = CAVAInK + pipePondereYearly; // Total in thousands
+        const yearlyTotalInK = CAVAInK + pipePondere.reduce((sum, val) => sum + val, 0); // Total in thousands
         const yearlyTotalInEuros = yearlyTotalInK * 1000; // Convert back to euros
         
         // For yearly variance, it's typically 0
@@ -697,7 +757,7 @@ export function useKPIData(teamId: string | null, year: number) {
         // Log yearly totals
         console.log('==== YEARLY TOTALS ====');
         console.log('Yearly CAVA:', CAVAYearTotal, '€ =', CAVAInK, 'k€');
-        console.log('Yearly Pipe Pondéré:', pipePondereYearly, 'k€');
+        console.log('Yearly Pipe Pondéré:', pipePondere.reduce((sum, val) => sum + val, 0), 'k€');
         console.log('Yearly CA + PipeP:', yearlyTotalInK, 'k€ =', yearlyTotalInEuros, '€');
         console.log('Yearly CA Cible:', CACibleYearTotal, '€');
         console.log('Yearly CA + PipeP %:', caPlusPipePPercentYearly, '%');
@@ -820,7 +880,7 @@ export function useKPIData(teamId: string | null, year: number) {
           tauxFacturationAvecPipe: [...monthlyRates.map(r => r.withPipe), yearlyRates.withPipe],
           tauxProd: [...monthlyRates.map(r => r.prod), yearlyRates.prod],
           varCum: [...varCum, varCumYearly],
-          pipePondere: [...pipePondere, pipePondereYearly],
+          pipePondere: [...pipePondere, pipePondere.reduce((sum, val) => sum + val, 0)],
           caPlusPipeP: [...caPlusPipeP, caPlusPipePYearly],
           caPlusPipePPercent: [...caPlusPipePPercent, caPlusPipePPercentYearly]
         };

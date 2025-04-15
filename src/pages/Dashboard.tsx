@@ -70,7 +70,7 @@ export default function Dashboard() {
   return (
     <GraphSelectionProvider>
       <Layout>
-        <div className="animate-fade-in space-y-8 p-6">
+        <div className="animate-fade-in space-y-8 p-6 overflow-x-hidden">
           <div className="flex items-center justify-between">
             <h1 className="text-2xl font-bold">Tableau de bord</h1>
             {activeTab === "kpi" && <CreateGraph />}

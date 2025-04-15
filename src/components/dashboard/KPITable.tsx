@@ -279,10 +279,77 @@ export function KPITable({ teamId, year }: KPITableProps) {
   };
 
   const renderMetricName = (name: string) => {
+    // Split long metric names to display on two lines
+    if (name === "Taux de facturation hors pipe") {
+      return (
+        <div className="flex flex-col">
+          <span>Taux de facturation</span>
+          <span>hors pipe</span>
+        </div>
+      );
+    }
+    if (name === "Taux de facturation avec pipe") {
+      return (
+        <div className="flex flex-col">
+          <span>Taux de facturation</span>
+          <span>avec pipe</span>
+        </div>
+      );
+    }
+    if (name === "varCum /cibleCA (en k€)") {
+      return (
+        <div className="flex flex-col">
+          <span>varCum /cibleCA</span>
+          <span>(en k€)</span>
+        </div>
+      );
+    }
+    if (name === "Pipe Pondéré (en k€)") {
+      return (
+        <div className="flex flex-col">
+          <span>Pipe Pondéré</span>
+          <span>(en k€)</span>
+        </div>
+      );
+    }
+    if (name === "TJM") {
+      return (
+        <div className="flex items-center gap-2">
+          <span className="font-medium">{name}</span>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger>
+                <InfoIcon className="h-4 w-4 text-muted-foreground" />
+              </TooltipTrigger>
+              <TooltipContent className="w-52">
+                <p>CA facturé / Jours facturés</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </div>
+      );
+    }
     if (name === "NB CR HA") {
       return (
         <div className="flex items-center gap-2">
           {name}
+        </div>
+      );
+    }
+    if (name === "Revenue par CLT") {
+      return (
+        <div className="flex items-center gap-2">
+          <span className="font-medium">{name}</span>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger>
+                <InfoIcon className="h-4 w-4 text-muted-foreground" />
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>CA facturé / (Nb collaborateurs réel)</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         </div>
       );
     }
@@ -371,13 +438,13 @@ export function KPITable({ teamId, year }: KPITableProps) {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border">
-        <Table>
+      <div className="rounded-lg border overflow-x-auto">
+        <Table className="w-full table-fixed">
           <TableHeader>
             <TableRow>
-              <TableHead>Recap</TableHead>
+              <TableHead className="w-[160px]">Recap</TableHead>
               {months.map((month) => (
-                <TableHead key={month} className="text-right">
+                <TableHead key={month} className="text-right px-2 w-[60px]">
                   {month}
                 </TableHead>
               ))}
@@ -408,7 +475,7 @@ export function KPITable({ teamId, year }: KPITableProps) {
                     </div>
                   </TableCell>
                   {Array(13).fill(null).map((_, i) => (
-                    <TableCell key={i} />
+                    <TableCell key={i} className="px-2" />
                   ))}
                 </TableRow>
                 {expandedGroups.includes(group.title) && group.metrics.map((metric) => (
@@ -421,14 +488,55 @@ export function KPITable({ teamId, year }: KPITableProps) {
                     `}
                     onClick={() => isSelecting && handleRowSelection(metric.name)}
                   >
-                    <TableCell className="pl-8">
+                    <TableCell className="pl-8 truncate">
                       {renderMetricName(metric.name)}
                     </TableCell>
                     {metric.values.map((value, i) => (
-                      <TableCell key={i} className="text-right">
+                      <TableCell 
+                        key={i} 
+                        className="text-right px-2 text-sm"
+                      >
                         {(metric.name === "varCum /cibleCA (en k€)" && i === metric.values.length - 1) 
                          ? "-" 
-                         : React.isValidElement(formatValue(value, metric.name)) 
+                         : metric.name === "TJM" ? (
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger className="cursor-help w-full text-right">
+                                  {formatValue(value, metric.name)}
+                                </TooltipTrigger>
+                                <TooltipContent side="top" className="p-2 bg-[#443F95] text-white">
+                                  <div className="text-xs">
+                                    {i < 12 ? (
+                                      <>
+                                        <div className="font-bold mb-1">TJM {months[i]}</div>
+                                        <div>CA: {(kpiData?.cava?.[i] || 0).toLocaleString()}€</div>
+                                        <div>Pipe: {((kpiData?.pipePondere?.[i] || 0) * 1000).toLocaleString()}€</div>
+                                        <div>Jours facturés: {Math.round((kpiData?.cava?.[i] || 0) / (value as number))}</div>
+                                        <div>Jours facturés (avec pipe): {Math.round(((kpiData?.cava?.[i] || 0) + ((kpiData?.pipePondere?.[i] || 0) * 1000)) / (value as number))}</div>
+                                        <div className="mt-1 pt-1 border-t border-gray-600">
+                                          <span className="font-bold">Calcul TJM actuel:</span> {((kpiData?.cava?.[i] || 0) + ((kpiData?.pipePondere?.[i] || 0) * 1000)).toLocaleString()}€ ÷ {Math.round(((kpiData?.cava?.[i] || 0) + ((kpiData?.pipePondere?.[i] || 0) * 1000)) / (value as number))} = {value}€
+                                        </div>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <div className="font-bold">Total annuel</div>
+                                        <div>CA: {(kpiData?.cava?.[12] || 0).toLocaleString()}€</div>
+                                        <div>Pipe: {((kpiData?.pipePondere?.[12] || 0) * 1000).toLocaleString()}€</div>
+                                        <div>Jours facturés total: {Math.round((kpiData?.cava?.[12] || 0) / (value as number))}</div>
+                                        <div>Jours facturés total (avec pipe): {Math.round(((kpiData?.cava?.[12] || 0) + ((kpiData?.pipePondere?.[12] || 0) * 1000)) / (value as number))}</div>
+                                        <div className="mt-1 pt-1 border-t border-gray-600">
+                                          <span className="font-bold">Calcul TJM actuel:</span> {((kpiData?.cava?.[12] || 0) + ((kpiData?.pipePondere?.[12] || 0) * 1000)).toLocaleString()}€ ÷ {Math.round(((kpiData?.cava?.[12] || 0) + ((kpiData?.pipePondere?.[12] || 0) * 1000)) / (value as number))} = {value}€
+                                        </div>
+                                        <div className="mt-1">
+                                          <span className="font-bold">Note:</span> Le TJM est calculé en incluant le revenu du pipe complet (non pondéré à 0.8%).
+                                        </div>
+                                      </>
+                                    )}
+                                  </div>
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          ) : React.isValidElement(formatValue(value, metric.name)) 
                            ? formatValue(value, metric.name)
                            : formatValue(value, metric.name)}
                       </TableCell>
