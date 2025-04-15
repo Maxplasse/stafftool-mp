@@ -28,6 +28,12 @@ interface Props {
   form: UseFormReturn<MissionFormValues>;
 }
 
+interface Profile {
+  id: string;
+  full_name: string;
+  tjm?: number;
+}
+
 export function MissionConsultants({ form }: Props) {
   // UI states
   const [consultantOpen, setConsultantOpen] = React.useState(false);
@@ -48,32 +54,33 @@ export function MissionConsultants({ form }: Props) {
     };
   }, []);
 
-  const { data: consultants = [], isLoading } = useQuery({
-    queryKey: ["consultants"],
+  // Fetch all profiles exactly like in MissionClientManager
+  const { data: roleUsers = [], isLoading } = useQuery({
+    queryKey: ["profiles"],
     queryFn: async () => {
-      const { data: profilesWithRoles, error } = await supabase
+      const { data, error } = await supabase
         .from("profiles")
         .select(`
           id,
           full_name,
-          tjm,
-          user_roles!inner (
-            role
-          )
+          tjm
         `)
-        .in('user_roles.role', ['consultant', 'manager']);
+        .order('full_name');
       
       if (error) throw error;
-
-      return (profilesWithRoles || [])
-        .filter(profile => profile && profile.id && profile.full_name)
-        .map(profile => ({
-          id: profile.id,
-          full_name: profile.full_name,
-          tjm: profile.tjm || 0
-        }));
+      return data || [];
     },
   });
+
+  // Create profiles memo like in MissionClientManager
+  const profiles = React.useMemo<Profile[]>(() => 
+    roleUsers.map(profile => ({
+      id: profile.id,
+      full_name: profile.full_name || 'Utilisateur sans nom',
+      tjm: profile.tjm || 0
+    })),
+    [roleUsers]
+  );
 
   const selectedConsultants = form.watch('consultants') || [];
   const consultantDays = form.watch('consultant_days') || {};
@@ -100,7 +107,7 @@ export function MissionConsultants({ form }: Props) {
 
   const addConsultant = (consultantId: string) => {
     if (!selectedConsultants.includes(consultantId)) {
-      const consultant = consultants.find(c => c.id === consultantId);
+      const consultant = profiles.find(c => c.id === consultantId);
       form.setValue('consultants', [...selectedConsultants, consultantId]);
       form.setValue(`consultant_tjm.${consultantId}`, consultant?.tjm || 0);
     }
@@ -130,15 +137,15 @@ export function MissionConsultants({ form }: Props) {
   };
 
   // Filter out already selected consultants from the options
-  const availableConsultants = consultants.filter(
+  const availableConsultants = profiles.filter(
     c => !selectedConsultants.includes(c.id)
   );
   
-  // Filter consultants based on search
+  // Filter consultants based on search - use the same pattern as in MissionClientManager
   const filteredConsultants = React.useMemo(() => {
     if (!consultantSearch.trim()) return availableConsultants;
-    return availableConsultants.filter(consultant => 
-      consultant.full_name.toLowerCase().includes(consultantSearch.toLowerCase())
+    return availableConsultants.filter(profile => 
+      profile.full_name.toLowerCase().includes(consultantSearch.toLowerCase())
     );
   }, [availableConsultants, consultantSearch]);
 
@@ -148,6 +155,10 @@ export function MissionConsultants({ form }: Props) {
     const tjm = consultantTjm[consultantId] || 0;
     return days * tjm;
   };
+
+  if (isLoading) {
+    return <div>Chargement...</div>;
+  }
 
   return (
     <div className="space-y-4 p-[1px]">
@@ -183,20 +194,20 @@ export function MissionConsultants({ form }: Props) {
                     Aucun consultant trouvé
                   </div>
                 ) : (
-                  filteredConsultants.map((consultant) => (
+                  filteredConsultants.map((profile) => (
                     <div
-                      key={consultant.id}
+                      key={profile.id}
                       className={cn(
                         "flex cursor-pointer items-center rounded-md px-2 py-1.5 text-sm",
                         "hover:bg-gray-100"
                       )}
                       onClick={() => {
-                        addConsultant(consultant.id);
+                        addConsultant(profile.id);
                         setConsultantSearch("");
                         setConsultantOpen(false);
                       }}
                     >
-                      {consultant.full_name}
+                      {profile.full_name}
                     </div>
                   ))
                 )}
@@ -207,7 +218,7 @@ export function MissionConsultants({ form }: Props) {
       </div>
 
       {selectedConsultants.map((consultantId) => {
-        const consultant = consultants.find(c => c.id === consultantId);
+        const consultant = profiles.find(c => c.id === consultantId);
         if (!consultant) return null;
 
         const consultantMonthlyDays = consultantDays[consultantId] || [];

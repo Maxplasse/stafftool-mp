@@ -238,7 +238,7 @@ export default function Absences({ year, month }: AbsencesProps) {
                             {generateForecastData(balance.balance, balance.type).map((forecast, index) => (
                               <TableRow key={index}>
                                 <TableCell>{forecast.month}</TableCell>
-                                <TableCell className="text-right font-medium">{forecast.balance}</TableCell>
+                                <TableCell className="text-right font-medium">{typeof forecast.balance === 'number' ? forecast.balance.toFixed(2) : forecast.balance}</TableCell>
                               </TableRow>
                             ))}
                           </TableBody>
@@ -249,7 +249,7 @@ export default function Absences({ year, month }: AbsencesProps) {
                 )}
               </div>
               <p className="text-2xl font-bold flex items-center">
-                {balance.balance}
+                {typeof balance.balance === 'number' ? balance.balance.toFixed(2) : balance.balance}
                 
                 {/* Show forecast for the selected month if available */}
                 {forecast !== null && (

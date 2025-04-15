@@ -16,7 +16,7 @@ import { DayPicker, DateRange } from "react-day-picker";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { isWorkingDay } from '@/lib/utils/holidays';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { InfoIcon } from "lucide-react";
+import { InfoIcon, AlertCircle } from "lucide-react";
 
 type DurationType = 'half_day' | 'full_day' | 'multiple_days' | 'individual_days';
 
@@ -33,6 +33,9 @@ interface ExistingAbsence {
   type: AbsenceType;
 }
 
+// Monthly accrual rate for CP
+const MONTHLY_ACCRUAL_RATE = 2.08333;
+
 export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDate }: AbsenceFormProps) {
   const [type, setType] = useState<AbsenceType>();
   const [durationType, setDurationType] = useState<DurationType>('full_day');
@@ -44,6 +47,7 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
   const [existingAbsences, setExistingAbsences] = useState<ExistingAbsence[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
+  const [forecasts, setForecasts] = useState<{[key: string]: number}>({});
 
   // Fetch existing absences when the month changes
   useEffect(() => {
@@ -158,6 +162,29 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
 
     fetchExistingAbsences();
   }, [currentMonth]);
+
+  // Calculate forecasted balances for future months
+  useEffect(() => {
+    if (!balances || balances.length === 0) return;
+    
+    const forecastMap: {[key: string]: number} = {};
+    
+    balances.forEach(balance => {
+      if (balance.type === 'holidays_current_year') {
+        // Get the month difference between current month and selected month
+        const today = new Date();
+        const selectedDate = currentMonth;
+        const monthDiff = (selectedDate.getFullYear() - today.getFullYear()) * 12 + 
+                         (selectedDate.getMonth() - today.getMonth());
+        
+        // Calculate forecast regardless of month selection
+        const forecasted = parseFloat((balance.balance + (Math.max(0, monthDiff) * MONTHLY_ACCRUAL_RATE)).toFixed(2));
+        forecastMap[balance.type] = forecasted;
+      }
+    });
+    
+    setForecasts(forecastMap);
+  }, [balances, currentMonth]);
 
   // Direct handlers with explicit inline rendering
   const handleDateClick = useCallback((selectedDate: Date) => {
@@ -404,13 +431,21 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
       const daysCount = calculateDaysCount();
       console.log('Days count:', daysCount);
       
-      // Only check balance for types that have balance
-      const selectedBalance = balances.find(b => b.type === type);
-      console.log('Selected balance:', selectedBalance);
-      
-      // Skip the balance check to let the server handle it accurately
-      // The server has the most up-to-date balance information in the profile
-      // This avoids issues with accrued days calculation differences between client and server
+      // Skip balance check for holidays_current_year as server will handle it
+      // For other types, maintain the client-side check
+      if (type !== 'holidays_current_year') {
+        // Only check balance for types that have balance
+        const selectedBalance = balances.find(b => b.type === type);
+        if (selectedBalance?.has_balance && selectedBalance.balance < daysCount) {
+          toast({
+            title: "Solde insuffisant",
+            description: `Vous n'avez pas assez de jours disponibles pour ce type d'absence.`,
+            variant: "destructive",
+            duration: 1500
+          });
+          return;
+        }
+      }
 
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('No user found');
@@ -826,7 +861,29 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
               <RadioGroupItem value={balance.type} id={balance.type} />
               <Label htmlFor={balance.type}>
                 {balance.label}
-                {balance.has_balance && ` (${balance.balance} jours)`}
+                {balance.has_balance && (
+                  <>
+                    {' '}(
+                    {balance.type === 'holidays_current_year' && forecasts[balance.type] !== undefined
+                      ? <TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span>
+                                <span className="text-gray-500 line-through mr-1">{typeof balance.balance === 'number' ? balance.balance.toFixed(2) : balance.balance}</span>
+                                <span className="font-medium text-blue-600">{forecasts[balance.type].toFixed(2)}</span>
+                                <AlertCircle className="inline-block ml-1 h-3 w-3 text-blue-600" />
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              <p>Solde prévisionnel pour {format(currentMonth, 'MMMM yyyy', { locale: fr })}<br/>
+                              (acquisition de {MONTHLY_ACCRUAL_RATE.toFixed(2)} jours par mois)</p>
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                      : typeof balance.balance === 'number' ? balance.balance.toFixed(2) : balance.balance
+                    } jours)
+                  </>
+                )}
               </Label>
             </div>
           ))}
@@ -861,11 +918,11 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
           </div>
           <div className="flex items-center space-x-2">
             <RadioGroupItem value="multiple_days" id="multiple_days" />
-            <Label htmlFor="multiple_days">Plusieurs journées</Label>
+            <Label htmlFor="multiple_days">Plage de journées</Label>
           </div>
           <div className="flex items-center space-x-2">
             <RadioGroupItem value="individual_days" id="individual_days" />
-            <Label htmlFor="individual_days">Jours individuels</Label>
+            <Label htmlFor="individual_days">Plusieurs journées</Label>
           </div>
         </RadioGroup>
       </div>
