@@ -365,18 +365,47 @@ const FeedbackButton: FC = () => {
   const sendToAirtable = async (feedbackData: any) => {
     const baseUrl = `https://api.airtable.com/v0/${AIRTABLE_BASE_ID}/${AIRTABLE_TABLE_ID}`;
     
+    // Simple function to get severity emoji
+    const getSeverityEmoji = (severity: string): string => {
+      const emojiMap = {
+        "Aesthetic Issue": "👀", // Eyes for aesthetic issues
+        "Minor Bug": "🔵",      // Blue circle for minor
+        "Major Bug": "🟠",      // Orange circle for major
+        "Blocking Bug": "🔴",   // Red circle for blocking
+      };
+      return emojiMap[severity] || "❓"; // Question mark for unspecified
+    };
+    
+    // Get translated severity
+    const translateSeverity = (severity: string): string => {
+      const translationMap = {
+        "Aesthetic Issue": "Problème esthétique",
+        "Minor Bug": "Bug mineur",
+        "Major Bug": "Bug majeur",
+        "Blocking Bug": "Bug bloquant"
+      };
+      return translationMap[severity] || "Non spécifié";
+    };
+    
     // Format data for Airtable - only include fields that exist in the table
     const record = {
       fields: {
         "Feedback": feedbackData.feedbackText,
-        "Feedback Type": feedbackData.type
+        "Feedback Type": feedbackData.type,
+        "Bug Severity": feedbackData.type === "Bug" 
+          ? (feedbackData.severity 
+              ? `${getSeverityEmoji(feedbackData.severity)} ${translateSeverity(feedbackData.severity)}` 
+              : "❓ Non spécifié") 
+          : "💡 Suggestion"
       }
     };
     
     // Add additional context in the feedback text if needed
     const contextInfo = [
       `Submitted by: ${feedbackData.name || 'Anonymous'}`,
-      feedbackData.severity ? `Severity: ${feedbackData.severity}` : '',
+      feedbackData.type === "Bug" 
+        ? `Sévérité: ${feedbackData.severity ? getSeverityEmoji(feedbackData.severity) + ' ' + translateSeverity(feedbackData.severity) : '❓ Non spécifié'}`
+        : '',
       `URL: ${feedbackData.url}`,
       `Date: ${new Date(feedbackData.timestamp).toLocaleString()}`
     ].filter(Boolean).join('\n');
