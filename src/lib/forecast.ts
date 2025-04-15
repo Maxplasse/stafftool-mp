@@ -291,8 +291,8 @@ export async function fetchAllForecast(year: number, selectedTeam: string = 'all
     
     // Add team filter if applicable (not "all" and not undefined)
     if (selectedTeam && selectedTeam !== 'all') {
-      // Use ilike for case-insensitive matching
-      query = query.ilike('profiles.team', selectedTeam);
+      // Use eq instead of ilike to be compatible with both text and enum types
+      query = query.eq('profiles.team', selectedTeam);
     }
     
     const { data, error } = await query;
