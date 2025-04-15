@@ -546,9 +546,17 @@ export function MissionDetailsDialog({
   };
 
   const MonthlyAllocations = ({ consultantId, monthlyDays, daily_rate, onUpdate, missionId }: MonthlyAllocationsProps & { missionId: string }) => {
+    // Add local state to store the days while updating
+    const [localMonthlyDays, setLocalMonthlyDays] = useState(monthlyDays);
+    
+    // Update local days when props change
+    useEffect(() => {
+      setLocalMonthlyDays(monthlyDays);
+    }, [monthlyDays]);
+
     // Get user role information to check permissions
     const { data: userRole } = useQuery({
-      queryKey: ['user-role-allocations'],
+      queryKey: ['user-role-allocations', consultantId], // Add consultantId to make each query unique
       queryFn: async () => {
         const { data: { session } } = await supabase.auth.getSession();
         if (!session) return null;
@@ -558,9 +566,10 @@ export function MissionDetailsDialog({
           .select('role')
           .eq('user_id', session.user.id)
           .single();
-        
+      
         return data?.role || null;
-      }
+      },
+      staleTime: 60000, // Cache the role data for 1 minute
     });
 
     // Check if user has permission to modify consultants
@@ -593,6 +602,13 @@ export function MissionDetailsDialog({
     };
 
     const handleUpdateMonth = async (oldMonth: string, newMonth: string) => {
+      // Update local state first for immediate UI update
+      const updatedLocalDays = localMonthlyDays.map(md => 
+        md.month === oldMonth ? { ...md, month: newMonth } : md
+      );
+      setLocalMonthlyDays(updatedLocalDays);
+      
+      // Then update the backend
       const updatedDays = monthlyDays.map(md => 
         md.month === oldMonth ? { ...md, month: newMonth } : md
       );
@@ -610,7 +626,13 @@ export function MissionDetailsDialog({
         })
         .eq('id', consultantId);
 
-      if (!error) onUpdate();
+      if (!error) {
+        // Call onUpdate without expecting UI refresh
+        onUpdate();
+      } else {
+        // On error, revert local state
+        setLocalMonthlyDays(monthlyDays);
+      }
     };
 
     const handleDaysChange = async (month: string, days: number) => {
@@ -618,6 +640,12 @@ export function MissionDetailsDialog({
       if (days < 0) days = 0;
       if (days % 0.5 !== 0) days = Math.round(days * 2) / 2;
 
+      // Update local state for immediate feedback
+      const updatedLocalDays = localMonthlyDays.map(md => 
+        md.month === month ? { ...md, days } : md
+      );
+      setLocalMonthlyDays(updatedLocalDays);
+      
       const updatedDays = monthlyDays.map(md => 
         md.month === month ? { ...md, days } : md
       );
@@ -633,7 +661,11 @@ export function MissionDetailsDialog({
         .eq('id', consultantId)
         .single();
 
-      if (!consultant) return;
+      if (!consultant) {
+        // Revert local state on error
+        setLocalMonthlyDays(monthlyDays);
+        return;
+      }
 
       // Update mission_consultants
       const { error: updateError } = await supabase
@@ -647,13 +679,15 @@ export function MissionDetailsDialog({
 
       if (updateError) {
         console.error('Error updating days:', updateError);
+        // Revert local state on error
+        setLocalMonthlyDays(monthlyDays);
         return;
       }
 
       // Update mission budgets
       await updateMissionBudgets(revenueDiff, consultant.status);
       
-      // Trigger refetch to update UI
+      // Call onUpdate without causing scroll position to reset
       onUpdate();
     };
 
@@ -677,14 +711,19 @@ export function MissionDetailsDialog({
     const handleAddMonth = async () => {
       const availableMonths = getAvailableMonths();
       if (availableMonths.length === 0) return;
-
+      
+      // Update local state first for immediate UI feedback
+      const newMonth = {
+        month: availableMonths[0],
+        days: 0,
+        tjm: daily_rate
+      };
+      
+      setLocalMonthlyDays([...localMonthlyDays, newMonth]);
+      
       const updatedMonthlyDays = [
         ...monthlyDays,
-        {
-          month: availableMonths[0],
-          days: 0,
-          tjm: daily_rate // New month starts with consultant's daily_rate
-        }
+        newMonth
       ];
 
       const { error } = await supabase
@@ -694,7 +733,13 @@ export function MissionDetailsDialog({
         })
         .eq('id', consultantId);
 
-      if (!error) onUpdate();
+      if (!error) {
+        onUpdate();
+      } else {
+        // On error, revert local state
+        setLocalMonthlyDays(monthlyDays);
+        console.error('Error adding month:', error);
+      }
     };
 
     const handleRemoveMonth = (month: string) => {
@@ -764,7 +809,7 @@ export function MissionDetailsDialog({
     };
 
     // Sort months chronologically
-    const sortedMonthlyDays = [...monthlyDays].sort((a, b) => 
+    const sortedMonthlyDays = [...localMonthlyDays].sort((a, b) => 
       new Date(a.month).getTime() - new Date(b.month).getTime()
     );
 
@@ -772,30 +817,93 @@ export function MissionDetailsDialog({
     if (!canModifyConsultants) {
       return (
         <div className="pl-8 space-y-2">
+          <div className="grid grid-cols-[1fr_150px_100px_80px] gap-4 w-full mb-1">
+            <div className="font-semibold">Mois</div>
+            <div className="font-semibold text-center">TJM</div>
+            <div className="font-semibold text-center">Nb jours</div>
+            <div className="font-semibold">Action</div>
+          </div>
+          
           {sortedMonthlyDays.map((monthData) => (
-            <div key={monthData.month} className="flex items-center gap-4">
-              <div className="w-[200px]">
-                {new Date(monthData.month + "-01").toLocaleDateString("fr", {
-                  month: "long",
-                  year: "numeric"
-                })}
+            <div key={monthData.month} className="grid grid-cols-[1fr_150px_100px_80px] gap-4 w-full items-center h-8">
+              <div>
+                <Select
+                  value={monthData.month}
+                  onValueChange={(newMonth) => handleUpdateMonth(monthData.month, newMonth)}
+                >
+                  <SelectTrigger className="w-full h-8 py-0">
+                    <SelectValue>
+                      {new Date(monthData.month + "-01").toLocaleDateString("fr", {
+                        month: "long",
+                        year: "numeric"
+                      })}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {[monthData.month, ...getAvailableMonths()].map((m) => (
+                      <SelectItem key={m} value={m}>
+                        {new Date(m + "-01").toLocaleDateString("fr", {
+                          month: "long",
+                          year: "numeric"
+                        })}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
-              <div className="w-[120px] text-right">
-                {monthData.tjm || daily_rate}€
+
+              <div className="flex justify-center">
+                <Input
+                  type="number"
+                  value={monthData.tjm}
+                  onChange={(e) => handleUpdateMonthlyTJM(monthData.month, Number(e.target.value))}
+                  className="w-[120px] text-right h-8 py-0"
+                />
               </div>
-              <div className="w-[100px] text-right">
-                {monthData.days}
+
+              <div className="flex justify-center">
+                <Input
+                  type="number"
+                  min="0.5"
+                  step="0.5"
+                  value={monthData.days}
+                  onChange={(e) => handleDaysChange(monthData.month, parseFloat(e.target.value) || 0)}
+                  className="w-[100px] text-right h-8 py-0"
+                />
+              </div>
+              
+              <div className="flex">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="text-destructive h-8 w-8 p-1"
+                  onClick={() => handleRemoveMonth(monthData.month)}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
               </div>
             </div>
           ))}
+          
+          {canModifyConsultants && (
+            <Button 
+              onClick={handleAddMonth} 
+              variant="outline" 
+              size="sm" 
+              className="mt-2"
+            >
+              <Plus className="h-4 w-4 mr-1" />
+              Ajouter un mois
+            </Button>
+          )}
         </div>
       );
     }
 
-    // Interactive view for admins and managers
+    // Continue with the interactive view for admins and managers
     return (
-      <div className="pl-8 space-y-4">
-        <div className="grid grid-cols-[1fr_150px_100px_80px] gap-4 w-full mb-2">
+      <div className="pl-8 space-y-2">
+        <div className="grid grid-cols-[1fr_150px_100px_80px] gap-4 w-full mb-1">
           <div className="font-semibold">Mois</div>
           <div className="font-semibold text-center">TJM</div>
           <div className="font-semibold text-center">Nb jours</div>
@@ -803,13 +911,13 @@ export function MissionDetailsDialog({
         </div>
         
         {sortedMonthlyDays.map((monthData) => (
-          <div key={monthData.month} className="grid grid-cols-[1fr_150px_100px_80px] gap-4 w-full items-center">
+          <div key={monthData.month} className="grid grid-cols-[1fr_150px_100px_80px] gap-4 w-full items-center h-8">
             <div>
               <Select
                 value={monthData.month}
                 onValueChange={(newMonth) => handleUpdateMonth(monthData.month, newMonth)}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger className="w-full h-8 py-0">
                   <SelectValue>
                     {new Date(monthData.month + "-01").toLocaleDateString("fr", {
                       month: "long",
@@ -835,7 +943,7 @@ export function MissionDetailsDialog({
                 type="number"
                 value={monthData.tjm}
                 onChange={(e) => handleUpdateMonthlyTJM(monthData.month, Number(e.target.value))}
-                className="w-[120px] text-right"
+                className="w-[120px] text-right h-8 py-0"
               />
             </div>
 
@@ -846,7 +954,7 @@ export function MissionDetailsDialog({
                 step="0.5"
                 value={monthData.days}
                 onChange={(e) => handleDaysChange(monthData.month, parseFloat(e.target.value) || 0)}
-                className="w-[100px] text-right"
+                className="w-[100px] text-right h-8 py-0"
               />
             </div>
             
@@ -854,7 +962,7 @@ export function MissionDetailsDialog({
               <Button
                 variant="ghost"
                 size="icon"
-                className="text-destructive"
+                className="text-destructive h-8 w-8 p-1"
                 onClick={() => handleRemoveMonth(monthData.month)}
               >
                 <Trash2 className="h-4 w-4" />
@@ -868,14 +976,14 @@ export function MissionDetailsDialog({
             onClick={handleAddMonth} 
             variant="outline" 
             size="sm" 
-            className="mt-4"
+            className="mt-2"
           >
             <Plus className="h-4 w-4 mr-1" />
             Ajouter un mois
           </Button>
         )}
         
-        {/* Add confirmation dialog inside the component */}
+        {/* Confirmation dialog */}
         {monthToDelete && (
           <AlertDialog open={!!monthToDelete} onOpenChange={(open) => !open && setMonthToDelete(null)}>
             <AlertDialogContent>
@@ -902,6 +1010,28 @@ export function MissionDetailsDialog({
   };
 
   const ConsultantsTab = ({ mission, setFormData }) => {
+    // Add scroll container ref for maintaining position
+    const scrollContainerRef = useRef<HTMLDivElement>(null);
+    
+    // Add state for scroll position
+    const [scrollPosition, setScrollPosition] = useState(0);
+    
+    // Function to maintain scroll position when data updates
+    const maintainScrollPosition = (callback: Function) => {
+      if (scrollContainerRef.current) {
+        const scrollPos = scrollContainerRef.current.scrollTop;
+        callback();
+        // Use setTimeout to ensure the scroll position is set after the DOM updates
+        setTimeout(() => {
+          if (scrollContainerRef.current) {
+            scrollContainerRef.current.scrollTop = scrollPos;
+          }
+        }, 0);
+      } else {
+        callback();
+      }
+    };
+
     const calculateRevenue = (mc: MissionConsultantData) => {
       // Ensure we only count exact days, no rounding or defaults
       const totalDays = mc.monthly_days?.reduce((sum, m) => {
@@ -932,74 +1062,8 @@ export function MissionDetailsDialog({
     // Check if user has permission to modify consultants
     const canModifyConsultants = userRole !== 'consultant';
 
-    const updateMissionBudgets = async () => {
-      const { data: consultants } = await supabase
-        .from('mission_consultants')
-        .select(`
-          id,
-          monthly_days,
-          daily_rate,
-          status,
-          consultant:profiles!consultant_id (
-            id,
-            cjm
-          )
-        `)
-        .eq('mission_id', mission.id);
-
-      if (!consultants) return;
-
-      // Calculate using the same approach as in other functions
-      const pipelineRevenue = consultants
-        .filter(mc => mc.status === 'pipeline')
-        .reduce((sum, mc) => {
-          const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
-          return sum + (totalDays * mc.daily_rate);
-        }, 0);
-
-      const signedRevenue = consultants
-        .filter(mc => mc.status === 'signed')
-        .reduce((sum, mc) => {
-          const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
-          return sum + (totalDays * mc.daily_rate);
-        }, 0);
-
-      // Total budget is the sum of pipeline and signed
-      const totalRevenue = pipelineRevenue + signedRevenue + mission.margin_revenue;
-
-      // Calculate consultant cost
-      const consultantCost = consultants.reduce((sum, mc) => {
-        const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
-        const consultant = Array.isArray(mc.consultant) ? mc.consultant[0] : mc.consultant;
-        return sum + (totalDays * (consultant?.cjm || 0));
-      }, 0);
-
-      // Update mission with both budgets and cost
-      const { error } = await supabase
-        .from('missions')
-        .update({
-          pipeline_budget: pipelineRevenue,
-          signed_budget: signedRevenue,
-          total_budget: totalRevenue,
-          consultant_cost: consultantCost
-        })
-        .eq('id', mission.id);
-
-      if (!error) {
-        setFormData(prev => ({
-          ...prev,
-          pipeline_budget: pipelineRevenue,
-          signed_budget: signedRevenue,
-          total_budget: totalRevenue,
-          consultant_cost: consultantCost
-        }));
-        
-        // Refresh the profitabilityData query to ensure it has the latest data
-        queryClient.invalidateQueries({ queryKey: ['mission-consultants-profitability', mission.id] });
-      }
-    };
-
-    const { data: missionConsultants, error, refetch } = useQuery<MissionConsultantData[]>({
+    // Get mission consultants data
+    const { data: missionConsultants, error, refetch } = useQuery({
       queryKey: ['mission-consultants', mission.id],
       queryFn: async () => {
         const { data, error } = await supabase
@@ -1029,9 +1093,40 @@ export function MissionDetailsDialog({
           consultant: item.consultant || { id: '', full_name: '', email: '' }
         })) as MissionConsultantData[];
       },
-      enabled: activeTab === 'consultants' // Only fetch when consultants tab is active
+      enabled: activeTab === 'consultants',
+      staleTime: 0,
+      refetchOnWindowFocus: false,
+      refetchOnMount: false
     });
-
+    
+    // Save scroll position when it changes
+    useEffect(() => {
+      const container = scrollContainerRef.current;
+      if (!container) return;
+      
+      const handleScroll = () => {
+        setScrollPosition(container.scrollTop);
+      };
+      
+      container.addEventListener('scroll', handleScroll);
+      return () => {
+        container.removeEventListener('scroll', handleScroll);
+      };
+    }, []);
+    
+    // Restore scroll position after data loads or changes
+    useEffect(() => {
+      const container = scrollContainerRef.current;
+      if (!container) return;
+      
+      // Only set scroll position when we have the container
+      setTimeout(() => {
+        if (container) {
+          container.scrollTop = scrollPosition;
+        }
+      }, 0);
+    }, [scrollPosition, missionConsultants]);
+    
     const handleStatusChange = async (mcId: string, value: 'pipeline' | 'signed') => {
       // First update the consultant status
       const { error: statusError } = await supabase
@@ -1277,7 +1372,7 @@ export function MissionDetailsDialog({
     };
 
     return (
-      <div className="flex flex-col space-y-4">
+      <div className="flex flex-col space-y-4" ref={scrollContainerRef}>
         <div className="flex justify-end mb-2">
           {canModifyConsultants && (
             <Dialog open={addConsultantDialogOpen} onOpenChange={setAddConsultantDialogOpen}>
@@ -1429,7 +1524,7 @@ export function MissionDetailsDialog({
                               daily_rate={mc.daily_rate}
                               onUpdate={async () => {
                                 await refetch();
-                                await updateMissionBudgets();
+                                queryClient.invalidateQueries({ queryKey: ['mission-consultants-profitability', mission.id] });
                               }}
                               missionId={mission.id}
                             />

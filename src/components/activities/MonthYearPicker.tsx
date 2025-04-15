@@ -30,7 +30,7 @@ export function MonthYearPicker({
         value={selectedMonth.toString()}
         onValueChange={(value) => onMonthChange(parseInt(value))}
       >
-        <SelectTrigger className="w-32 border-dashed">
+        <SelectTrigger className="w-32 border">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -46,7 +46,7 @@ export function MonthYearPicker({
         value={selectedYear.toString()}
         onValueChange={(value) => onYearChange(parseInt(value))}
       >
-        <SelectTrigger className="w-32 border-dashed">
+        <SelectTrigger className="w-32 border">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
