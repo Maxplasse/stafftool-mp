@@ -699,6 +699,66 @@ export function useKPIData(teamId: string | null, year: number) {
           })
         );
 
+        // Filter the CRA data to only include billable missions for TJM sur CRA calculation
+        const billableMonthlyCRADays = await Promise.all(
+          monthlyCRADays.map(async (totalDays, index) => {
+            // Only process past months with CRA data
+            if (totalDays === null || !(year < currentYear || (year === currentYear && index < currentMonth))) {
+              return totalDays;
+            }
+
+            try {
+              // Query to get CRA entries with date in this month
+              const { data: craData, error } = await supabase
+                .from('cra')
+                .select(`
+                  days_values, 
+                  mission_id,
+                  missions!inner (
+                    type
+                  )
+                `)
+                .eq('missions.type', 'billable') // Only include billable missions
+                .gte('date', `${year}-${String(index + 1).padStart(2, '0')}-01`)
+                .lt('date', index === 11 
+                  ? `${year + 1}-01-01` 
+                  : `${year}-${String(index + 2).padStart(2, '0')}-01`);
+              
+              if (error) {
+                console.error('Error fetching billable CRA data:', error);
+                return totalDays; // Fallback to original calculation
+              }
+              
+              // Filter CRA data by team if needed
+              const filteredCRAData = teamName 
+                ? await filterCRADataByTeam(craData, teamName) 
+                : craData;
+              
+              // Calculate days from CRA data
+              let totalBillableCRADays = 0;
+              for (const cra of filteredCRAData || []) {
+                if (cra.days_values) {
+                  const daysValues = typeof cra.days_values === 'string'
+                    ? JSON.parse(cra.days_values)
+                    : cra.days_values;
+                  
+                  // Sum days for this month only
+                  for (const [dateStr, days] of Object.entries(daysValues)) {
+                    const date = new Date(dateStr);
+                    if (date.getMonth() === index) {
+                      totalBillableCRADays += parseFloat(String(days));
+                    }
+                  }
+                }
+              }
+              return totalBillableCRADays;
+            } catch (error) {
+              console.error('Error processing billable CRA data:', error);
+              return totalDays; // Fallback to original calculation
+            }
+          })
+        );
+
         // Helper function to filter CRA data by team
         async function filterCRADataByTeam(craData: any[], teamName: string) {
           if (!craData?.length) return [];
@@ -736,7 +796,7 @@ export function useKPIData(teamId: string | null, year: number) {
           
           // For past months, use CRA data if available
           if (year < currentYear || (year === currentYear && index < currentMonth)) {
-            const craDays = monthlyCRADays[index];
+            const craDays = billableMonthlyCRADays[index];
             
             // If we have CRA data and days > 0, calculate TJM based on CRA days
             if (craDays && craDays > 0) {

@@ -567,13 +567,20 @@ export function KPITable({ teamId, year }: KPITableProps) {
                                         <div>Pipe: {((kpiData?.pipePondere?.[i] || 0) * 1000).toLocaleString()}€</div>
                                         {metric.name === "TJM sur CRA" ? (
                                           <>
-                                            <div className="mt-1 font-semibold">Basé sur les jours déclarés en CRA (missions facturables uniquement)</div>
+                                            <div>Jours facturés: {Math.round((kpiData?.cava?.[i] || 0) / (value as number))}</div>
+                                            <div>Jours facturés (avec pipe): {Math.round(((kpiData?.cava?.[i] || 0) + ((kpiData?.pipePondere?.[i] || 0) * 1000)) / (value as number))}</div>
                                             <div className="mt-1 pt-1 border-t border-gray-600">
-                                              <span className="font-bold">Calcul {metric.name}:</span> {(kpiData?.cava?.[i] || 0).toLocaleString()}€ ÷ {(kpiData?.monthlyCRADays?.[i] !== undefined && kpiData?.monthlyCRADays?.[i] !== null) ? kpiData.monthlyCRADays[i] : Math.round((kpiData?.cava?.[i] || 0) / (value as number))} jours en CRA = {value}€
+                                              <span className="font-bold">Calcul {metric.name}:</span> {(kpiData?.cava?.[i] || 0).toLocaleString()}€ ÷ {
+                                                new Date(year, i) < new Date() && kpiData?.monthlyCRADays?.[i] > 0
+                                                  ? Math.round((kpiData?.cava?.[i] || 0) / (value as number))  // Use the calculated days for past months
+                                                  : Math.round(((kpiData?.cava?.[i] || 0) + ((kpiData?.pipePondere?.[i] || 0) * 1000)) / (value as number)) // Use same days as TJM with pipe for current/future
+                                              } jours = {value}€
                                             </div>
-                                            <div className="mt-1">
-                                              <span className="font-bold">Note:</span> Pour les mois passés, utilise les jours réellement reportés dans les CRA pour les missions facturables uniquement. <br />
-                                              Pour les mois en cours/futurs, identique au TJM standard.
+                                            <div className="mt-1 text-xs">
+                                              <span className="font-bold">Note:</span> {new Date(year, i) < new Date() 
+                                                ? <>Pour les mois passés, le calcul est basé sur les jours<br/>déclarés en CRA (missions facturables uniquement).</> 
+                                                : <>Pour les mois futurs, le calcul utilise le TJM standard<br/> avec le même nombre de jours (avec pipe).</>
+                                              }
                                             </div>
                                           </>
                                         ) : (
@@ -593,9 +600,13 @@ export function KPITable({ teamId, year }: KPITableProps) {
                                         <div>Pipe: {((kpiData?.pipePondere?.[12] || 0) * 1000).toLocaleString()}€</div>
                                         {metric.name === "TJM sur CRA" ? (
                                           <>
-                                            <div className="mt-1 font-semibold">Moyenne annuelle</div>
+                                            <div>Jours facturés total: {Math.round((kpiData?.cava?.[12] || 0) / (value as number))}</div>
+                                            <div>Jours facturés total (avec pipe): {Math.round(((kpiData?.cava?.[12] || 0) + ((kpiData?.pipePondere?.[12] || 0) * 1000)) / (value as number))}</div>
                                             <div className="mt-1 pt-1 border-t border-gray-600">
-                                              <span className="font-bold">Note:</span> Le TJM sur CRA annuel est calculé comme le TJM standard pour l'année entière.
+                                              <span className="font-bold">Calcul {metric.name}:</span> {(kpiData?.cava?.[12] || 0).toLocaleString()}€ ÷ {Math.round(((kpiData?.cava?.[12] || 0) + ((kpiData?.pipePondere?.[12] || 0) * 1000)) / (value as number))} jours = {value}€
+                                            </div>
+                                            <div className="mt-1 text-xs">
+                                              <span className="font-bold">Note:</span> Le TJM sur CRA annuel est calculé comme un mélange des mois passés (basé sur CRA) et futurs (basé sur TJM standard avec pipe).
                                             </div>
                                           </>
                                         ) : (
@@ -603,13 +614,13 @@ export function KPITable({ teamId, year }: KPITableProps) {
                                             <div>Jours facturés total: {Math.round((kpiData?.cava?.[12] || 0) / (value as number))}</div>
                                             <div>Jours facturés total (avec pipe): {Math.round(((kpiData?.cava?.[12] || 0) + ((kpiData?.pipePondere?.[12] || 0) * 1000)) / (value as number))}</div>
                                             <div className="mt-1 pt-1 border-t border-gray-600">
-                                              <span className="font-bold">Calcul {metric.name} actuel:</span> {((kpiData?.cava?.[12] || 0) + ((kpiData?.pipePondere?.[12] || 0) * 1000)).toLocaleString()}€ ÷ {Math.round(((kpiData?.cava?.[12] || 0) + ((kpiData?.pipePondere?.[12] || 0) * 1000)) / (value as number))} = {value}€
+                                              <span className="font-bold">Calcul {metric.name}:</span> {(kpiData?.cava?.[12] || 0).toLocaleString()}€ ÷ {Math.round(((kpiData?.cava?.[12] || 0) + ((kpiData?.pipePondere?.[12] || 0) * 1000)) / (value as number))} jours = {value}€
+                                            </div>
+                                            <div className="mt-1 text-xs">
+                                              <span className="font-bold">Note:</span> Le taux annuel est calculé comme un mélange des mois passés (basé sur CRA) et futurs (basé sur le calcul standard).
                                             </div>
                                           </>
                                         )}
-                                        <div className="mt-1">
-                                          <span className="font-bold">Note:</span> Le TJM est calculé en incluant le revenu du pipe complet (non pondéré à 0.8%).
-                                        </div>
                                       </>
                                     )}
                                   </div>
@@ -667,7 +678,7 @@ export function KPITable({ teamId, year }: KPITableProps) {
                                         <div>Jours facturés: {Math.round((kpiData?.cava?.[12] || 0) / (kpiData?.tjm?.[12] || 1))}</div>
                                         <div>Mélange de jours CRA et jours disponibles calculés</div>
                                         <div className="pt-1 border-t border-gray-600 mt-1">
-                                          <span className="font-bold">Note:</span> Mélange des mois passés (basé sur CRA) et futurs (basé sur jours disponibles)
+                                          <span className="font-bold">Note:</span> Le taux annuel est calculé comme un mélange des mois passés (basé sur CRA) et futurs (basé sur le calcul standard).
                                         </div>
                                       </>
                                     )}
