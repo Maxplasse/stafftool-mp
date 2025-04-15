@@ -1144,31 +1144,6 @@ export function MissionDetailsDialog({
     const handleConfirmTJM = async (tjm: number) => {
       if (!selectedConsultant) return;
 
-      // First check if the consultant exists
-      const { data: existingConsultants, error: checkError } = await supabase
-        .from('mission_consultants')
-        .select('consultant_id')
-        .eq('mission_id', mission.id)
-        .eq('consultant_id', selectedConsultant.id);
-
-      if (checkError) {
-        console.error('Check error:', checkError);
-        toast({
-          title: "Erreur",
-          description: "Erreur lors de la vérification du consultant",
-          variant: "destructive"
-        });
-        return;
-      }
-
-      if (existingConsultants && existingConsultants.length > 0) {
-        toast({
-          title: "Info",
-          description: "Ce consultant est déjà assigné à cette mission",
-        });
-        return;
-      }
-
       // Create new mission_consultant with the confirmed TJM
       const { error: insertError } = await supabase
         .from('mission_consultants')

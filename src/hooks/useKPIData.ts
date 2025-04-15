@@ -640,6 +640,123 @@ export function useKPIData(teamId: string | null, year: number) {
           return totalBillableDays > 0 ? Math.round(totalRevenue / totalBillableDays) : 0;
         });
 
+        // Calculate TJM sur CRA - using CRA data for past months, same as regular TJM for current/future
+        const currentDate = new Date();
+        const currentYear = currentDate.getFullYear();
+        const currentMonth = currentDate.getMonth(); // 0-based
+
+        // Fetch CRA data for past months
+        const monthlyCRADays = await Promise.all(
+          Array(12).fill(0).map(async (_, index) => {
+            const monthDate = new Date(year, index, 1);
+            
+            // Only query CRA data for past months
+            if (year < currentYear || (year === currentYear && index < currentMonth)) {
+              try {
+                // Query to get CRA entries with date in this month
+                const { data: craData, error } = await supabase
+                  .from('cra')
+                  .select('days_values, mission_id')
+                  .gte('date', `${year}-${String(index + 1).padStart(2, '0')}-01`)
+                  .lt('date', index === 11 
+                    ? `${year + 1}-01-01` 
+                    : `${year}-${String(index + 2).padStart(2, '0')}-01`);
+                
+                if (error) {
+                  console.error('Error fetching CRA data for TJM sur CRA:', error);
+                  return null;
+                }
+                
+                // Filter CRA data by team if needed
+                const filteredCRAData = teamName 
+                  ? await filterCRADataByTeam(craData, teamName) 
+                  : craData;
+                
+                // Calculate days from CRA data
+                let totalCRADays = 0;
+                for (const cra of filteredCRAData || []) {
+                  if (cra.days_values) {
+                    const daysValues = typeof cra.days_values === 'string'
+                      ? JSON.parse(cra.days_values)
+                      : cra.days_values;
+                    
+                    // Sum days for this month only
+                    for (const [dateStr, days] of Object.entries(daysValues)) {
+                      const date = new Date(dateStr);
+                      if (date.getMonth() === index) {
+                        totalCRADays += parseFloat(String(days));
+                      }
+                    }
+                  }
+                }
+                return totalCRADays;
+              } catch (error) {
+                console.error('Error processing CRA data for TJM sur CRA:', error);
+                return null;
+              }
+            }
+            return null; // Return null for current/future months
+          })
+        );
+
+        // Helper function to filter CRA data by team
+        async function filterCRADataByTeam(craData: any[], teamName: string) {
+          if (!craData?.length) return [];
+          
+          // Get unique mission IDs from CRA data
+          const missionIds = [...new Set(craData.map(cra => cra.mission_id))];
+          
+          // Get missions with their team info
+          const { data: missionsWithTeam } = await supabase
+            .from('missions')
+            .select(`
+              id,
+              profiles!missions_team_id_fkey (
+                team
+              )
+            `)
+            .in('id', missionIds);
+          
+          // Filter missions by team
+          const teamMissionIds = missionsWithTeam
+            ?.filter(mission => {
+              // Handle the nested profiles structure
+              const profile = mission.profiles as { team?: string } | null;
+              return profile?.team === teamName;
+            })
+            ?.map(mission => mission.id) || [];
+          
+          // Filter CRA data to only include missions from the specified team
+          return craData.filter(cra => teamMissionIds.includes(cra.mission_id));
+        }
+
+        // Calculate TJM sur CRA using CRA days for past months, regular TJM for current/future
+        const monthlyTJMCRA = monthlyCAVA.map((revenue, index) => {
+          const monthDate = new Date(year, index, 1);
+          
+          // For past months, use CRA data if available
+          if (year < currentYear || (year === currentYear && index < currentMonth)) {
+            const craDays = monthlyCRADays[index];
+            
+            // If we have CRA data and days > 0, calculate TJM based on CRA days
+            if (craDays && craDays > 0) {
+              return Math.round(revenue / craDays);
+            }
+          }
+          
+          // For current/future months or if no CRA data, use regular TJM
+          return monthlyTJM[index];
+        });
+
+        // Log comparison between TJM and TJM sur CRA
+        console.log('=== TJM vs TJM sur CRA Comparison ===');
+        for (let i = 0; i < 12; i++) {
+          const monthName = new Date(year, i, 1).toLocaleString('default', { month: 'long' });
+          console.log(`${monthName}: TJM=${monthlyTJM[i]}€, TJM sur CRA=${monthlyTJMCRA[i]}€, Diff=${monthlyTJMCRA[i] - monthlyTJM[i]}€`);
+        }
+        console.log('Annual: TJM=' + monthlyTJM.reduce((sum, rate) => sum + rate, 0) + '€');
+        console.log('=== End Comparison ===');
+
         // Similarly for yearly TJM
         const yearlyBillableDays = missionsData
           .filter(mission => {
@@ -872,6 +989,7 @@ export function useKPIData(teamId: string | null, year: number) {
           revenueCLT: [...monthlyRevenuePerConsultant, yearlyRevenuePerConsultant],
           revenueCLTNew: [...monthlyRevenuePerConsultantNew, yearlyRevenuePerConsultantNew],
           tjm: [...monthlyTJM, yearlyTJM],
+          tjmCRA: [...monthlyTJMCRA, yearlyTJM],
           workingDays: [...monthlyWorkingDays, monthlyWorkingDays.reduce((sum, days) => sum + days, 0)],
           absenceDays: [...monthlyAbsenceDays, yearlyAbsenceDays],
           cava: [...monthlyCAVA, CAVAYearTotal],
@@ -882,7 +1000,8 @@ export function useKPIData(teamId: string | null, year: number) {
           varCum: [...varCum, varCumYearly],
           pipePondere: [...pipePondere, pipePondere.reduce((sum, val) => sum + val, 0)],
           caPlusPipeP: [...caPlusPipeP, caPlusPipePYearly],
-          caPlusPipePPercent: [...caPlusPipePPercent, caPlusPipePPercentYearly]
+          caPlusPipePPercent: [...caPlusPipePPercent, caPlusPipePPercentYearly],
+          monthlyCRADays: [...monthlyCRADays, monthlyCRADays.reduce((sum, days) => sum + (days || 0), 0)]
         };
       } catch (error) {
         console.error("Error in useKPIData:", error);

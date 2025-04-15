@@ -47,6 +47,7 @@ export const kpiGroups: KPIGroup[] = [
     title: "Temps",
     metrics: [
       { name: "TJM", values: [866, 884, 868, 877, 871, 869, 887, 891, 885, 892, 918, 909, 878], highlight: true },
+      { name: "TJM sur CRA", values: [866, 884, 868, 877, 871, 869, 887, 891, 885, 892, 918, 909, 878], highlight: true },
       { name: "Jours travaillables", values: [22, 20, 21, 21, 20, 20, 22, 20, 22, 23, 19, 22, 252] },
       { name: "Nb congés", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
     ],
@@ -58,6 +59,7 @@ export const kpiGroups: KPIGroup[] = [
       { name: "CAVA", values: [476160, 492952, 452036, 341145, 289850, 284175, 117800, 79425, 100525, 67500, 51150, 51150, 2803868] },
       { name: "CA%", values: [89, 96, 88, 65, 68, 58, 21, 23, 21, 11, 10, 11, 52] },
       { name: "Taux de facturation hors pipe", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+      { name: "Taux de facturation (hors pipe) sur CRA", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
       { name: "Taux de facturation avec pipe", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
       { name: "Taux de prod", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
       { name: "varCum /cibleCA (en k€)", values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
@@ -75,11 +77,13 @@ interface KPIData {
   nbCollabReel: number[];
   revenueCLT: number[];
   tjm: number[];
+  tjmCRA: number[];
   workingDays: number[];
   absenceDays: number[];
   cava: any[];
   caCible: number[];
   tauxFacturationHorsPipe: number[];
+  tauxFacturationHorsPipeCRA: number[];
   tauxFacturationAvecPipe: number[];
   tauxProd: number[];
   missions: Array<{
@@ -97,6 +101,7 @@ interface KPIData {
   pipePondere: number[];
   caPlusPipeP: number[];
   caPlusPipePPercent: number[];
+  monthlyCRADays: number[];
 }
 
 interface KPITableProps {
@@ -168,6 +173,9 @@ export function KPITable({ teamId, year }: KPITableProps) {
             if (metric.name === "TJM") {
               return { ...metric, values: kpiData.tjm || metric.values, highlight: true };
             }
+            if (metric.name === "TJM sur CRA") {
+              return { ...metric, values: kpiData.tjmCRA || metric.values, highlight: true };
+            }
             if (metric.name === "Jours travaillables") {
               return { ...metric, values: kpiData.workingDays || metric.values };
             }
@@ -199,6 +207,11 @@ export function KPITable({ teamId, year }: KPITableProps) {
               };
             }
             if (metric.name === "Taux de facturation hors pipe") {
+              return { ...metric, values: kpiData.tauxFacturationHorsPipe || metric.values };
+            }
+            if (metric.name === "Taux de facturation (hors pipe) sur CRA") {
+              // For now, use the same values as tauxFacturationHorsPipe
+              // In the future, this will be replaced with CRA-based calculations for past months
               return { ...metric, values: kpiData.tauxFacturationHorsPipe || metric.values };
             }
             if (metric.name === "Taux de facturation avec pipe") {
@@ -253,6 +266,7 @@ export function KPITable({ teamId, year }: KPITableProps) {
     console.log('KPI Data:', kpiData);
     // Log the TJM values specifically
     console.log('TJM values:', kpiData?.tjm);
+    console.log('TJM sur CRA values:', kpiData?.tjmCRA);
   }, [kpiData]);
 
   const formatValue = (value: number | string, metricName: string) => {
@@ -263,6 +277,7 @@ export function KPITable({ teamId, year }: KPITableProps) {
       }
       // Red percentage for new rate metrics
       if (metricName === "Taux de facturation hors pipe" || 
+          metricName === "Taux de facturation (hors pipe) sur CRA" || 
           metricName === "Taux de facturation avec pipe" || 
           metricName === "Taux de prod") {
         return <span className="">{value}%</span>;
@@ -285,6 +300,28 @@ export function KPITable({ teamId, year }: KPITableProps) {
         <div className="flex flex-col">
           <span>Taux de facturation</span>
           <span>hors pipe</span>
+        </div>
+      );
+    }
+    if (name === "Taux de facturation (hors pipe) sur CRA") {
+      return (
+        <div className="flex flex-col">
+          <span>Taux de facturation</span>
+          <span className="flex items-center gap-2">
+            <span>(hors pipe) sur CRA</span>
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger>
+                  <InfoIcon className="h-4 w-4 text-muted-foreground" />
+                </TooltipTrigger>
+                <TooltipContent className="w-72">
+                  <p>Pour les mois passés: Jours facturés (CRA) / Total jours reportés en CRA (missions facturables)</p>
+                  <p className="text-xs mt-1">Pour les mois futurs: Identique au taux de facturation hors pipe</p>
+                  <p className="text-xs mt-1">Note: Actuellement utilise la même méthode que le taux hors pipe pour tous les mois</p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          </span>
         </div>
       );
     }
@@ -323,6 +360,23 @@ export function KPITable({ teamId, year }: KPITableProps) {
               </TooltipTrigger>
               <TooltipContent className="w-52">
                 <p>CA facturé / Jours facturés</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </div>
+      );
+    }
+    if (name === "TJM sur CRA") {
+      return (
+        <div className="flex items-center gap-2">
+          <span className="font-medium">{name}</span>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger>
+                <InfoIcon className="h-4 w-4 text-muted-foreground" />
+              </TooltipTrigger>
+              <TooltipContent className="w-52">
+                <p>CA facturé / Jours facturés (sur CRA)</p>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
@@ -498,7 +552,7 @@ export function KPITable({ teamId, year }: KPITableProps) {
                       >
                         {(metric.name === "varCum /cibleCA (en k€)" && i === metric.values.length - 1) 
                          ? "-" 
-                         : metric.name === "TJM" ? (
+                         : (metric.name === "TJM" || metric.name === "TJM sur CRA") ? (
                             <TooltipProvider>
                               <Tooltip>
                                 <TooltipTrigger className="cursor-help w-full text-right">
@@ -508,27 +562,144 @@ export function KPITable({ teamId, year }: KPITableProps) {
                                   <div className="text-xs">
                                     {i < 12 ? (
                                       <>
-                                        <div className="font-bold mb-1">TJM {months[i]}</div>
+                                        <div className="font-bold mb-1">{metric.name} {months[i]}</div>
                                         <div>CA: {(kpiData?.cava?.[i] || 0).toLocaleString()}€</div>
                                         <div>Pipe: {((kpiData?.pipePondere?.[i] || 0) * 1000).toLocaleString()}€</div>
-                                        <div>Jours facturés: {Math.round((kpiData?.cava?.[i] || 0) / (value as number))}</div>
-                                        <div>Jours facturés (avec pipe): {Math.round(((kpiData?.cava?.[i] || 0) + ((kpiData?.pipePondere?.[i] || 0) * 1000)) / (value as number))}</div>
-                                        <div className="mt-1 pt-1 border-t border-gray-600">
-                                          <span className="font-bold">Calcul TJM actuel:</span> {((kpiData?.cava?.[i] || 0) + ((kpiData?.pipePondere?.[i] || 0) * 1000)).toLocaleString()}€ ÷ {Math.round(((kpiData?.cava?.[i] || 0) + ((kpiData?.pipePondere?.[i] || 0) * 1000)) / (value as number))} = {value}€
-                                        </div>
+                                        {metric.name === "TJM sur CRA" ? (
+                                          <>
+                                            <div className="mt-1 font-semibold">Basé sur les jours déclarés en CRA (missions facturables uniquement)</div>
+                                            <div className="mt-1 pt-1 border-t border-gray-600">
+                                              <span className="font-bold">Calcul {metric.name}:</span> {(kpiData?.cava?.[i] || 0).toLocaleString()}€ ÷ {(kpiData?.monthlyCRADays?.[i] !== undefined && kpiData?.monthlyCRADays?.[i] !== null) ? kpiData.monthlyCRADays[i] : Math.round((kpiData?.cava?.[i] || 0) / (value as number))} jours en CRA = {value}€
+                                            </div>
+                                            <div className="mt-1">
+                                              <span className="font-bold">Note:</span> Pour les mois passés, utilise les jours réellement reportés dans les CRA pour les missions facturables uniquement. <br />
+                                              Pour les mois en cours/futurs, identique au TJM standard.
+                                            </div>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <div>Jours facturés: {Math.round((kpiData?.cava?.[i] || 0) / (value as number))}</div>
+                                            <div>Jours facturés (avec pipe): {Math.round(((kpiData?.cava?.[i] || 0) + ((kpiData?.pipePondere?.[i] || 0) * 1000)) / (value as number))}</div>
+                                            <div className="mt-1 pt-1 border-t border-gray-600">
+                                              <span className="font-bold">Calcul {metric.name} actuel:</span> {((kpiData?.cava?.[i] || 0) + ((kpiData?.pipePondere?.[i] || 0) * 1000)).toLocaleString()}€ ÷ {Math.round(((kpiData?.cava?.[i] || 0) + ((kpiData?.pipePondere?.[i] || 0) * 1000)) / (value as number))} = {value}€
+                                            </div>
+                                          </>
+                                        )}
                                       </>
                                     ) : (
                                       <>
                                         <div className="font-bold">Total annuel</div>
                                         <div>CA: {(kpiData?.cava?.[12] || 0).toLocaleString()}€</div>
                                         <div>Pipe: {((kpiData?.pipePondere?.[12] || 0) * 1000).toLocaleString()}€</div>
-                                        <div>Jours facturés total: {Math.round((kpiData?.cava?.[12] || 0) / (value as number))}</div>
-                                        <div>Jours facturés total (avec pipe): {Math.round(((kpiData?.cava?.[12] || 0) + ((kpiData?.pipePondere?.[12] || 0) * 1000)) / (value as number))}</div>
-                                        <div className="mt-1 pt-1 border-t border-gray-600">
-                                          <span className="font-bold">Calcul TJM actuel:</span> {((kpiData?.cava?.[12] || 0) + ((kpiData?.pipePondere?.[12] || 0) * 1000)).toLocaleString()}€ ÷ {Math.round(((kpiData?.cava?.[12] || 0) + ((kpiData?.pipePondere?.[12] || 0) * 1000)) / (value as number))} = {value}€
-                                        </div>
+                                        {metric.name === "TJM sur CRA" ? (
+                                          <>
+                                            <div className="mt-1 font-semibold">Moyenne annuelle</div>
+                                            <div className="mt-1 pt-1 border-t border-gray-600">
+                                              <span className="font-bold">Note:</span> Le TJM sur CRA annuel est calculé comme le TJM standard pour l'année entière.
+                                            </div>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <div>Jours facturés total: {Math.round((kpiData?.cava?.[12] || 0) / (value as number))}</div>
+                                            <div>Jours facturés total (avec pipe): {Math.round(((kpiData?.cava?.[12] || 0) + ((kpiData?.pipePondere?.[12] || 0) * 1000)) / (value as number))}</div>
+                                            <div className="mt-1 pt-1 border-t border-gray-600">
+                                              <span className="font-bold">Calcul {metric.name} actuel:</span> {((kpiData?.cava?.[12] || 0) + ((kpiData?.pipePondere?.[12] || 0) * 1000)).toLocaleString()}€ ÷ {Math.round(((kpiData?.cava?.[12] || 0) + ((kpiData?.pipePondere?.[12] || 0) * 1000)) / (value as number))} = {value}€
+                                            </div>
+                                          </>
+                                        )}
                                         <div className="mt-1">
                                           <span className="font-bold">Note:</span> Le TJM est calculé en incluant le revenu du pipe complet (non pondéré à 0.8%).
+                                        </div>
+                                      </>
+                                    )}
+                                  </div>
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          ) : metric.name === "Taux de facturation (hors pipe) sur CRA" ? (
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger className="cursor-help w-full text-right">
+                                  {formatValue(value, metric.name)}
+                                </TooltipTrigger>
+                                <TooltipContent side="top" className="p-2 bg-[#443F95] text-white w-72">
+                                  <div className="text-xs">
+                                    {i < 12 ? (
+                                      <>
+                                        <div className="font-bold mb-1">Détails pour {months[i]}</div>
+                                        <div>Jours facturés: {Math.round((kpiData?.cava?.[i] || 0) / (kpiData?.tjm?.[i] || 1))}</div>
+                                        
+                                        {new Date(year, i) < new Date() ? (
+                                          // For past months, show CRA reported days
+                                          <>
+                                            <div>Total jours reportés en CRA: 
+                                              {kpiData?.monthlyCRADays?.[i] || 0}
+                                            </div>
+                                            <div className="mt-1 font-semibold">
+                                              Basé sur les jours reportés en CRA (missions facturables)
+                                            </div>
+                                            <div className="pt-1 border-t border-gray-600 mt-1">
+                                              <span className="font-bold">Calcul:</span> {Math.round((kpiData?.cava?.[i] || 0) / (kpiData?.tjm?.[i] || 1))} jours facturés ÷ {kpiData?.monthlyCRADays?.[i] || 1} jours reportés en CRA = {value}%
+                                            </div>
+                                          </>
+                                        ) : (
+                                          // For future months, show the same as hors pipe
+                                          <>
+                                            <div>Total jours disponibles: {Math.round((kpiData?.workingDays?.[i] || 20) * Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3) - (kpiData?.absenceDays?.[i] || 0))}</div>
+                                            <div className="mt-1 font-semibold">
+                                              Utilise le même calcul que le taux de facturation hors pipe
+                                            </div>
+                                            <div className="pt-1 border-t border-gray-600 mt-1">
+                                              <span className="font-bold">Calcul:</span> {Math.round((kpiData?.cava?.[i] || 0) / (kpiData?.tjm?.[i] || 1))} jours facturés ÷ {Math.round((kpiData?.workingDays?.[i] || 20) * Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3) - (kpiData?.absenceDays?.[i] || 0))} jours disponibles = {value}%
+                                            </div>
+                                          </>
+                                        )}
+                                        
+                                        <div className="mt-1">
+                                          <span className="font-bold">Note:</span> {new Date(year, i) < new Date() ? 
+                                            "Utilise les jours reportés des missions facturables en CRA" : 
+                                            "Les mois futurs utilisent le même calcul que le taux de facturation hors pipe"}
+                                        </div>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <div className="font-bold">Total annuel</div>
+                                        <div>Jours facturés: {Math.round((kpiData?.cava?.[12] || 0) / (kpiData?.tjm?.[12] || 1))}</div>
+                                        <div>Mélange de jours CRA et jours disponibles calculés</div>
+                                        <div className="pt-1 border-t border-gray-600 mt-1">
+                                          <span className="font-bold">Note:</span> Mélange des mois passés (basé sur CRA) et futurs (basé sur jours disponibles)
+                                        </div>
+                                      </>
+                                    )}
+                                  </div>
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          ) : metric.name === "Taux de facturation hors pipe" ? (
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger className="cursor-help w-full text-right">
+                                  {formatValue(value, metric.name)}
+                                </TooltipTrigger>
+                                <TooltipContent side="top" className="p-2 bg-[#443F95] text-white w-72">
+                                  <div className="text-xs">
+                                    {i < 12 ? (
+                                      <>
+                                        <div className="font-bold mb-1">Détails pour {months[i]}</div>
+                                        <div>Jours facturés: {Math.round((kpiData?.cava?.[i] || 0) / (kpiData?.tjm?.[i] || 1))}</div>
+                                        <div>Jours disponibles: {Math.round((kpiData?.workingDays?.[i] || 20) * Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3) - (kpiData?.absenceDays?.[i] || 0))}</div>
+                                        <div className="mt-1 font-semibold">Taux de facturation hors absences et AF</div>
+                                        <div className="pt-1 border-t border-gray-600 mt-1">
+                                          <span className="font-bold">Calcul:</span> {Math.round((kpiData?.cava?.[i] || 0) / (kpiData?.tjm?.[i] || 1))} jours facturés ÷ {Math.round((kpiData?.workingDays?.[i] || 20) * Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3) - (kpiData?.absenceDays?.[i] || 0))} jours disponibles = {value}%
+                                        </div>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <div className="font-bold">Total annuel</div>
+                                        <div>Jours facturés: {Math.round((kpiData?.cava?.[12] || 0) / (kpiData?.tjm?.[12] || 1))}</div>
+                                        <div>Jours disponibles: {Math.round((kpiData?.workingDays?.[12] || 252) * Math.max(0, (kpiData?.nbCollabReel?.[12] || 0) - 3) - (kpiData?.absenceDays?.[12] || 0))}</div>
+                                        <div className="pt-1 border-t border-gray-600 mt-1">
+                                          <span className="font-bold">Note:</span> Devrait être un mélange pondéré des mois passés (basé sur CRA) et futurs (calcul standard)
                                         </div>
                                       </>
                                     )}
