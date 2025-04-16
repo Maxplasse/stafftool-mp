@@ -415,6 +415,10 @@ export function useKPIData(teamId: string | null, year: number) {
               console.log(`Excluding pipeline mission_consultant from CAVA calculation: ${mission.mission?.id}`);
               return false;
             }
+            // Exclude AF team members
+            if (mission.profiles?.team === 'af') {
+              return false;
+            }
             return true;
           })
           .forEach((mission) => {
@@ -458,6 +462,8 @@ export function useKPIData(teamId: string | null, year: number) {
               if (teamName && mission.profiles?.team !== teamName) return false;
               if (mission.mission?.type === 'internal') return false;
               if (mission.status === 'pipeline') return false;
+              // Exclude AF team members
+              if (mission.profiles?.team === 'af') return false;
               return true;
             })
             .reduce((total, mission) => {
@@ -474,6 +480,8 @@ export function useKPIData(teamId: string | null, year: number) {
             .filter(mission => {
               if (teamName && mission.profiles?.team !== teamName) return false;
               if (mission.mission?.type === 'internal') return false;
+              // Exclude AF team members
+              if (mission.profiles?.team === 'af') return false;
               return true;
             })
             .reduce((total, mission) => {
@@ -489,6 +497,8 @@ export function useKPIData(teamId: string | null, year: number) {
           const allDays = missionsData
             .filter(mission => {
               if (teamName && mission.profiles?.team !== teamName) return false;
+              // Exclude AF team members
+              if (mission.profiles?.team === 'af') return false;
               return true;
             })
             .reduce((total, mission) => {
@@ -538,6 +548,10 @@ export function useKPIData(teamId: string | null, year: number) {
             }
             // Skip if not the right team
             if (teamName && mission.profiles?.team !== teamName) {
+              return false;
+            }
+            // Exclude AF team members
+            if (mission.profiles?.team === 'af') {
               return false;
             }
             return true;
@@ -598,6 +612,10 @@ export function useKPIData(teamId: string | null, year: number) {
               if (mission.mission?.type === 'internal' || mission.status === 'pipeline') {
                 return false;
               }
+              // Exclude AF team members
+              if (mission.profiles?.team === 'af') {
+                return false;
+              }
               return true;
             })
             .reduce((total, mission) => {
@@ -618,6 +636,10 @@ export function useKPIData(teamId: string | null, year: number) {
               }
               // Only include pipeline missions
               if (mission.status !== 'pipeline') {
+                return false;
+              }
+              // Exclude AF team members
+              if (mission.profiles?.team === 'af') {
                 return false;
               }
               return true;
@@ -828,6 +850,10 @@ export function useKPIData(teamId: string | null, year: number) {
             if (mission.mission?.type === 'internal' || mission.status === 'pipeline') {
               return false;
             }
+            // Exclude AF team members
+            if (mission.profiles?.team === 'af') {
+              return false;
+            }
             return true;
           })
           .reduce((total, mission) => {
@@ -852,6 +878,10 @@ export function useKPIData(teamId: string | null, year: number) {
             }
             // Only include pipeline missions
             if (mission.status !== 'pipeline') {
+              return false;
+            }
+            // Exclude AF team members
+            if (mission.profiles?.team === 'af') {
               return false;
             }
             return true;

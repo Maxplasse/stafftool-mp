@@ -336,6 +336,28 @@ export function KPITable({ teamId, year }: KPITableProps) {
         </div>
       );
     }
+    if (name === "Taux de prod") {
+      return (
+        <div className="flex flex-col">
+          <span>Taux de prod</span>
+          <span className="flex items-center gap-2">
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger>
+                  <InfoIcon className="h-4 w-4 text-muted-foreground" />
+                </TooltipTrigger>
+                <TooltipContent className="w-72">
+                  <p>Numérateur: Somme des jours déclarés en mission_consultants.monthly_days pour le mois correspondant</p>
+                  <p className="text-xs mt-1">Dénominateur: Total des jours travaillables pour les consultants (hors AF)</p>
+                  <p className="text-xs mt-1">SQL: Somme des jours dans mission_consultants.monthly_days en excluant les consultants AF</p>
+                  <p className="text-xs mt-1">Note: Les consultants AF sont exclus via une liste de leurs IDs spécifiques</p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          </span>
+        </div>
+      );
+    }
     if (name === "varCum /cibleCA (en k€)") {
       return (
         <div className="flex flex-col">
@@ -731,6 +753,46 @@ export function KPITable({ teamId, year }: KPITableProps) {
                                     )}
                                   </div>
                                 </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          ) : metric.name === "CA%" ? (
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger className="cursor-help w-full text-right">
+                                  {formatValue(value, metric.name)}
+                                </TooltipTrigger>
+                                <TooltipContent side="top" className="p-2 bg-[#443F95] text-white">
+                                  <div className="text-xs">
+                                    {i < 12 ? (
+                                      <>
+                                        <div className="font-bold mb-1">Détails pour {months[i]}</div>
+                                        <div>CA: {(kpiData?.caCible?.[i] || 0).toLocaleString()}€</div>
+                                        <div>CAVA: {(kpiData?.cava?.[i] || 0).toLocaleString()}€</div>
+                                        <div className="mt-1 font-semibold">Taux de productivité (CAVA / CA Cible)</div>
+                                        <div className="pt-1 border-t border-gray-600 mt-1">
+                                          <span className="font-bold">Calcul:</span> {(kpiData?.cava?.[i] || 0).toLocaleString()}€ ÷ {(kpiData?.caCible?.[i] || 0).toLocaleString()}€ = {value}%
+                                        </div>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <div className="font-bold">Total annuel</div>
+                                        <div>CA: {(kpiData?.caCible?.[12] || 0).toLocaleString()}€</div>
+                                        <div>CAVA: {(kpiData?.cava?.[12] || 0).toLocaleString()}€</div>
+                                        <div className="pt-1 border-t border-gray-600 mt-1">
+                                          <span className="font-bold">Calcul:</span> {(kpiData?.cava?.[12] || 0).toLocaleString()}€ ÷ {(kpiData?.caCible?.[12] || 0).toLocaleString()}€ = {value}%
+                                        </div>
+                                      </>
+                                    )}
+                                  </div>
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          ) : metric.name === "Taux de prod" ? (
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger className="cursor-help w-full text-right">
+                                  {formatValue(value, metric.name)}
+                                </TooltipTrigger>
                               </Tooltip>
                             </TooltipProvider>
                           ) : React.isValidElement(formatValue(value, metric.name)) 
