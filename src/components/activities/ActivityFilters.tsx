@@ -25,7 +25,7 @@ export function ActivityFilters({ selectedType, onTypeChange }: ActivityFiltersP
         <SelectContent>
           <SelectItem value="all">Tous les types</SelectItem>
           <SelectItem value="internal">Interne</SelectItem>
-          <SelectItem value="billable">Refacturable</SelectItem>
+          <SelectItem value="billable">Facturable</SelectItem>
         </SelectContent>
       </Select>
     </div>

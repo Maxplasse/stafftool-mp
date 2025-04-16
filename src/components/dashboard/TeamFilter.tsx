@@ -20,6 +20,7 @@ export function TeamFilter({ selectedTeam, onTeamChange }: TeamFilterProps) {
       const { data, error } = await supabase
         .from('teams')
         .select('id, name')
+        .not('name', 'ilike', 'AF')
         .order('name');
       
       if (error) throw error;
@@ -37,7 +38,7 @@ export function TeamFilter({ selectedTeam, onTeamChange }: TeamFilterProps) {
       </SelectTrigger>
       <SelectContent>
         <SelectItem value="all">Toutes les équipes</SelectItem>
-        {teams?.map((team) => (
+        {teams?.filter(team => !/^af$/i.test(team.name)).map((team) => (
           <SelectItem key={team.id} value={team.id}>
             {team.name}
           </SelectItem>

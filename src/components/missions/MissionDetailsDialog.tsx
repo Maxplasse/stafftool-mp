@@ -3,10 +3,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { useQueryClient, useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Info, DollarSign, Users, ChevronDown, ChevronRight, Plus, X, Trash2, TrendingUp, MessageSquare, Star, Loader2, FileIcon, ExternalLink, Paperclip, ChevronsUpDown, CheckIcon, CreditCard } from "lucide-react";
 import {
@@ -32,6 +32,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { sendFeedbackToAssistant } from "@/integrations/openai/client";
 import { cn } from "@/lib/utils";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
+import { format, parse } from 'date-fns';
+import { fr } from 'date-fns/locale';
 
 interface MissionConsultant {
   consultant: {
@@ -816,85 +818,71 @@ export function MissionDetailsDialog({
     // Read-only view for consultants
     if (!canModifyConsultants) {
       return (
-        <div className="pl-8 space-y-2">
-          <div className="grid grid-cols-[1fr_150px_100px_80px] gap-4 w-full mb-1">
-            <div className="font-semibold">Mois</div>
-            <div className="font-semibold text-center">TJM</div>
-            <div className="font-semibold text-center">Nb jours</div>
-            <div className="font-semibold">Action</div>
+        <div className="px-4">
+          <div className="overflow-hidden rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Mois</TableHead>
+                  <TableHead className="text-right">TJM</TableHead>
+                  <TableHead className="text-right">Jours</TableHead>
+                  <TableHead className="text-right">Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {localMonthlyDays.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={4} className="text-center text-muted-foreground py-4">
+                      Aucun mois configuré
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  localMonthlyDays
+                    .slice()
+                    .sort((a, b) => a.month.localeCompare(b.month))
+                    .map((md) => (
+                      <TableRow key={md.month}>
+                        <TableCell>
+                          <span className="pl-3">
+                            {format(parse(md.month, 'yyyy-MM', new Date()), 'MMMM yyyy', { locale: fr })}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <span>{md.tjm || daily_rate}€</span>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <span>{md.days}</span>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {canModifyConsultants && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="text-destructive hover:text-destructive/90"
+                              onClick={() => handleRemoveMonth(md.month)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                )}
+              </TableBody>
+            </Table>
           </div>
           
-          {sortedMonthlyDays.map((monthData) => (
-            <div key={monthData.month} className="grid grid-cols-[1fr_150px_100px_80px] gap-4 w-full items-center h-8">
-              <div>
-                <Select
-                  value={monthData.month}
-                  onValueChange={(newMonth) => handleUpdateMonth(monthData.month, newMonth)}
-                >
-                  <SelectTrigger className="w-full h-8 py-0">
-                    <SelectValue>
-                      {new Date(monthData.month + "-01").toLocaleDateString("fr", {
-                        month: "long",
-                        year: "numeric"
-                      })}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {[monthData.month, ...getAvailableMonths()].map((m) => (
-                      <SelectItem key={m} value={m}>
-                        {new Date(m + "-01").toLocaleDateString("fr", {
-                          month: "long",
-                          year: "numeric"
-                        })}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="flex justify-center">
-                <Input
-                  type="number"
-                  value={monthData.tjm}
-                  onChange={(e) => handleUpdateMonthlyTJM(monthData.month, Number(e.target.value))}
-                  className="w-[120px] text-right h-8 py-0"
-                />
-              </div>
-
-              <div className="flex justify-center">
-                <Input
-                  type="number"
-                  min="0.5"
-                  step="0.5"
-                  value={monthData.days}
-                  onChange={(e) => handleDaysChange(monthData.month, parseFloat(e.target.value) || 0)}
-                  className="w-[100px] text-right h-8 py-0"
-                />
-              </div>
-              
-              <div className="flex">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="text-destructive h-8 w-8 p-1"
-                  onClick={() => handleRemoveMonth(monthData.month)}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          ))}
-          
           {canModifyConsultants && (
-            <Button 
-              onClick={handleAddMonth} 
-              variant="outline" 
-              size="sm" 
-              className="mt-2"
-            >
-              <Plus className="h-4 w-4 mr-1" />
-              Ajouter un mois
-            </Button>
+            <div className="flex justify-end mt-4">
+              <Button 
+                size="sm" 
+                variant="outline"
+                onClick={handleAddMonth}
+                className="flex items-center gap-2"
+              >
+                <Plus className="h-4 w-4" /> Ajouter un mois
+              </Button>
+            </div>
           )}
         </div>
       );
@@ -902,108 +890,113 @@ export function MissionDetailsDialog({
 
     // Continue with the interactive view for admins and managers
     return (
-      <div className="pl-8 space-y-2">
-        <div className="grid grid-cols-[1fr_150px_100px_80px] gap-4 w-full mb-1">
-          <div className="font-semibold">Mois</div>
-          <div className="font-semibold text-center">TJM</div>
-          <div className="font-semibold text-center">Nb jours</div>
-          <div className="font-semibold">Action</div>
+      <div className="px-4">
+        <div className="overflow-hidden rounded-lg border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Mois</TableHead>
+                <TableHead className="text-right">TJM</TableHead>
+                <TableHead className="text-right">Jours</TableHead>
+                <TableHead className="text-right">Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {localMonthlyDays.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={4} className="text-center text-muted-foreground py-4">
+                    Aucun mois configuré
+                  </TableCell>
+                </TableRow>
+              ) : (
+                localMonthlyDays
+                  .slice()
+                  .sort((a, b) => a.month.localeCompare(b.month))
+                  .map((md) => (
+                    <TableRow key={md.month}>
+                      <TableCell>
+                        {canModifyConsultants ? (
+                          <Select
+                            value={md.month}
+                            onValueChange={(value) => handleUpdateMonth(md.month, value)}
+                          >
+                            <SelectTrigger className="w-[140px]">
+                              <SelectValue>
+                                {format(parse(md.month, 'yyyy-MM', new Date()), 'MMMM yyyy', { locale: fr })}
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value={md.month}>
+                                {format(parse(md.month, 'yyyy-MM', new Date()), 'MMMM yyyy', { locale: fr })}
+                              </SelectItem>
+                              {getAvailableMonths().map((month) => (
+                                <SelectItem key={month} value={month}>
+                                  {format(parse(month, 'yyyy-MM', new Date()), 'MMMM yyyy', { locale: fr })}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <span className="pl-3">
+                            {format(parse(md.month, 'yyyy-MM', new Date()), 'MMMM yyyy', { locale: fr })}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {canModifyConsultants ? (
+                          <Input
+                            type="number"
+                            value={md.tjm || daily_rate}
+                            onChange={(e) => handleUpdateMonthlyTJM(md.month, parseFloat(e.target.value))}
+                            className="w-[100px] ml-auto text-right"
+                          />
+                        ) : (
+                          <span>{md.tjm || daily_rate}€</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {canModifyConsultants ? (
+                          <Input
+                            type="number"
+                            step="0.5"
+                            value={md.days}
+                            onChange={(e) => handleDaysChange(md.month, parseFloat(e.target.value))}
+                            className="w-[100px] ml-auto text-right"
+                          />
+                        ) : (
+                          <span>{md.days}</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {canModifyConsultants && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="text-destructive hover:text-destructive/90"
+                            onClick={() => handleRemoveMonth(md.month)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))
+              )}
+            </TableBody>
+          </Table>
         </div>
         
-        {sortedMonthlyDays.map((monthData) => (
-          <div key={monthData.month} className="grid grid-cols-[1fr_150px_100px_80px] gap-4 w-full items-center h-8">
-            <div>
-              <Select
-                value={monthData.month}
-                onValueChange={(newMonth) => handleUpdateMonth(monthData.month, newMonth)}
-              >
-                <SelectTrigger className="w-full h-8 py-0">
-                  <SelectValue>
-                    {new Date(monthData.month + "-01").toLocaleDateString("fr", {
-                      month: "long",
-                      year: "numeric"
-                    })}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {[monthData.month, ...getAvailableMonths()].map((m) => (
-                    <SelectItem key={m} value={m}>
-                      {new Date(m + "-01").toLocaleDateString("fr", {
-                        month: "long",
-                        year: "numeric"
-                      })}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex justify-center">
-              <Input
-                type="number"
-                value={monthData.tjm}
-                onChange={(e) => handleUpdateMonthlyTJM(monthData.month, Number(e.target.value))}
-                className="w-[120px] text-right h-8 py-0"
-              />
-            </div>
-
-            <div className="flex justify-center">
-              <Input
-                type="number"
-                min="0.5"
-                step="0.5"
-                value={monthData.days}
-                onChange={(e) => handleDaysChange(monthData.month, parseFloat(e.target.value) || 0)}
-                className="w-[100px] text-right h-8 py-0"
-              />
-            </div>
-            
-            <div className="flex">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="text-destructive h-8 w-8 p-1"
-                onClick={() => handleRemoveMonth(monthData.month)}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-        ))}
-        
         {canModifyConsultants && (
-          <Button 
-            onClick={handleAddMonth} 
-            variant="outline" 
-            size="sm" 
-            className="mt-2"
-          >
-            <Plus className="h-4 w-4 mr-1" />
-            Ajouter un mois
-          </Button>
-        )}
-        
-        {/* Confirmation dialog */}
-        {monthToDelete && (
-          <AlertDialog open={!!monthToDelete} onOpenChange={(open) => !open && setMonthToDelete(null)}>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Confirmer la suppression</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Êtes-vous sûr de vouloir supprimer ce mois ? Cette action ne peut pas être annulée.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Annuler</AlertDialogCancel>
-                <AlertDialogAction 
-                  onClick={confirmRemoveMonth} 
-                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                >
-                  Supprimer
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+          <div className="flex justify-end mt-4">
+            <Button 
+              size="sm" 
+              variant="outline"
+              onClick={handleAddMonth}
+              className="flex items-center gap-2"
+            >
+              <Plus className="h-4 w-4" /> Ajouter un mois
+            </Button>
+          </div>
         )}
       </div>
     );
@@ -1439,7 +1432,9 @@ export function MissionDetailsDialog({
               <Users className="h-12 w-12 mb-4 opacity-20" />
               <h3 className="font-medium mb-1">Aucun consultant assigné</h3>
               <p className="text-sm">
-                Utilisez le menu ci-dessus pour ajouter des consultants à cette mission
+                {canModifyConsultants ? 
+                  "Utilisez le menu ci-dessus pour ajouter des consultants à cette mission" :
+                  "Aucun consultant n'est assigné à cette mission"}
               </p>
             </div>
           ) : (

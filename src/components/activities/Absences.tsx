@@ -528,6 +528,11 @@ export default function Absences({ year, month }: AbsencesProps) {
                   onClick={handleDayClick}
                   title={hasAbsence ? absenceTooltip : "Cliquez pour ajouter une absence"}
                 >
+                  {hasAbsence && (
+                    <div className="absolute -top-1 -right-1 z-10">
+                      <Palmtree className="h-3.5 w-3.5 text-slate-700 drop-shadow-sm" />
+                    </div>
+                  )}
                   <time dateTime={dateStr}>
                     {date.getDate()}
                   </time>

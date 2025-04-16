@@ -216,11 +216,11 @@ export function MissionsList({ missions, isLoading, userRole, onMissionSelect, o
             <div className="col-span-3">
               <div className="font-medium">{mission.label}</div>
               <div className="text-sm text-muted-foreground flex gap-1">
-                <span className={`px-1.5 py-0.5 rounded-sm ${getTypeColor(mission.type)} flex items-center`}>
+                <span className={`px-1.5 py-0.5 rounded-xl ${getTypeColor(mission.type)} flex items-center`}>
                   {getTypeLabel(mission.type).icon}
                   {getTypeLabel(mission.type).text}
                 </span>
-                <span className={`px-1.5 py-0.5 rounded-sm ${getStatusColor(mission.status)} flex items-center`}>
+                <span className={`px-1.5 py-0.5 rounded-xl ${getStatusColor(mission.status)} flex items-center`}>
                   {getStatusLabel(mission.status).icon}
                   {getStatusLabel(mission.status).text}
                 </span>

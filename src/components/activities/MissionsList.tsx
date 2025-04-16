@@ -86,7 +86,7 @@ export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
               </div>
               <div>
                 <Badge className={getTypeColor(missionConsultant.mission.type)}>
-                  {missionConsultant.mission.type === 'internal' ? 'Interne' : 'Refacturable'}
+                  {missionConsultant.mission.type === 'internal' ? 'Interne' : 'Facturable'}
                 </Badge>
               </div>
               <div>

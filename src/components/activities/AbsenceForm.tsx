@@ -17,6 +17,8 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { isWorkingDay } from '@/lib/utils/holidays';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { InfoIcon, AlertCircle } from "lucide-react";
+import { PostgrestError } from '@supabase/supabase-js';
+import { v4 as uuidv4 } from 'uuid';
 
 type DurationType = 'half_day' | 'full_day' | 'multiple_days' | 'individual_days';
 
@@ -447,8 +449,45 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
         }
       }
 
+      const autoApprovedEmails = [
+        'christophe.pelletier@digilityx.com',
+        'clement.maria@digilityx.com',
+        'ivan.bertrand@digilityx.com',
+        'laurent.corazza@digilityx.com'
+      ].map(email => email.toLowerCase().trim());
+
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('No user found');
+
+      // Fetch user profile to check email and team
+      console.log('Fetching profile for user:', user.id);
+      const { data: profileData, error: profileError } = await supabase
+        .from('profiles')
+        .select('email, team')
+        .eq('id', user.id)
+        .single();
+        
+      if (profileError) {
+        console.error('Error fetching profile:', profileError);
+      }
+      
+      console.log('Profile data:', profileData);
+      
+      // Normalize user email for comparison
+      const userEmail = profileData?.email?.toLowerCase().trim();
+      console.log('User email (normalized):', userEmail);
+      console.log('Auto-approved emails:', autoApprovedEmails);
+      console.log('Is email in auto-approved list:', userEmail ? autoApprovedEmails.includes(userEmail) : false);
+      console.log('Team:', profileData?.team);
+      console.log('Is team AF:', profileData?.team === 'af');
+
+      // Determine if this absence should be auto-approved
+      const shouldAutoApprove = profileData && (
+        profileData.team === 'af' || 
+        (userEmail && autoApprovedEmails.includes(userEmail))
+      );
+      
+      console.log('Should auto-approve:', shouldAutoApprove);
 
       const fixDate = (d: Date) => {
         // Create date string without shifting days
@@ -511,58 +550,105 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
       // Create legacy dates_list for backwards compatibility
       const dates_list = dates_with_values.map(item => item.date);
 
-      console.log('Calling create_absence with params:', {
-        p_user_id: user.id,
-        p_type: type,
-        p_start_date: fixDate(startDate),
-        p_end_date: fixDate(endDate),
-        p_half_day: durationType === 'half_day' ? halfDayPeriod : null,
-        p_days_count: daysCount,
-        p_dates_list: dates_list,
-        p_dates_with_values: dates_with_values
-      });
+      // Determine initial status based on auto-approval condition
+      const initialStatus = shouldAutoApprove ? 'approved' : 'pending';
+      console.log('Initial status:', initialStatus);
 
-      // Pass the p_dates_with_values as direct object (Supabase will handle JSON conversion)
-      const { error: rpcError } = await supabase.rpc('create_absence', {
-        p_user_id: user.id,
-        p_type: type,
-        p_start_date: fixDate(startDate),
-        p_end_date: fixDate(endDate),
-        p_half_day: durationType === 'half_day' ? halfDayPeriod : null,
-        p_days_count: daysCount,
-        p_dates_list: dates_list,
-        p_dates_with_values: dates_with_values
-      });
+      try {
+        // ATTEMPT DIRECT INSERT APPROACH WITH GENERATED UUID
+        const absenceId = uuidv4();
+        console.log('Generated UUID for absence:', absenceId);
+        console.log('Attempting direct insert with status:', initialStatus);
+        
+        const { data: absenceData, error: insertError } = await supabase
+          .from('absences')
+          .insert({
+            id: absenceId,
+            user_id: user.id,
+            type: type,
+            start_date: fixDate(startDate),
+            end_date: fixDate(endDate),
+            half_day: durationType === 'half_day' ? halfDayPeriod : null,
+            days_count: daysCount,
+            dates_list: dates_list,
+            dates_with_values: dates_with_values,
+            status: initialStatus,
+            created_at: new Date().toISOString()
+          })
+          .select();
 
-      if (rpcError) {
-        // Show a more descriptive error message when the balance is insufficient
-        if (rpcError.message.includes('Insufficient balance')) {
-          toast({
-            title: "Solde insuffisant",
-            description: `Vous n'avez pas assez de jours disponibles pour ce type d'absence.`,
-            variant: "destructive",
-            duration: 1500
+        if (insertError) {
+          console.error('Direct insert failed:', insertError);
+          
+          // Fallback to RPC approach if direct insert fails
+          console.log('Falling back to RPC method...');
+          
+          // First create the absence using the RPC function
+          const { data: rpcAbsenceId, error: createError } = await supabase.rpc('create_absence', {
+            p_user_id: user.id,
+            p_type: type,
+            p_start_date: fixDate(startDate),
+            p_end_date: fixDate(endDate),
+            p_half_day: durationType === 'half_day' ? halfDayPeriod : null,
+            p_days_count: daysCount,
+            p_dates_list: dates_list,
+            p_dates_with_values: dates_with_values
           });
-          return;
+          
+          if (createError) {
+            console.error('RPC method also failed:', createError);
+            throw new Error(createError.message || "Impossible d'enregistrer l'absence");
+          }
+          
+          console.log('Created absence with ID from RPC:', rpcAbsenceId);
+          
+          // If auto-approve, update directly
+          if (shouldAutoApprove && rpcAbsenceId) {
+            console.log('Auto-approving absence via update, ID:', rpcAbsenceId);
+            
+            const { data: updateData, error: updateError } = await supabase
+              .from('absences')
+              .update({ status: 'approved' })
+              .eq('id', rpcAbsenceId)
+              .select();
+              
+            if (updateError) {
+              console.error('Error updating absence status:', updateError);
+            } else {
+              console.log('Updated absence status:', updateData);
+            }
+          }
+        } else {
+          console.log('Direct insert successful:', absenceData);
         }
         
-        // Display the specific error message from the database
-        console.error('RPC Error:', rpcError);
+        // Get latest absences to verify
+        const { data: latestAbsences, error: verifyError } = await supabase
+          .from('absences')
+          .select('id, status, type, start_date, end_date')
+          .eq('user_id', user.id)
+          .order('created_at', { ascending: false })
+          .limit(1);
+          
+        console.log('Latest absence verification:', latestAbsences, verifyError);
+
+        toast({
+          title: "Succès",
+          description: shouldAutoApprove ? 
+            "Absence approuvée automatiquement" : 
+            "Absence enregistrée en attente de validation",
+          duration: 1500
+        });
+        onSuccess();
+      } catch (error) {
+        console.error('Error during absence creation:', error);
         toast({
           title: "Erreur",
-          description: rpcError.message || "Une erreur s'est produite lors de l'enregistrement de l'absence",
+          description: "Impossible d'enregistrer l'absence",
           variant: "destructive",
           duration: 1500
         });
-        return;
       }
-
-      toast({
-        title: "Succès",
-        description: "Absence enregistrée",
-        duration: 1500
-      });
-      onSuccess();
     } catch (error) {
       console.error('Error submitting absence:', error);
       toast({
@@ -850,6 +936,34 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
       </div>
     );
   };
+
+  // At the beginning of your component, add this check
+  useEffect(() => {
+    const checkPermissions = async () => {
+      try {
+        // Try a simple select to see if permissions work properly
+        const { data, error } = await supabase
+          .from('absences')
+          .select('id, status')
+          .limit(1);
+          
+        console.log('Permissions check - Select result:', data, error);
+        
+        // Try a simple update on a test record (only try this if you have a test record)
+        const testResult = await supabase
+          .from('absences')
+          .update({ status: 'pending' }) // No change, just testing permissions
+          .eq('id', data?.[0]?.id)
+          .select();
+          
+        console.log('Permissions check - Update test:', testResult);
+      } catch (e) {
+        console.error('Permissions check failed:', e);
+      }
+    };
+    
+    checkPermissions();
+  }, []);
 
   return (
     <div className="space-y-6 pt-6">

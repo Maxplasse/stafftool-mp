@@ -139,7 +139,10 @@ export function KPITable({ teamId, year }: KPITableProps) {
             if (metric.name === "NB CR HA") {
               return { 
                 ...metric, 
-                values: kpiData.nbCollabReel.map(value => Math.max(0, value - 3)) 
+                values: kpiData.nbCollabReel.map(value => 
+                  // Only subtract 3 for "Toutes les équipes" or "AF" team filter
+                  !teamId || teamId === "AF" ? Math.max(0, value - 3) : value
+                ) 
               };
             }
             return metric;
@@ -656,12 +659,16 @@ export function KPITable({ teamId, year }: KPITableProps) {
                                         ) : (
                                           // For future months, show the same as hors pipe
                                           <>
-                                            <div>Total jours disponibles: {Math.round((kpiData?.workingDays?.[i] || 20) * Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3) - (kpiData?.absenceDays?.[i] || 0))}</div>
+                                            <div>Total jours disponibles: {Math.round((kpiData?.workingDays?.[i] || 20) * (
+                                              teamId ? (kpiData?.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3)
+                                            ) - (kpiData?.absenceDays?.[i] || 0))}</div>
                                             <div className="mt-1 font-semibold">
                                               Utilise le même calcul que le taux de facturation hors pipe
                                             </div>
                                             <div className="pt-1 border-t border-gray-600 mt-1">
-                                              <span className="font-bold">Calcul:</span> {Math.round((kpiData?.cava?.[i] || 0) / (kpiData?.tjm?.[i] || 1))} jours facturés ÷ {Math.round((kpiData?.workingDays?.[i] || 20) * Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3) - (kpiData?.absenceDays?.[i] || 0))} jours disponibles = {value}%
+                                              <span className="font-bold">Calcul:</span> {Math.round((kpiData?.cava?.[i] || 0) / (kpiData?.tjm?.[i] || 1))} jours facturés ÷ {Math.round((kpiData?.workingDays?.[i] || 20) * (
+                                              teamId ? (kpiData?.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3)
+                                            ) - (kpiData?.absenceDays?.[i] || 0))} jours disponibles = {value}%
                                             </div>
                                           </>
                                         )}
@@ -698,17 +705,25 @@ export function KPITable({ teamId, year }: KPITableProps) {
                                       <>
                                         <div className="font-bold mb-1">Détails pour {months[i]}</div>
                                         <div>Jours facturés: {Math.round((kpiData?.cava?.[i] || 0) / (kpiData?.tjm?.[i] || 1))}</div>
-                                        <div>Jours disponibles: {Math.round((kpiData?.workingDays?.[i] || 20) * Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3) - (kpiData?.absenceDays?.[i] || 0))}</div>
+                                        <div>Jours disponibles: {Math.round((kpiData?.workingDays?.[i] || 20) * (
+                                          teamId ? (kpiData?.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3)
+                                        ) - (kpiData?.absenceDays?.[i] || 0))}</div>
                                         <div className="mt-1 font-semibold">Taux de facturation hors absences et AF</div>
                                         <div className="pt-1 border-t border-gray-600 mt-1">
-                                          <span className="font-bold">Calcul:</span> {Math.round((kpiData?.cava?.[i] || 0) / (kpiData?.tjm?.[i] || 1))} jours facturés ÷ {Math.round((kpiData?.workingDays?.[i] || 20) * Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3) - (kpiData?.absenceDays?.[i] || 0))} jours disponibles = {value}%
+                                          <span className="font-bold">Calcul:</span> {Math.round((kpiData?.cava?.[i] || 0) / (kpiData?.tjm?.[i] || 1))} jours facturés ÷ {Math.round((kpiData?.workingDays?.[i] || 20) * (
+                                          teamId ? (kpiData?.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3)
+                                        ) - (kpiData?.absenceDays?.[i] || 0))} jours disponibles = {(Math.round((kpiData?.cava?.[i] || 0) / (kpiData?.tjm?.[i] || 1)) / Math.round((kpiData?.workingDays?.[i] || 20) * (
+                                          teamId ? (kpiData?.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3)
+                                        ) - (kpiData?.absenceDays?.[i] || 0)) * 100).toFixed(1)}%
                                         </div>
                                       </>
                                     ) : (
                                       <>
                                         <div className="font-bold">Total annuel</div>
                                         <div>Jours facturés: {Math.round((kpiData?.cava?.[12] || 0) / (kpiData?.tjm?.[12] || 1))}</div>
-                                        <div>Jours disponibles: {Math.round((kpiData?.workingDays?.[12] || 252) * Math.max(0, (kpiData?.nbCollabReel?.[12] || 0) - 3) - (kpiData?.absenceDays?.[12] || 0))}</div>
+                                        <div>Jours disponibles: {Math.round((kpiData?.workingDays?.[12] || 252) * (
+                                          teamId ? (kpiData?.nbCollabReel?.[12] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[12] || 0) - 3)
+                                        ) - (kpiData?.absenceDays?.[12] || 0))}</div>
                                         <div className="pt-1 border-t border-gray-600 mt-1">
                                           <span className="font-bold">Note:</span> Devrait être un mélange pondéré des mois passés (basé sur CRA) et futurs (calcul standard)
                                         </div>
