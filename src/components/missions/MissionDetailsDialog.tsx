@@ -1239,6 +1239,12 @@ export function MissionDetailsDialog({
     const handleConfirmTJM = async (tjm: number) => {
       if (!selectedConsultant) return;
 
+      // Get the current month in YYYY-MM format
+      const today = new Date();
+      const currentMonth = today.toISOString().slice(0, 7);
+      // Extract year from the current month
+      const year = today.getFullYear();
+
       // Create new mission_consultant with the confirmed TJM
       const { error: insertError } = await supabase
         .from('mission_consultants')
@@ -1246,9 +1252,10 @@ export function MissionDetailsDialog({
           mission_id: mission.id,
           consultant_id: selectedConsultant.id,
           daily_rate: tjm,
-          monthly_days: [],
+          monthly_days: [{ month: currentMonth, days: 0, tjm: tjm }], // Initialize with current month
           revenue: 0,
           validated: false,
+          year: year, // Add the year field
           status: 'pipeline' // Add default status to satisfy not-null constraint
         });
 

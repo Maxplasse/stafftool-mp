@@ -68,6 +68,7 @@ export function useActivitiesData(year: number, month: number): UseActivitiesDat
         .from("cra")
         .select(`
           mission_id,
+          mission_consultant_id,
           days_count,
           date
         `)
@@ -92,16 +93,17 @@ export function useActivitiesData(year: number, month: number): UseActivitiesDat
           // Skip if no monthly days entry or days is 0
           if (!monthlyDaysEntry || monthlyDaysEntry.days === 0) return null;
 
-          // Find CRAs for this mission in the selected month
+          // Find CRAs for this mission_consultant_id in the selected month
           const craForMission = crasData?.filter(cra => 
-            cra.mission_id === (item.mission as any).id
+            cra.mission_consultant_id === item.id
           );
 
-          // Sum up all days_count for this mission in the month
+          // Sum up all days_count for this mission_consultant in the month
           const totalDays = craForMission?.reduce((sum, cra) => sum + (cra.days_count || 0), 0) || 0;
 
           console.log('Mission mapping:', {
             missionId: (item.mission as any).id,
+            missionConsultantId: item.id,
             missionLabel: (item.mission as any).label,
             monthlyDays: monthlyDaysEntry.days,
             clientName: (item.mission as any).client?.name,

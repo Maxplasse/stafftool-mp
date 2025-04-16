@@ -48,7 +48,7 @@ export default function Activities() {
   const [isActivityDialogOpen, setIsActivityDialogOpen] = useState(false);
   const { toast } = useToast();
   const [isUpdatingReminders, setIsUpdatingReminders] = useState(false);
-  const [selectedMission, setSelectedMission] = useState<{ id: string; label: string } | null>(null);
+  const [selectedMission, setSelectedMission] = useState<{ id: string; label: string; mission_consultant_id?: string } | null>(null);
   const queryClient = useQueryClient();
   const { balances } = useAbsences();
   const [isCloseMonthDialogOpen, setIsCloseMonthDialogOpen] = useState(false);
@@ -311,6 +311,7 @@ export default function Activities() {
           open={!!selectedMission}
           onOpenChange={(open) => !open && setSelectedMission(null)}
           selectedMonth={selectedMonthFromFilter}
+          mission_consultant_id={selectedMission.mission_consultant_id}
         />
       )}
 

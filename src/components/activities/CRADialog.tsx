@@ -20,12 +20,23 @@ interface CRADialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   selectedMonth: Date;
+  mission_consultant_id?: string;
+}
+
+// New interface to include mission_consultant_id
+interface MissionConsultant {
+  id: string;
+  mission_id: string;
+  consultant_id: string;
 }
 
 // New component for viewing locked CRAs
-export function CRAViewDialog({ mission, open, onOpenChange, selectedMonth }: CRADialogProps) {
+export function CRAViewDialog({ mission, open, onOpenChange, selectedMonth, mission_consultant_id }: CRADialogProps) {
+  // Use the passed mission_consultant_id directly
+  const missionConsultantId = mission_consultant_id;
+
   const { data: craData, isLoading } = useQuery({
-    queryKey: ['cra', mission.id, `${selectedMonth.getFullYear()}-${String(selectedMonth.getMonth() + 1).padStart(2, '0')}`],
+    queryKey: ['cra', mission.id, `${selectedMonth.getFullYear()}-${String(selectedMonth.getMonth() + 1).padStart(2, '0')}`, missionConsultantId],
     queryFn: async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return null;
@@ -33,14 +44,21 @@ export function CRAViewDialog({ mission, open, onOpenChange, selectedMonth }: CR
       const year = selectedMonth.getFullYear();
       const month = selectedMonth.getMonth() + 1;
       
-      const { data, error } = await supabase
+      // Modified query to include mission_consultant_id condition
+      const query = supabase
         .from('cra')
         .select('days_values, date, status, id')
         .eq('mission_id', mission.id)
         .eq('user_id', session.user.id)
         .gte('date', `${year}-${String(month).padStart(2, '0')}-01`)
-        .lt('date', `${year}-${String(month + 1).padStart(2, '0')}-01`)
-        .maybeSingle();
+        .lt('date', `${year}-${String(month + 1).padStart(2, '0')}-01`);
+      
+      // Only add mission_consultant_id filter if we have it
+      if (missionConsultantId) {
+        query.eq('mission_consultant_id', missionConsultantId);
+      }
+      
+      const { data, error } = await query.maybeSingle();
 
       if (error) {
         console.error('Error fetching CRA data:', error);
@@ -150,16 +168,83 @@ export function CRAViewDialog({ mission, open, onOpenChange, selectedMonth }: CR
   );
 }
 
-export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADialogProps) {
+export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_consultant_id }: CRADialogProps) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [selectedDays, setSelectedDays] = useState<{ [key: string]: number }>({});
+  const [missionConsultant, setMissionConsultant] = useState<MissionConsultant | null>(null);
   const { data: absences } = useAbsences(
     selectedMonth.getFullYear(),
     selectedMonth.getMonth() + 1,
     undefined,
     "approved"
   );
+
+  // Log the input mission_consultant_id for debugging
+  useEffect(() => {
+    console.log('CRADialog initialized with mission_consultant_id:', mission_consultant_id);
+  }, [mission_consultant_id]);
+
+  // If mission_consultant_id is provided, use it directly
+  useEffect(() => {
+    if (mission_consultant_id) {
+      console.log('Using provided mission_consultant_id:', mission_consultant_id);
+      setMissionConsultant({ 
+        id: mission_consultant_id, 
+        mission_id: mission.id, 
+        consultant_id: '' // We don't need the consultant ID here
+      });
+    }
+  }, [mission_consultant_id, mission.id]);
+
+  // Only fetch mission_consultant if ID was not provided
+  const { data: missionConsultantData, isLoading: isMissionConsultantLoading } = useQuery({
+    queryKey: ['mission-consultant', mission.id, mission_consultant_id],
+    queryFn: async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return null;
+
+      console.log('Fetching mission_consultant with params:', {
+        mission_id: mission.id,
+        consultant_id: session.user.id,
+        provided_mission_consultant_id: mission_consultant_id
+      });
+
+      // If mission_consultant_id is already provided, just return it structured
+      if (mission_consultant_id) {
+        return {
+          id: mission_consultant_id,
+          mission_id: mission.id,
+          consultant_id: session.user.id
+        };
+      }
+
+      // Otherwise fetch from database
+      const { data, error } = await supabase
+        .from('mission_consultants')
+        .select('id, mission_id, consultant_id')
+        .eq('mission_id', mission.id)
+        .eq('consultant_id', session.user.id)
+        .maybeSingle();
+
+      if (error) {
+        console.error('Error fetching mission_consultant:', error);
+        return null;
+      }
+
+      console.log('Mission Consultant Query Result:', { data, error });
+      return data;
+    },
+    enabled: open
+  });
+
+  // Update missionConsultant state when data is loaded
+  useEffect(() => {
+    if (missionConsultantData && (!missionConsultant || missionConsultant.id !== missionConsultantData.id)) {
+      console.log('Setting missionConsultant from fetched data:', missionConsultantData);
+      setMissionConsultant(missionConsultantData);
+    }
+  }, [missionConsultantData, missionConsultant]);
 
   const monthStr = `${selectedMonth.getFullYear()}-${String(selectedMonth.getMonth() + 1).padStart(2, '0')}`;
 
@@ -196,9 +281,9 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
     enabled: open
   });
 
-  // Use React Query for CRA data
+  // Use React Query for CRA data - use the mission_consultant.id
   const { data: craData, isLoading: isCraDataLoading } = useQuery({
-    queryKey: ['cra', mission.id, monthStr],
+    queryKey: ['cra', mission.id, monthStr, missionConsultant?.id],
     queryFn: async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return null;
@@ -209,25 +294,32 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
       console.log('Fetching CRA with params:', {
         mission_id: mission.id,
         user_id: session.user.id,
+        mission_consultant_id: missionConsultant?.id,
         year,
         month
       });
 
-      // Query similar to useActivitiesData
-      const { data, error } = await supabase
+      // Create base query
+      const query = supabase
         .from('cra')
-        .select('days_values, date, status, id')  // Added id to the selection
+        .select('days_values, date, status, id')
         .eq('mission_id', mission.id)
         .eq('user_id', session.user.id)
-        .gte('date', `${year}-${String(month).padStart(2, '0')}-01`)  // Use date range instead
-        .lt('date', `${year}-${String(month + 1).padStart(2, '0')}-01`)
-        .maybeSingle();
+        .gte('date', `${year}-${String(month).padStart(2, '0')}-01`)
+        .lt('date', `${year}-${String(month + 1).padStart(2, '0')}-01`);
+      
+      // Add mission_consultant_id filter if available
+      if (missionConsultant?.id) {
+        query.eq('mission_consultant_id', missionConsultant.id);
+      }
+
+      const { data, error } = await query.maybeSingle();
 
       console.log('CRA Query Result:', { data, error });
 
       return data;
     },
-    enabled: open
+    enabled: open && !!missionConsultant?.id
   });
 
   // Add a query for other missions' CRAs
@@ -243,11 +335,10 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
       // First get CRAs using date range
       const { data: cras } = await supabase
         .from('cra')
-        .select('days_values, mission_id')
+        .select('days_values, mission_id, mission_consultant_id')
         .eq('user_id', session.user.id)
         .gte('date', `${year}-${String(month).padStart(2, '0')}-01`)
-        .lt('date', `${year}-${String(month + 1).padStart(2, '0')}-01`)
-        .neq('mission_id', mission.id);
+        .lt('date', `${year}-${String(month + 1).padStart(2, '0')}-01`);
 
       if (!cras) return null;
 
@@ -318,11 +409,13 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
       return;
     }
 
-    // If we have 1 full day from another mission, do nothing
-    const otherMissionHasFullDay = otherMissionCRAs.some(cra => 
-      cra.days_values[dateStr] === 1 && cra.missions.id !== mission.id
+    // Check the total days already reported for this date across all missions/duplicates
+    const totalReportedDays = otherMissionCRAs.reduce((sum, cra) => 
+      sum + (cra.days_values[dateStr] || 0), 0
     );
-    if (otherMissionHasFullDay) {
+
+    // If we have 1 full day from other missions, do nothing
+    if (totalReportedDays >= 1) {
       return;
     }
 
@@ -336,9 +429,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
     }
 
     // If other mission has 0.5 days, toggle between 0 and 0.5
-    if (otherMissionCRAs.some(cra => 
-      cra.days_values[dateStr] === 0.5 && cra.missions.id !== mission.id
-    )) {
+    if (totalReportedDays === 0.5) {
       setSelectedDays(prev => ({
         ...prev,
         [dateStr]: prev[dateStr] === 0.5 ? 0 : 0.5
@@ -357,9 +448,15 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
   // Helper to check if day has other CRAs
   const getOtherMissionCRAs = (date: Date) => {
     const dateStr = date.toISOString().split('T')[0];
-    return otherCRAs?.filter(cra => 
-      cra.days_values?.[dateStr]
-    ) || [];
+    
+    // Skip current mission_consultant entry
+    return otherCRAs?.filter(cra => {
+      // Only include entries with days_values for this date
+      if (!cra.days_values?.[dateStr]) return false;
+      
+      // If this is not the current mission_consultant, include it
+      return cra.mission_consultant_id !== missionConsultant?.id;
+    }) || [];
   };
 
   // Helper to get total days for a date across all missions
@@ -397,6 +494,24 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
         return;
       }
 
+      // Check if we have a mission_consultant_id
+      if (!missionConsultant?.id) {
+        console.error('No mission_consultant_id found for this mission and user', {
+          provided_mission_consultant_id: mission_consultant_id,
+          missionConsultant,
+          missionConsultantData,
+          mission
+        });
+        toast({
+          title: "Erreur",
+          description: "Pas de lien consultant-mission trouvé. Veuillez contacter un administrateur.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      console.log('Saving CRA with mission_consultant_id:', missionConsultant.id);
+
       // Group CRAs by month
       const crasByMonth = Object.entries(selectedDays).reduce((acc, [date, days]) => {
         const monthDate = new Date(date);
@@ -425,6 +540,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
         const cra = {
           mission_id: mission.id,
           user_id: session.user.id,
+          mission_consultant_id: missionConsultant.id, // Use the specific mission_consultant.id
           date: firstDayOfMonth,
           days_count: totalDays,
           days_list: dates,
@@ -439,14 +555,15 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
 
       // Try to insert/update directly
       for (const cra of cras) {
-        // First check if CRA exists for this date range
+        // First check if CRA exists for this date range and mission_consultant_id
         const { data: existingCra } = await supabase
           .from('cra')
           .select('id, status')
           .eq('mission_id', cra.mission_id)
           .eq('user_id', cra.user_id)
           .eq('date', cra.date)
-          .single();
+          .eq('mission_consultant_id', cra.mission_consultant_id) // Include specific mission_consultant_id
+          .maybeSingle();
 
         if (existingCra) {
           // Update existing CRA
@@ -477,7 +594,8 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
 
           // Update the mission's reported days in the cached data
           return oldData.map((missionData: any) => {
-            if (missionData.mission.id === mission.id) {
+            // Use mission_consultant_id (the id field in missionData) instead of mission.id for filtering
+            if (missionData.id === missionConsultant?.id) {
               return {
                 ...missionData,
                 reported_days: totalDays
@@ -520,7 +638,8 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
       mission={mission} 
       open={open} 
       onOpenChange={onOpenChange} 
-      selectedMonth={selectedMonth} 
+      selectedMonth={selectedMonth}
+      mission_consultant_id={missionConsultant?.id}
     />
   ) : (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -578,7 +697,15 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth }: CRADia
                     (getTotalDaysForDate(date, otherMissionCRAs) >= 1 && !hasCurrentMissionDays(date))
                   }
                   title={otherMissionCRAs.length ? 
-                    otherMissionCRAs.map(cra => `${cra.missions.label} (${cra.days_values[dateStr]}j)`).join('\n') 
+                    otherMissionCRAs.map(cra => {
+                      // If this is the same mission as current but different mission_consultant
+                      const isSameMissionDifferentConsultant = cra.mission_id === mission.id;
+                      const missionLabel = cra.missions.label;
+                      const daysValue = cra.days_values[dateStr];
+                      
+                      // Add "(duplicate)" for the same mission with different mission_consultant
+                      return `${missionLabel}${isSameMissionDifferentConsultant ? ' (duplicate)' : ''} (${daysValue}j)`;
+                    }).join('\n') 
                     : undefined}
                   className={cn(
                     "relative flex flex-col items-center justify-between",

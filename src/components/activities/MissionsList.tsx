@@ -14,7 +14,7 @@ interface MissionsListProps {
     reported_days: number;
     status?: 'pipeline' | 'signed' | 'completed';
   }>;
-  onMissionClick: (mission: { id: string; label: string }) => void;
+  onMissionClick: (mission: { id: string; label: string; mission_consultant_id: string }) => void;
   selectedMonth?: number;
   selectedYear?: number;
 }
@@ -70,7 +70,8 @@ export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
               key={`mission-${missionConsultant?.id ?? index}`}
               onClick={() => onMissionClick({ 
                 id: missionConsultant.mission.id, 
-                label: missionConsultant.mission.label 
+                label: missionConsultant.mission.label,
+                mission_consultant_id: missionConsultant.id
               })}
               className="grid grid-cols-4 py-2 px-4 items-center hover:bg-accent/50 transition-colors cursor-pointer"
             >
