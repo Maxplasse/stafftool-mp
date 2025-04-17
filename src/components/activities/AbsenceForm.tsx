@@ -166,27 +166,266 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
   }, [currentMonth]);
 
   // Calculate forecasted balances for future months
-  useEffect(() => {
-    if (!balances || balances.length === 0) return;
+  const calculateForecasts = useCallback(() => {
+    const today = new Date();
+    
+    console.log('======= CALCULATING FORECASTS =======');
+    console.log('Current month set to:', format(currentMonth, 'MMMM yyyy'));
+    // Calculate the year boundary for holiday accrual (June-May)
+    console.log("Starting forecast calculation...");
+    console.log("Current selected month:", format(currentMonth, 'MMMM yyyy'));
     
     const forecastMap: {[key: string]: number} = {};
     
     balances.forEach(balance => {
-      if (balance.type === 'holidays_current_year') {
-        // Get the month difference between current month and selected month
+      // Handle forecast calculation for holidays
+      if (balance.type === 'holidays_current_year' || balance.type === 'holidays_previous_year') {
+        console.log(`Processing ${balance.type} with balance: ${balance.balance}`);
+        
         const today = new Date();
         const selectedDate = currentMonth;
-        const monthDiff = (selectedDate.getFullYear() - today.getFullYear()) * 12 + 
-                         (selectedDate.getMonth() - today.getMonth());
         
-        // Calculate forecast regardless of month selection
-        const forecasted = parseFloat((balance.balance + (Math.max(0, monthDiff) * MONTHLY_ACCRUAL_RATE)).toFixed(2));
+        // Get current year and month
+        const currentYear = today.getFullYear();
+        const todayMonth = today.getMonth(); // 0-based (0 = January, 11 = December)
+        
+        // Get selected year and month
+        const selectedYear = selectedDate.getFullYear();
+        const selectedMonth = selectedDate.getMonth();
+        
+        console.log(`Today is: ${format(today, 'dd MMMM yyyy')}, month index: ${todayMonth}`);
+        console.log(`Selected month: ${format(selectedDate, 'dd MMMM yyyy')}, month index: ${selectedMonth}`);
+        
+        // Define accumulation periods based on balance type and selected date
+        let accumulationEndDate: Date;
+        let accumulationStartDate: Date;
+        let monthsToAccrue: number = 0;
+        
+        if (balance.type === 'holidays_current_year') {
+          // Current year cycle: June to May of the next year
+          
+          // First determine the calendar year of the CP label (the year in CP 2025)
+          // For months January to May, the CP year is the same as the calendar year
+          // For months June to December, the CP year is the next calendar year
+          let cpYear: number;
+          
+          if (selectedMonth <= 4) { // Jan to May
+            cpYear = selectedYear;
+          } else { // June to Dec
+            cpYear = selectedYear + 1;
+          }
+          
+          console.log(`CP year for selected month: ${cpYear}`);
+          
+          // Now set the accumulation period based on the CP year
+          accumulationStartDate = new Date(cpYear - 1, 5, 1); // June 1st of previous year (month index 5 = June)
+          accumulationEndDate = new Date(cpYear, 4, 31);      // May 31st of CP year
+          
+          console.log(`Current year accumulation period: ${format(accumulationStartDate, 'dd MMM yyyy')} to ${format(accumulationEndDate, 'dd MMM yyyy')}`);
+          console.log(`Accumulation start date details:`, {
+            year: accumulationStartDate.getFullYear(),
+            month: accumulationStartDate.getMonth(),
+            monthName: format(accumulationStartDate, 'MMMM'),
+            day: accumulationStartDate.getDate(),
+            fullDate: accumulationStartDate.toISOString()
+          });
+          
+          // Special case: If we're in May, we're at the end of the previous cycle
+          // and should NOT accrue for the next cycle yet
+          if (selectedMonth === 4) { // May
+            console.log(`Selected month is May - no accrual for next cycle yet`);
+            monthsToAccrue = 0;
+          } 
+          // If selected date is June, explicitly start accumulation
+          else if (selectedMonth === 5 && selectedDate.getFullYear() === accumulationStartDate.getFullYear()) {
+            // For June of the accumulation start year, start fresh - 1 month of accrual
+            console.log(`Selected month is June (${selectedMonth}) of accumulation start year - starting accumulation`);
+            monthsToAccrue = 1;
+          }
+          // If today's date is before the accumulation start, but selected date is after,
+          // calculate only from the start date
+          else if (today < accumulationStartDate && selectedDate >= accumulationStartDate) {
+            const monthsFromStart = (selectedDate.getFullYear() - accumulationStartDate.getFullYear()) * 12 + 
+                                   (selectedDate.getMonth() - accumulationStartDate.getMonth());
+            monthsToAccrue = monthsFromStart;
+            console.log(`Today is before accumulation starts. Will accrue ${monthsToAccrue} months from start date.`);
+            console.log('Detailed calculation:', {
+              selectedYear: selectedDate.getFullYear(),
+              selectedMonth: selectedDate.getMonth(),
+              selectedMonthName: format(selectedDate, 'MMMM'),
+              accumulationStartYear: accumulationStartDate.getFullYear(),
+              accumulationStartMonth: accumulationStartDate.getMonth(),
+              accumulationStartMonthName: format(accumulationStartDate, 'MMMM'),
+              yearDiff: selectedDate.getFullYear() - accumulationStartDate.getFullYear(),
+              monthDiff: selectedDate.getMonth() - accumulationStartDate.getMonth(),
+              calculationResult: monthsFromStart
+            });
+          }
+          // If we're within the accumulation period and the selected date is also within it
+          else if (today >= accumulationStartDate && today <= accumulationEndDate &&
+                  selectedDate >= accumulationStartDate && selectedDate <= accumulationEndDate) {
+            // Calculate from today to selected date
+            monthsToAccrue = (selectedDate.getFullYear() - today.getFullYear()) * 12 + 
+                            (selectedDate.getMonth() - today.getMonth());
+            console.log(`Within accumulation period. Will accrue ${monthsToAccrue} months from today.`);
+          }
+          // If selected date is before accumulation starts
+          else if (selectedDate < accumulationStartDate) {
+            console.log(`Selected date is before accumulation start - no accrual`);
+            monthsToAccrue = 0;
+          }
+          // If selected date is after accumulation ends
+          else if (selectedDate > accumulationEndDate) {
+            console.log(`Selected date is after accumulation end - no further accrual`);
+            monthsToAccrue = 0;
+          }
+        } else if (balance.type === 'holidays_previous_year') {
+          // Previous year CP: Always June of previous year to May of current year
+          accumulationStartDate = new Date(selectedYear - 1, 5, 1); // June of last year
+          accumulationEndDate = new Date(selectedYear, 4, 31);     // May of this year
+          
+          console.log(`Previous year accumulation period: ${format(accumulationStartDate, 'dd MMM yyyy')} to ${format(accumulationEndDate, 'dd MMM yyyy')}`);
+          
+          // Only calculate accrual if we're within the accumulation period
+          if (today >= accumulationStartDate && today <= accumulationEndDate &&
+              selectedDate >= today && selectedDate <= accumulationEndDate) {
+            
+            monthsToAccrue = (selectedDate.getFullYear() - today.getFullYear()) * 12 + 
+                           (selectedDate.getMonth() - today.getMonth());
+            
+            console.log(`Within previous year accumulation period. Will accrue ${monthsToAccrue} months.`);
+          } else {
+            console.log(`Outside previous year accumulation period. No accrual.`);
+            monthsToAccrue = 0;
+          }
+        }
+        
+        // Ensure no negative months
+        monthsToAccrue = Math.max(0, monthsToAccrue);
+        
+        // Calculate the forecasted balance
+        const forecasted = parseFloat((balance.balance + (monthsToAccrue * MONTHLY_ACCRUAL_RATE)).toFixed(2));
         forecastMap[balance.type] = forecasted;
+        
+        // Special case for debugging - if display month is June
+        if (selectedDate.getMonth() === 5) {
+          console.log("JUNE DETECTED - Verifying calculations:", {
+            selectedMonth: selectedDate.getMonth(),
+            selectedMonthName: format(selectedDate, 'MMMM'),
+            year: selectedDate.getFullYear(),
+            balance: balance.type,
+            originalMonthsToAccrue: monthsToAccrue,
+            forecastedBalance: forecasted,
+            shouldBeJuneAccumulation: balance.type === 'holidays_current_year' && 
+                                      selectedDate.getFullYear() === accumulationStartDate.getFullYear()
+          });
+          
+          // Force correction for holidays_current_year in June of the accumulation year
+          if (balance.type === 'holidays_current_year' && 
+              selectedDate.getFullYear() === accumulationStartDate.getFullYear()) {
+            // Force exactly one month of accumulation for June
+            const correctedForecasted = parseFloat((balance.balance + MONTHLY_ACCRUAL_RATE).toFixed(2));
+            forecastMap[balance.type] = correctedForecasted;
+            console.log("Applied June correction:", {
+              originalValue: forecasted,
+              correctedValue: correctedForecasted
+            });
+          }
+          
+          // Special case for holidays_previous_year in June - preserve May's value
+          if (balance.type === 'holidays_previous_year') {
+            // For CP 2024 in June 2025, we should preserve the value from May 2025
+            // Calculate what the accumulated value would have been in May
+            const mayDate = new Date(selectedDate.getFullYear(), 4, 15); // May of the same year
+            const mayAccumulationEndDate = new Date(selectedDate.getFullYear(), 4, 31); // May 31st
+            
+            // If today is before the end of May, calculate projected accumulation through May
+            // Otherwise, use the full accumulated amount (12 months)
+            const mayMonthsAccrued = today <= mayAccumulationEndDate ?
+              // From today until May 31st
+              (mayAccumulationEndDate.getFullYear() - today.getFullYear()) * 12 + 
+              (mayAccumulationEndDate.getMonth() - today.getMonth()) :
+              // Full accumulation (12 months)
+              12;
+              
+            const mayForecasted = parseFloat((balance.balance + (Math.max(0, mayMonthsAccrued) * MONTHLY_ACCRUAL_RATE)).toFixed(2));
+            forecastMap[balance.type] = mayForecasted;
+            
+            console.log("Preserved May value for CP 2024 in June:", {
+              originalValue: forecasted,
+              mayMonthsAccrued,
+              preservedValue: mayForecasted
+            });
+          }
+        }
+        
+        // Special case for months AFTER June - ensure proper monthly increments
+        if (selectedDate.getMonth() > 5 && // After June (index 5)
+            balance.type === 'holidays_current_year' && 
+            selectedDate.getFullYear() === accumulationStartDate.getFullYear()) {
+          // Calculate months since June
+          const monthsSinceJune = selectedDate.getMonth() - 5; // 5 is June
+          
+          console.log("Post-June calculation:", {
+            month: selectedDate.getMonth(),
+            monthName: format(selectedDate, 'MMMM'),
+            monthsSinceJune
+          });
+          
+          // Force the correct number of months of accumulation
+          const correctedForecasted = parseFloat((balance.balance + ((monthsSinceJune + 1) * MONTHLY_ACCRUAL_RATE)).toFixed(2));
+          forecastMap[balance.type] = correctedForecasted;
+          
+          console.log("Applied post-June correction:", {
+            originalValue: forecasted,
+            monthsToAccrue: monthsSinceJune + 1,
+            correctedValue: correctedForecasted
+          });
+        }
+        
+        // For holidays_previous_year after May, always maintain the May value
+        // This keeps the CP 2024 counter consistent after the cycle ends
+        if (selectedDate.getMonth() > 4 && // After May (index 4)
+            balance.type === 'holidays_previous_year') {
+          // Calculate what the accumulated value would have been in May
+          const mayAccumulationEndDate = new Date(selectedDate.getFullYear(), 4, 31); // May 31st
+          
+          // If today is before the end of May, calculate projected accumulation through May
+          // Otherwise, use the full accumulated amount (12 months)
+          const mayMonthsAccrued = today <= mayAccumulationEndDate ?
+            // From today until May 31st
+            (mayAccumulationEndDate.getFullYear() - today.getFullYear()) * 12 + 
+            (mayAccumulationEndDate.getMonth() - today.getMonth()) :
+            // Full accumulation (12 months)
+            12;
+            
+          const mayForecasted = parseFloat((balance.balance + (Math.max(0, mayMonthsAccrued) * MONTHLY_ACCRUAL_RATE)).toFixed(2));
+          forecastMap[balance.type] = mayForecasted;
+          
+          console.log(`Preserved May value for CP 2024 in ${format(selectedDate, 'MMMM')}:`, {
+            originalValue: forecasted,
+            mayMonthsAccrued,
+            preservedValue: mayForecasted
+          });
+        }
+        
+        console.log(`Final forecast for ${balance.type}:`, {
+          currentBalance: balance.balance,
+          monthsToAccrue,
+          accruedDays: monthsToAccrue * MONTHLY_ACCRUAL_RATE,
+          forecastedBalance: forecasted,
+          selectedMonth: format(selectedDate, 'MMMM yyyy')
+        });
       }
     });
     
     setForecasts(forecastMap);
   }, [balances, currentMonth]);
+
+  // Calculate forecasts whenever balances or current month changes
+  useEffect(() => {
+    calculateForecasts();
+  }, [balances, currentMonth, calculateForecasts]);
 
   // Direct handlers with explicit inline rendering
   const handleDateClick = useCallback((selectedDate: Date) => {
@@ -433,12 +672,19 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
       const daysCount = calculateDaysCount();
       console.log('Days count:', daysCount);
       
-      // Skip balance check for holidays_current_year as server will handle it
-      // For other types, maintain the client-side check
+      // Check balance using forecasted values when available
       if (type !== 'holidays_current_year') {
         // Only check balance for types that have balance
         const selectedBalance = balances.find(b => b.type === type);
-        if (selectedBalance?.has_balance && selectedBalance.balance < daysCount) {
+        
+        // Use forecasted balance if available, otherwise use current balance
+        const availableBalance = 
+          (selectedBalance?.type === 'holidays_current_year' || selectedBalance?.type === 'holidays_previous_year') && 
+          forecasts[selectedBalance.type] !== undefined
+            ? forecasts[selectedBalance.type]
+            : selectedBalance?.balance;
+            
+        if (selectedBalance?.has_balance && (availableBalance === undefined || availableBalance < daysCount)) {
           toast({
             title: "Solde insuffisant",
             description: `Vous n'avez pas assez de jours disponibles pour ce type d'absence.`,
@@ -620,6 +866,39 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
           }
         } else {
           console.log('Direct insert successful:', absenceData);
+        }
+
+        // Update the profile balance if the absence was successfully created
+        // Only update for types that have a balance
+        if (type === 'holidays_current_year' || type === 'holidays_previous_year' || 
+            type === 'holidays_two_years_ago' || type === 'rtt') {
+          
+          console.log(`Updating user profile balance for ${type}, deducting ${daysCount} days`);
+          
+          // Get the current balance
+          const currentBalance = balances.find(b => b.type === type)?.balance || 0;
+          // Calculate new balance - allow negative balances for holiday types
+          const newBalance = currentBalance - daysCount;
+          
+          console.log(`Balance calculation:`, {
+            type,
+            currentBalance,
+            daysToDeduct: daysCount,
+            newBalance
+          });
+          
+          // Update the profile table with direct calculation
+          const { data: profileUpdateData, error: profileUpdateError } = await supabase
+            .from('profiles')
+            .update({ [type]: newBalance })
+            .eq('id', user.id)
+            .select();
+            
+          if (profileUpdateError) {
+            console.error(`Error updating ${type} balance:`, profileUpdateError);
+          } else {
+            console.log(`Successfully updated ${type} balance:`, profileUpdateData);
+          }
         }
         
         // Get latest absences to verify
@@ -821,6 +1100,7 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
               const typeToColor = {
                 'holidays_current_year': 'bg-green-200',
                 'holidays_previous_year': 'bg-green-200',
+                'holidays_two_years_ago': 'bg-green-300',
                 'unpaid_leave': 'bg-orange-200', 
                 'sick_leave': 'bg-red-200',
                 'rtt': 'bg-purple-200',
@@ -830,6 +1110,7 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
               const typeToBorderColor = {
                 'holidays_current_year': 'border-green-200',
                 'holidays_previous_year': 'border-green-200',
+                'holidays_two_years_ago': 'border-green-300',
                 'unpaid_leave': 'border-orange-200', 
                 'sick_leave': 'border-red-200',
                 'rtt': 'border-purple-200',
@@ -899,7 +1180,11 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
           <div className="flex flex-wrap gap-2">
             <div className="flex items-center space-x-1">
               <div className="w-3 h-3 rounded-full bg-green-200"></div>
-              <span>Congés payés</span>
+              <span>Congés payés (année courante/précédente)</span>
+            </div>
+            <div className="flex items-center space-x-1">
+              <div className="w-3 h-3 rounded-full bg-green-300"></div>
+              <span>Congés payés (N-2)</span>
             </div>
             <div className="flex items-center space-x-1">
               <div className="w-3 h-3 rounded-full bg-orange-200"></div>
@@ -978,24 +1263,44 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
                 {balance.has_balance && (
                   <>
                     {' '}(
-                    {balance.type === 'holidays_current_year' && forecasts[balance.type] !== undefined
-                      ? <TooltipProvider>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <span>
-                                <span className="text-gray-500 line-through mr-1">{typeof balance.balance === 'number' ? balance.balance.toFixed(2) : balance.balance}</span>
-                                <span className="font-medium text-blue-600">{forecasts[balance.type].toFixed(2)}</span>
-                                <AlertCircle className="inline-block ml-1 h-3 w-3 text-blue-600" />
-                              </span>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                              <p>Solde prévisionnel pour {format(currentMonth, 'MMMM yyyy', { locale: fr })}<br/>
-                              (acquisition de {MONTHLY_ACCRUAL_RATE.toFixed(2)} jours par mois)</p>
-                            </TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
-                      : typeof balance.balance === 'number' ? balance.balance.toFixed(2) : balance.balance
-                    } jours)
+                    {(balance.type === 'holidays_current_year' || balance.type === 'holidays_previous_year') && forecasts[balance.type] !== undefined ? (
+                      <TooltipProvider>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="font-medium text-blue-600">
+                              {forecasts[balance.type].toFixed(2)} jours
+                              <AlertCircle className="inline-block ml-1 h-3 w-3 text-blue-600" />
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent className="max-w-[300px]">
+                            <div>
+                              <p className="font-medium">Solde prévisionnel pour {format(currentMonth, 'MMMM yyyy', { locale: fr })}</p>
+                              <p className="mt-1">Acquisition de {MONTHLY_ACCRUAL_RATE.toFixed(2)} jours par mois</p>
+                              <p className="mt-1">Solde actuel: {typeof balance.balance === 'number' ? balance.balance.toFixed(2) : balance.balance} jours</p>
+                              {balance.type === 'holidays_current_year' ? (
+                                <p className="mt-1">
+                                  <span className="font-medium">Période d'accumulation:</span>{' '}
+                                  {currentMonth.getMonth() < 5 ? (
+                                    // Before June, show previous year's cycle
+                                    <>Juin {currentMonth.getFullYear() - 1} à Mai {currentMonth.getFullYear()}</>
+                                  ) : (
+                                    // June or later, show current year's cycle
+                                    <>Juin {currentMonth.getFullYear()} à Mai {currentMonth.getFullYear() + 1}</>
+                                  )}
+                                </p>
+                              ) : (
+                                <p className="mt-1">
+                                  <span className="font-medium">Période d'accumulation:</span> Juin {currentMonth.getFullYear() - 1} à Mai {currentMonth.getFullYear()}
+                                </p>
+                              )}
+                            </div>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    ) : (
+                      <span>{typeof balance.balance === 'number' ? balance.balance.toFixed(2) : balance.balance} jours</span>
+                    )}
+                    )
                   </>
                 )}
               </Label>

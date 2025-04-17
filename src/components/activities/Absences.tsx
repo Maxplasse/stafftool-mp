@@ -50,15 +50,85 @@ export default function Absences({ year, month }: AbsencesProps) {
 
   // Function to calculate forecasted balance based on current date and target date
   const calculateForecastedBalance = (currentBalance: number, targetDate: Date, type: string): number => {
-    // Only apply accrual to current year CP
-    if (type !== 'holidays_current_year') return currentBalance;
+    // Only apply accrual to CP balances
+    if (type !== 'holidays_current_year' && type !== 'holidays_previous_year') return currentBalance;
     
     const today = new Date();
+    const currentMonth = today.getMonth();
+    const currentYear = today.getFullYear();
+    const targetMonth = targetDate.getMonth();
+    const targetYear = targetDate.getFullYear();
+    
+    // For holidays_previous_year (CP 2024)
+    if (type === 'holidays_previous_year') {
+      // April should show the current balance (no forecast if we're in April)
+      if (currentMonth === 3 && targetMonth === 3 && currentYear === targetYear) {
+        return currentBalance;
+      }
+      
+      // May should show current balance + one month of accrual if we're in April
+      if (currentMonth === 3 && targetMonth === 4 && currentYear === targetYear) {
+        return parseFloat((currentBalance + MONTHLY_ACCRUAL_RATE).toFixed(2));
+      }
+      
+      // If the target date is after May, keep the May value (don't accumulate further)
+      if (targetMonth > 4) {
+        const mayEndDate = new Date(targetDate.getFullYear(), 4, 31); // May 31st
+        
+        // Calculate what the balance would be at the end of May
+        const monthsToMay = differenceInMonths(mayEndDate, today);
+        if (monthsToMay <= 0) return currentBalance; // Already past May
+        return parseFloat((currentBalance + (monthsToMay * MONTHLY_ACCRUAL_RATE)).toFixed(2));
+      }
+      
+      // For other cases, calculate normally
+      const monthsAhead = differenceInMonths(targetDate, today);
+      if (monthsAhead <= 0) return currentBalance; // Current or past month
+      return parseFloat((currentBalance + (monthsAhead * MONTHLY_ACCRUAL_RATE)).toFixed(2));
+    }
+    
+    // For holidays_current_year (CP 2025)
+    if (type === 'holidays_current_year') {
+      // Determine the accumulation period
+      let accumulationStartDate: Date;
+      let accumulationEndDate: Date;
+      let cpYear: number;
+      
+      if (targetMonth <= 4) { // Jan to May
+        cpYear = targetYear;
+      } else { // June to Dec
+        cpYear = targetYear + 1;
+      }
+      
+      // Set accumulation period
+      accumulationStartDate = new Date(cpYear - 1, 5, 1); // June 1st of previous year
+      accumulationEndDate = new Date(cpYear, 4, 31);      // May 31st of CP year
+      
+      // If we're in May, don't accumulate for the next cycle yet
+      if (targetMonth === 4) { // May
+        return currentBalance;
+      }
+      
+      // If target date is June exactly, explicitly calculate one month of accumulation
+      if (targetMonth === 5 && targetDate.getFullYear() === accumulationStartDate.getFullYear()) {
+        return parseFloat((currentBalance + MONTHLY_ACCRUAL_RATE).toFixed(2));
+      }
+      
+      // For months after June, calculate based on months since June
+      if (targetMonth > 5 && targetDate.getFullYear() === accumulationStartDate.getFullYear()) {
+        const monthsSinceJune = targetMonth - 5; // 5 is June
+        return parseFloat((currentBalance + ((monthsSinceJune + 1) * MONTHLY_ACCRUAL_RATE)).toFixed(2));
+      }
+      
+      // Default case - calculate normally
+      const monthsAhead = differenceInMonths(targetDate, today);
+      if (monthsAhead <= 0) return currentBalance; // Current or past month
+      return parseFloat((currentBalance + (monthsAhead * MONTHLY_ACCRUAL_RATE)).toFixed(2));
+    }
+    
+    // Default behavior for other types
     const monthsAhead = differenceInMonths(targetDate, today);
-    
-    // Only forecast future months (monthsAhead > 0)
-    if (monthsAhead <= 0) return currentBalance;
-    
+    if (monthsAhead <= 0) return currentBalance; // Current or past month
     return parseFloat((currentBalance + (monthsAhead * MONTHLY_ACCRUAL_RATE)).toFixed(2));
   };
 
@@ -67,8 +137,8 @@ export default function Absences({ year, month }: AbsencesProps) {
   
   // Generate forecast data for next 6 months from today (not the selected month)
   const generateForecastData = (balance: number, type: string) => {
-    // Only generate forecast for current year CP
-    if (type !== 'holidays_current_year') return [];
+    // Only generate forecast for CP balances
+    if (type !== 'holidays_current_year' && type !== 'holidays_previous_year') return [];
     
     const today = new Date();
     const forecasts = [];
@@ -86,24 +156,20 @@ export default function Absences({ year, month }: AbsencesProps) {
 
   // Calculate the forecast for the selected month in the filter
   const getForecastForSelectedMonth = (balance: number, type: string) => {
-    // Only forecast for current year CP
-    if (type !== 'holidays_current_year') return null;
-    
-    const today = new Date();
+    // Only forecast for CP balances
+    if (type !== 'holidays_current_year' && type !== 'holidays_previous_year') return null;
     
     // Create date for selected month
     const targetDate = new Date(year, month - 1, 15); // Use middle of month to avoid edge cases
     
-    // Only show forecast for future months
-    if (targetDate <= today) return null;
-    
+    // Always show forecast for the selected month
     return calculateForecastedBalance(balance, targetDate, type);
   };
 
   // Get the next month for the tooltip
   const getNextMonthForecast = (balance: number, type: string) => {
-    // Only apply to current year CP
-    if (type !== 'holidays_current_year') return null;
+    // Only apply to CP balances
+    if (type !== 'holidays_current_year' && type !== 'holidays_previous_year') return null;
     
     const today = new Date();
     const nextMonth = addMonths(today, 1);
@@ -214,7 +280,7 @@ export default function Absences({ year, month }: AbsencesProps) {
               <div className="flex justify-between items-start">
                 <h3 className="font-medium">{balance.label}</h3>
                 
-                {balance.type === 'holidays_current_year' && (
+                {(balance.type === 'holidays_current_year' || balance.type === 'holidays_previous_year') && (
                   <Popover>
                     <PopoverTrigger asChild>
                       <Button variant="ghost" size="icon" className="h-8 w-8">
@@ -264,13 +330,30 @@ export default function Absences({ year, month }: AbsencesProps) {
                       <TooltipContent side="right">
                         <p>Solde prévisionnel pour {format(selectedMonth, 'MMMM yyyy', { locale: fr })}<br/>
                         (basé sur une acquisition de {MONTHLY_ACCRUAL_RATE.toFixed(2)} jours par mois)</p>
+                        {balance.type === 'holidays_current_year' && (
+                          <p className="mt-1">
+                            <span className="font-medium">Période d'accumulation:</span>{' '}
+                            {selectedMonth.getMonth() < 5 ? (
+                              // Before June, show previous year's cycle
+                              <>Juin {selectedMonth.getFullYear() - 1} à Mai {selectedMonth.getFullYear()}</>
+                            ) : (
+                              // June or later, show current year's cycle
+                              <>Juin {selectedMonth.getFullYear()} à Mai {selectedMonth.getFullYear() + 1}</>
+                            )}
+                          </p>
+                        )}
+                        {balance.type === 'holidays_previous_year' && (
+                          <p className="mt-1">
+                            <span className="font-medium">Période d'accumulation:</span> Juin {selectedMonth.getFullYear() - 1} à Mai {selectedMonth.getFullYear()}
+                          </p>
+                        )}
                       </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
                 )}
                 
                 {/* If no specific month forecast, show next month forecast */}
-                {forecast === null && balance.type === 'holidays_current_year' && nextMonthForecast !== null && (
+                {forecast === null && (balance.type === 'holidays_current_year' || balance.type === 'holidays_previous_year') && nextMonthForecast !== null && (
                   <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -282,6 +365,23 @@ export default function Absences({ year, month }: AbsencesProps) {
                       <TooltipContent side="right">
                         <p>Solde prévisionnel pour le mois prochain<br/>
                         (acquis à la fin du mois)</p>
+                        {balance.type === 'holidays_current_year' && (
+                          <p className="mt-1">
+                            <span className="font-medium">Période d'accumulation:</span>{' '}
+                            {new Date().getMonth() < 5 ? (
+                              // Before June, show previous year's cycle
+                              <>Juin {new Date().getFullYear() - 1} à Mai {new Date().getFullYear()}</>
+                            ) : (
+                              // June or later, show current year's cycle
+                              <>Juin {new Date().getFullYear()} à Mai {new Date().getFullYear() + 1}</>
+                            )}
+                          </p>
+                        )}
+                        {balance.type === 'holidays_previous_year' && (
+                          <p className="mt-1">
+                            <span className="font-medium">Période d'accumulation:</span> Juin {new Date().getFullYear() - 1} à Mai {new Date().getFullYear()}
+                          </p>
+                        )}
                       </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>

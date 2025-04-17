@@ -2,6 +2,7 @@ export type AbsenceType =
   | 'rtt' 
   | 'holidays_current_year' 
   | 'holidays_previous_year'
+  | 'holidays_two_years_ago'
   | 'sick_leave'
   | 'exceptional_leave' 
   | 'unpaid_leave';
