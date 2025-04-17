@@ -18,6 +18,26 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
+// Add some custom tooltip styles to ensure they display properly
+const tooltipStyles = {
+  maxWidth: "500px",
+  whiteSpace: "normal",
+  overflow: "visible",
+  textOverflow: "clip",
+  zIndex: 1000,
+  lineHeight: 1.3,
+  padding: "10px",
+  color: "white",
+  boxShadow: "0 4px 12px rgba(0, 0, 0, 0.2)"
+};
+
+// Update tooltip provider props for better performance
+const tooltipProviderProps = {
+  delayDuration: 50,
+  skipDelayDuration: 0,
+  disableHoverableContent: false
+};
+
 interface KPIGroup {
   title: string;
   metrics: {
@@ -102,6 +122,7 @@ interface KPIData {
   caPlusPipeP: number[];
   caPlusPipePPercent: number[];
   monthlyCRADays: number[];
+  cavaWithAF: any[];
 }
 
 interface KPITableProps {
@@ -197,10 +218,10 @@ export function KPITable({ teamId, year }: KPITableProps) {
               return { ...metric, values: kpiData.caCible || metric.values, highlight: true };
             }
             if (metric.name === "CAVA") {
-              return { ...metric, values: kpiData.cava || metric.values };
+              return { ...metric, values: kpiData.cavaWithAF || kpiData.cava || metric.values };
             }
             if (metric.name === "CA%") {
-              const percentages = (kpiData.cava || []).map((cava, index) => {
+              const percentages = (kpiData.cavaWithAF || kpiData.cava || []).map((cava, index) => {
                 const target = (kpiData.caCible || [])[index];
                 return target ? Math.round((cava / target) * 100) : 0;
               });
@@ -213,9 +234,41 @@ export function KPITable({ teamId, year }: KPITableProps) {
               return { ...metric, values: kpiData.tauxFacturationHorsPipe || metric.values };
             }
             if (metric.name === "Taux de facturation (hors pipe) sur CRA") {
-              // For now, use the same values as tauxFacturationHorsPipe
-              // In the future, this will be replaced with CRA-based calculations for past months
-              return { ...metric, values: kpiData.tauxFacturationHorsPipe || metric.values };
+              // Calculate a new array based on the requirements
+              const values = [];
+              
+              // For each month
+              for (let i = 0; i < (kpiData.cavaWithAF || kpiData.cava || []).length; i++) {
+                // Compare just year and month to determine if it's a past month
+                const now = new Date();
+                const currentYear = now.getFullYear();
+                const currentMonth = now.getMonth();
+                
+                // Modify the isPastMonth condition to exclude the current month
+                // A month is in the past ONLY if it's in a previous year or in a previous month of the current year
+                // We're changing from i < currentMonth to i < currentMonth - 1 to make current month behave like future months
+                const isPastMonth = (year < currentYear) || (year === currentYear && i < currentMonth - 1);
+                
+                // Get the denominator (same as Taux de facturation hors pipe)
+                const denominator = Math.round((kpiData.workingDays?.[i] || 20) * (
+                  teamId ? (kpiData.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData.nbCollabReel?.[i] || 0) - 3)
+                ) - (kpiData.absenceDays?.[i] || 0));
+                
+                // For current and future months, use the same value as hors pipe
+                if (!isPastMonth) {
+                  // Use the same value as Taux de facturation hors pipe
+                  values.push(kpiData.tauxFacturationHorsPipe?.[i] || 0);
+                } else {
+                  // For past months, use CRA reported days as numerator
+                  const numerator = kpiData.monthlyCRADays?.[i] > 0 
+                    ? kpiData.monthlyCRADays?.[i] 
+                    : Math.round((kpiData.cavaWithAF?.[i] || 0) / (kpiData.tjm?.[i] || 1));
+                  const percentValue = denominator ? parseFloat(((numerator / denominator) * 100).toFixed(1)) : 0;
+                  values.push(percentValue);
+                }
+              }
+              
+              return { ...metric, values };
             }
             if (metric.name === "Taux de facturation avec pipe") {
               return { ...metric, values: kpiData.tauxFacturationAvecPipe || metric.values };
@@ -230,7 +283,7 @@ export function KPITable({ teamId, year }: KPITableProps) {
               
               for (let i = 0; i < (kpiData.caCible || []).length - 1; i++) {
                 const caCible = (kpiData.caCible || [])[i] || 0;
-                const cava = (kpiData.cava || [])[i] || 0;
+                const cava = (kpiData.cavaWithAF || kpiData.cava || [])[i] || 0;
                 
                 // Calculate difference for current month
                 const difference = caCible - cava;
@@ -278,9 +331,12 @@ export function KPITable({ teamId, year }: KPITableProps) {
       if (metricName === "CA%" || metricName === "CA + PipeP %") {
         return `${value}%`;
       }
+      // One decimal place for Taux de facturation (hors pipe) sur CRA
+      if (metricName === "Taux de facturation (hors pipe) sur CRA") {
+        return <span className="">{value.toFixed(1)}%</span>;
+      }
       // Red percentage for new rate metrics
       if (metricName === "Taux de facturation hors pipe" || 
-          metricName === "Taux de facturation (hors pipe) sur CRA" || 
           metricName === "Taux de facturation avec pipe" || 
           metricName === "Taux de prod") {
         return <span className="">{value}%</span>;
@@ -312,15 +368,15 @@ export function KPITable({ teamId, year }: KPITableProps) {
           <span>Taux de facturation</span>
           <span className="flex items-center gap-2">
             <span>(hors pipe) sur CRA</span>
-            <TooltipProvider>
+            <TooltipProvider {...tooltipProviderProps}>
               <Tooltip>
                 <TooltipTrigger>
                   <InfoIcon className="h-4 w-4 text-muted-foreground" />
                 </TooltipTrigger>
-                <TooltipContent className="w-72">
-                  <p>Pour les mois passés: Jours facturés (CRA) / Total jours reportés en CRA (missions facturables)</p>
+                <TooltipContent side="bottom" className="p-2 bg-[#443F95] text-white w-72" style={tooltipStyles}>
+                  <p>Pour les mois passés: Jours facturés (CRA) / Total jours disponibles (même dénominateur que taux hors pipe)</p>
                   <p className="text-xs mt-1">Pour les mois futurs: Identique au taux de facturation hors pipe</p>
-                  <p className="text-xs mt-1">Note: Actuellement utilise la même méthode que le taux hors pipe pour tous les mois</p>
+                  <p className="text-xs mt-1">Note: Le numérateur est basé sur les jours déclarés en CRA pour les mois passés</p>
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>
@@ -340,21 +396,6 @@ export function KPITable({ teamId, year }: KPITableProps) {
       return (
         <div className="flex flex-col">
           <span>Taux de prod</span>
-          <span className="flex items-center gap-2">
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger>
-                  <InfoIcon className="h-4 w-4 text-muted-foreground" />
-                </TooltipTrigger>
-                <TooltipContent className="w-72">
-                  <p>Numérateur: Somme des jours déclarés en mission_consultants.monthly_days pour le mois correspondant</p>
-                  <p className="text-xs mt-1">Dénominateur: Total des jours travaillables pour les consultants (hors AF)</p>
-                  <p className="text-xs mt-1">SQL: Somme des jours dans mission_consultants.monthly_days en excluant les consultants AF</p>
-                  <p className="text-xs mt-1">Note: Les consultants AF sont exclus via une liste de leurs IDs spécifiques</p>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          </span>
         </div>
       );
     }
@@ -378,12 +419,12 @@ export function KPITable({ teamId, year }: KPITableProps) {
       return (
         <div className="flex items-center gap-2">
           <span className="font-medium">{name}</span>
-          <TooltipProvider>
+          <TooltipProvider {...tooltipProviderProps}>
             <Tooltip>
               <TooltipTrigger>
                 <InfoIcon className="h-4 w-4 text-muted-foreground" />
               </TooltipTrigger>
-              <TooltipContent className="w-52">
+              <TooltipContent side="bottom" className="p-2 bg-[#443F95] text-white w-52" style={tooltipStyles}>
                 <p>CA facturé / Jours facturés</p>
               </TooltipContent>
             </Tooltip>
@@ -395,12 +436,12 @@ export function KPITable({ teamId, year }: KPITableProps) {
       return (
         <div className="flex items-center gap-2">
           <span className="font-medium">{name}</span>
-          <TooltipProvider>
+          <TooltipProvider {...tooltipProviderProps}>
             <Tooltip>
               <TooltipTrigger>
                 <InfoIcon className="h-4 w-4 text-muted-foreground" />
               </TooltipTrigger>
-              <TooltipContent className="w-52">
+              <TooltipContent side="bottom" className="p-2 bg-[#443F95] text-white w-60" style={tooltipStyles}>
                 <p>CA facturé / Jours facturés (sur CRA)</p>
               </TooltipContent>
             </Tooltip>
@@ -419,12 +460,12 @@ export function KPITable({ teamId, year }: KPITableProps) {
       return (
         <div className="flex items-center gap-2">
           <span className="font-medium">{name}</span>
-          <TooltipProvider>
+          <TooltipProvider {...tooltipProviderProps}>
             <Tooltip>
               <TooltipTrigger>
                 <InfoIcon className="h-4 w-4 text-muted-foreground" />
               </TooltipTrigger>
-              <TooltipContent>
+              <TooltipContent side="bottom" className="p-2 bg-[#443F95] text-white w-60" style={tooltipStyles}>
                 <p>CA facturé / (Nb collaborateurs réel)</p>
               </TooltipContent>
             </Tooltip>
@@ -436,12 +477,12 @@ export function KPITable({ teamId, year }: KPITableProps) {
       return (
         <div className="flex items-center gap-2">
           <span className="font-medium">{name}</span>
-          <TooltipProvider>
+          <TooltipProvider {...tooltipProviderProps}>
             <Tooltip>
               <TooltipTrigger>
                 <InfoIcon className="h-4 w-4 text-muted-foreground" />
               </TooltipTrigger>
-              <TooltipContent>
+              <TooltipContent side="bottom" className="p-2 bg-[#443F95] text-white w-52" style={tooltipStyles}>
                 <p>Exclusion des absences</p>
               </TooltipContent>
             </Tooltip>
@@ -453,12 +494,12 @@ export function KPITable({ teamId, year }: KPITableProps) {
       return (
         <div className="flex items-center gap-2">
           <span className="font-medium">{name}</span>
-          <TooltipProvider>
+          <TooltipProvider {...tooltipProviderProps}>
             <Tooltip>
               <TooltipTrigger>
                 <InfoIcon className="h-4 w-4 text-muted-foreground" />
               </TooltipTrigger>
-              <TooltipContent>
+              <TooltipContent side="bottom" className="p-2 bg-[#443F95] text-white w-52" style={tooltipStyles}>
                 <p>Absences validées dans la période</p>
               </TooltipContent>
             </Tooltip>
@@ -578,12 +619,12 @@ export function KPITable({ teamId, year }: KPITableProps) {
                         {(metric.name === "varCum /cibleCA (en k€)" && i === metric.values.length - 1) 
                          ? "-" 
                          : (metric.name === "TJM" || metric.name === "TJM sur CRA") ? (
-                            <TooltipProvider>
+                            <TooltipProvider {...tooltipProviderProps}>
                               <Tooltip>
                                 <TooltipTrigger className="cursor-help w-full text-right">
                                   {formatValue(value, metric.name)}
                                 </TooltipTrigger>
-                                <TooltipContent side="top" className="p-2 bg-[#443F95] text-white">
+                                <TooltipContent side="bottom" className="p-2 bg-[#443F95] text-white w-80" style={tooltipStyles}>
                                   <div className="text-xs">
                                     {i < 12 ? (
                                       <>
@@ -595,7 +636,11 @@ export function KPITable({ teamId, year }: KPITableProps) {
                                             <div>Jours facturés: {Math.round((kpiData?.cava?.[i] || 0) / (value as number))}</div>
                                             <div>Jours facturés (avec pipe): {Math.round(((kpiData?.cava?.[i] || 0) + ((kpiData?.pipePondere?.[i] || 0) * 1000)) / (value as number))}</div>
                                             <div className="mt-1 pt-1 border-t border-gray-600">
-                                              <span className="font-bold">Calcul {metric.name}:</span> {(kpiData?.cava?.[i] || 0).toLocaleString()}€ ÷ {
+                                              <span className="font-bold">Calcul {metric.name}:</span> {
+                                                new Date(year, i) < new Date() && kpiData?.monthlyCRADays?.[i] > 0
+                                                  ? `${(kpiData?.cava?.[i] || 0).toLocaleString()}€`  // Only CA for past months
+                                                  : `${(kpiData?.cava?.[i] || 0).toLocaleString()}€ + ${((kpiData?.pipePondere?.[i] || 0) * 1000).toLocaleString()}€ (pipe)`  // CA + pipe for current/future
+                                              } ÷ {
                                                 new Date(year, i) < new Date() && kpiData?.monthlyCRADays?.[i] > 0
                                                   ? Math.round((kpiData?.cava?.[i] || 0) / (value as number))  // Use the calculated days for past months
                                                   : Math.round(((kpiData?.cava?.[i] || 0) + ((kpiData?.pipePondere?.[i] || 0) * 1000)) / (value as number)) // Use same days as TJM with pipe for current/future
@@ -603,8 +648,8 @@ export function KPITable({ teamId, year }: KPITableProps) {
                                             </div>
                                             <div className="mt-1 text-xs">
                                               <span className="font-bold">Note:</span> {new Date(year, i) < new Date() 
-                                                ? <>Pour les mois passés, le calcul est basé sur les jours<br/>déclarés en CRA (missions facturables uniquement).</> 
-                                                : <>Pour les mois futurs, le calcul utilise le TJM standard<br/> avec le même nombre de jours (avec pipe).</>
+                                                ? "Pour les mois passés, le calcul est basé sur les jours déclarés en CRA (missions facturables uniquement)." 
+                                                : "Pour les mois futurs/courants, le calcul inclut le CA du pipe et utilise le TJM standard avec le même nombre de jours (avec pipe)."
                                               }
                                             </div>
                                           </>
@@ -628,10 +673,10 @@ export function KPITable({ teamId, year }: KPITableProps) {
                                             <div>Jours facturés total: {Math.round((kpiData?.cava?.[12] || 0) / (value as number))}</div>
                                             <div>Jours facturés total (avec pipe): {Math.round(((kpiData?.cava?.[12] || 0) + ((kpiData?.pipePondere?.[12] || 0) * 1000)) / (value as number))}</div>
                                             <div className="mt-1 pt-1 border-t border-gray-600">
-                                              <span className="font-bold">Calcul {metric.name}:</span> {(kpiData?.cava?.[12] || 0).toLocaleString()}€ ÷ {Math.round(((kpiData?.cava?.[12] || 0) + ((kpiData?.pipePondere?.[12] || 0) * 1000)) / (value as number))} jours = {value}€
+                                              <span className="font-bold">Calcul {metric.name}:</span> {`${(kpiData?.cava?.[12] || 0).toLocaleString()}€ + ${((kpiData?.pipePondere?.[12] || 0) * 1000).toLocaleString()}€ (pipe)`} ÷ {Math.round(((kpiData?.cava?.[12] || 0) + ((kpiData?.pipePondere?.[12] || 0) * 1000)) / (value as number))} jours = {value}€
                                             </div>
                                             <div className="mt-1 text-xs">
-                                              <span className="font-bold">Note:</span> Le TJM sur CRA annuel est calculé comme un mélange des mois passés (basé sur CRA) et futurs (basé sur TJM standard avec pipe).
+                                              <span className="font-bold">Note:</span> Le TJM sur CRA annuel est calculé comme un mélange des mois passés (basé sur CRA) et futurs/courants (basé sur TJM standard avec pipe).
                                             </div>
                                           </>
                                         ) : (
@@ -653,61 +698,60 @@ export function KPITable({ teamId, year }: KPITableProps) {
                               </Tooltip>
                             </TooltipProvider>
                           ) : metric.name === "Taux de facturation (hors pipe) sur CRA" ? (
-                            <TooltipProvider>
+                            <TooltipProvider {...tooltipProviderProps}>
                               <Tooltip>
                                 <TooltipTrigger className="cursor-help w-full text-right">
                                   {formatValue(value, metric.name)}
                                 </TooltipTrigger>
-                                <TooltipContent side="top" className="p-2 bg-[#443F95] text-white w-72">
+                                <TooltipContent side="bottom" className="p-2 bg-[#443F95] text-white w-80" style={tooltipStyles}>
                                   <div className="text-xs">
                                     {i < 12 ? (
                                       <>
                                         <div className="font-bold mb-1">Détails pour {months[i]}</div>
-                                        <div>Jours facturés: {Math.round((kpiData?.cava?.[i] || 0) / (kpiData?.tjm?.[i] || 1))}</div>
-                                        
-                                        {new Date(year, i) < new Date() ? (
-                                          // For past months, show CRA reported days
-                                          <>
-                                            <div>Total jours reportés en CRA: 
-                                              {kpiData?.monthlyCRADays?.[i] || 0}
-                                            </div>
-                                            <div className="mt-1 font-semibold">
-                                              Basé sur les jours reportés en CRA (missions facturables)
-                                            </div>
-                                            <div className="pt-1 border-t border-gray-600 mt-1">
-                                              <span className="font-bold">Calcul:</span> {Math.round((kpiData?.cava?.[i] || 0) / (kpiData?.tjm?.[i] || 1))} jours facturés ÷ {kpiData?.monthlyCRADays?.[i] || 1} jours reportés en CRA = {value}%
-                                            </div>
-                                          </>
-                                        ) : (
-                                          // For future months, show the same as hors pipe
-                                          <>
-                                            <div>Total jours disponibles: {Math.round((kpiData?.workingDays?.[i] || 20) * (
-                                              teamId ? (kpiData?.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3)
-                                            ) - (kpiData?.absenceDays?.[i] || 0))}</div>
-                                            <div className="mt-1 font-semibold">
-                                              Utilise le même calcul que le taux de facturation hors pipe
-                                            </div>
-                                            <div className="pt-1 border-t border-gray-600 mt-1">
-                                              <span className="font-bold">Calcul:</span> {Math.round((kpiData?.cava?.[i] || 0) / (kpiData?.tjm?.[i] || 1))} jours facturés ÷ {Math.round((kpiData?.workingDays?.[i] || 20) * (
-                                              teamId ? (kpiData?.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3)
-                                            ) - (kpiData?.absenceDays?.[i] || 0))} jours disponibles = {value}%
-                                            </div>
-                                          </>
-                                        )}
-                                        
+                                        <div>
+                                          <span className="font-semibold">Taux de facturation (hors pipe) sur CRA: {value.toFixed(1)}%</span>
+                                        </div>
                                         <div className="mt-1">
-                                          <span className="font-bold">Note:</span> {new Date(year, i) < new Date() ? 
-                                            "Utilise les jours reportés des missions facturables en CRA" : 
-                                            "Les mois futurs utilisent le même calcul que le taux de facturation hors pipe"}
+                                          {new Date(year, i) > new Date() ? (
+                                            <>
+                                              <span>Pour les mois futurs, même calcul que le taux de facturation hors pipe.</span>
+                                              <div className="mt-1">
+                                                Numérateur: {Math.round((kpiData?.tauxFacturationHorsPipe?.[i] || 0) / 100 * 
+                                                  (Math.round((kpiData?.workingDays?.[i] || 20) * (
+                                                    teamId ? (kpiData?.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3)
+                                                  ) - (kpiData?.absenceDays?.[i] || 0))))} jours
+                                              </div>
+                                              <div>
+                                                Dénominateur: {Math.round((kpiData?.workingDays?.[i] || 20) * (
+                                                  teamId ? (kpiData?.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3)
+                                                ) - (kpiData?.absenceDays?.[i] || 0))} jours
+                                              </div>
+                                            </>
+                                          ) : (
+                                            <>
+                                              <span>Pour les mois passés, le calcul se base sur les jours déclarés en CRA.</span>
+                                              <div className="mt-1">
+                                                Numérateur: {kpiData?.monthlyCRADays?.[i] > 0 
+                                                  ? kpiData?.monthlyCRADays?.[i]
+                                                  : Math.round((kpiData?.cava?.[i] || 0) / (kpiData?.tjm?.[i] || 1))} jours
+                                              </div>
+                                              <div>
+                                                Dénominateur: {Math.round((kpiData?.workingDays?.[i] || 20) * (
+                                                  teamId ? (kpiData?.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3)
+                                                ) - (kpiData?.absenceDays?.[i] || 0))} jours
+                                              </div>
+                                            </>
+                                          )}
                                         </div>
                                       </>
                                     ) : (
                                       <>
                                         <div className="font-bold">Total annuel</div>
-                                        <div>Jours facturés: {Math.round((kpiData?.cava?.[12] || 0) / (kpiData?.tjm?.[12] || 1))}</div>
-                                        <div>Mélange de jours CRA et jours disponibles calculés</div>
+                                        <div>
+                                          <span className="font-semibold">Taux de facturation (hors pipe) sur CRA annuel: {value.toFixed(1)}%</span>
+                                        </div>
                                         <div className="pt-1 border-t border-gray-600 mt-1">
-                                          <span className="font-bold">Note:</span> Le taux annuel est calculé comme un mélange des mois passés (basé sur CRA) et futurs (basé sur le calcul standard).
+                                          <span className="font-bold">Note:</span> Ce taux est calculé en prenant en compte les jours CRA pour les mois passés et les prévisions standards pour les mois futurs. Il diffère donc du taux de facturation hors pipe annuel.
                                         </div>
                                       </>
                                     )}
@@ -716,38 +760,34 @@ export function KPITable({ teamId, year }: KPITableProps) {
                               </Tooltip>
                             </TooltipProvider>
                           ) : metric.name === "Taux de facturation hors pipe" ? (
-                            <TooltipProvider>
+                            <TooltipProvider {...tooltipProviderProps}>
                               <Tooltip>
                                 <TooltipTrigger className="cursor-help w-full text-right">
                                   {formatValue(value, metric.name)}
                                 </TooltipTrigger>
-                                <TooltipContent side="top" className="p-2 bg-[#443F95] text-white w-72">
+                                <TooltipContent side="bottom" className="p-2 bg-[#443F95] text-white w-80" style={tooltipStyles}>
                                   <div className="text-xs">
                                     {i < 12 ? (
                                       <>
                                         <div className="font-bold mb-1">Détails pour {months[i]}</div>
-                                        <div>Jours facturés: {Math.round((kpiData?.cava?.[i] || 0) / (kpiData?.tjm?.[i] || 1))}</div>
-                                        <div>Jours disponibles: {Math.round((kpiData?.workingDays?.[i] || 20) * (
-                                          teamId ? (kpiData?.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3)
-                                        ) - (kpiData?.absenceDays?.[i] || 0))}</div>
-                                        <div className="mt-1 font-semibold">Taux de facturation hors absences et AF</div>
-                                        <div className="pt-1 border-t border-gray-600 mt-1">
-                                          <span className="font-bold">Calcul:</span> {Math.round((kpiData?.cava?.[i] || 0) / (kpiData?.tjm?.[i] || 1))} jours facturés ÷ {Math.round((kpiData?.workingDays?.[i] || 20) * (
-                                          teamId ? (kpiData?.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3)
-                                        ) - (kpiData?.absenceDays?.[i] || 0))} jours disponibles = {(Math.round((kpiData?.cava?.[i] || 0) / (kpiData?.tjm?.[i] || 1)) / Math.round((kpiData?.workingDays?.[i] || 20) * (
-                                          teamId ? (kpiData?.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3)
-                                        ) - (kpiData?.absenceDays?.[i] || 0)) * 100).toFixed(1)}%
+                                        <div>
+                                          <span className="font-semibold">Taux de facturation hors pipe</span>
+                                        </div>
+                                        <div className="mt-1">
+                                          Le taux affiché ({kpiData?.tauxFacturationHorsPipe?.[i]}%) est calculé comme suit:
+                                        </div>
+                                        <div className="mt-2 text-xs">
+                                          Nombre de jours facturés (hors missions internes et pipe) ÷ par le total des jours disponibles (jours travaillés × consultants - absences)
                                         </div>
                                       </>
                                     ) : (
                                       <>
                                         <div className="font-bold">Total annuel</div>
-                                        <div>Jours facturés: {Math.round((kpiData?.cava?.[12] || 0) / (kpiData?.tjm?.[12] || 1))}</div>
-                                        <div>Jours disponibles: {Math.round((kpiData?.workingDays?.[12] || 252) * (
-                                          teamId ? (kpiData?.nbCollabReel?.[12] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[12] || 0) - 3)
-                                        ) - (kpiData?.absenceDays?.[12] || 0))}</div>
+                                        <div>
+                                          <span className="font-semibold">Taux de facturation hors pipe annuel: {kpiData?.tauxFacturationHorsPipe?.[12]}%</span>
+                                        </div>
                                         <div className="pt-1 border-t border-gray-600 mt-1">
-                                          <span className="font-bold">Note:</span> Devrait être un mélange pondéré des mois passés (basé sur CRA) et futurs (calcul standard)
+                                          <span className="font-bold">Note:</span> Ce taux représente la moyenne pondérée sur l'année
                                         </div>
                                       </>
                                     )}
@@ -756,12 +796,12 @@ export function KPITable({ teamId, year }: KPITableProps) {
                               </Tooltip>
                             </TooltipProvider>
                           ) : metric.name === "CA%" ? (
-                            <TooltipProvider>
+                            <TooltipProvider {...tooltipProviderProps}>
                               <Tooltip>
                                 <TooltipTrigger className="cursor-help w-full text-right">
                                   {formatValue(value, metric.name)}
                                 </TooltipTrigger>
-                                <TooltipContent side="top" className="p-2 bg-[#443F95] text-white">
+                                <TooltipContent side="bottom" className="p-2 bg-[#443F95] text-white w-72" style={tooltipStyles}>
                                   <div className="text-xs">
                                     {i < 12 ? (
                                       <>
@@ -788,13 +828,7 @@ export function KPITable({ teamId, year }: KPITableProps) {
                               </Tooltip>
                             </TooltipProvider>
                           ) : metric.name === "Taux de prod" ? (
-                            <TooltipProvider>
-                              <Tooltip>
-                                <TooltipTrigger className="cursor-help w-full text-right">
-                                  {formatValue(value, metric.name)}
-                                </TooltipTrigger>
-                              </Tooltip>
-                            </TooltipProvider>
+                            formatValue(value, metric.name)
                           ) : React.isValidElement(formatValue(value, metric.name)) 
                            ? formatValue(value, metric.name)
                            : formatValue(value, metric.name)}

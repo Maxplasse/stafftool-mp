@@ -398,6 +398,9 @@ export function useKPIData(teamId: string | null, year: number) {
 
         // Initialize monthly CAVA array
         const monthlyCAVA = Array(12).fill(0);
+        
+        // Initialize monthly CAVA array that includes AF team
+        const monthlyCAVAWithAF = Array(12).fill(0);
 
         // Simple calculation: sum of (days * daily_rate) for each month
         missionsData
@@ -415,8 +418,8 @@ export function useKPIData(teamId: string | null, year: number) {
               console.log(`Excluding pipeline mission_consultant from CAVA calculation: ${mission.mission?.id}`);
               return false;
             }
-            // Exclude AF team members
-            if (mission.profiles?.team === 'af') {
+            // Exclude AF team members only if we're not specifically looking at the AF team
+            if (mission.profiles?.team === 'af' && teamName !== 'af') {
               return false;
             }
             return true;
@@ -438,7 +441,42 @@ export function useKPIData(teamId: string | null, year: number) {
             });
           });
 
+        // Calculate CAVA including AF team
+        missionsData
+          .filter(mission => {
+            // Skip if not the right team (but ALWAYS include AF team)
+            if (teamName && mission.profiles?.team !== teamName && mission.profiles?.team !== 'af') {
+              return false;
+            }
+            // Skip internal missions always
+            if (mission.mission?.type === 'internal') {
+              return false;
+            }
+            // Skip pipeline mission_consultants
+            if (mission.status === 'pipeline') {
+              return false;
+            }
+            return true;
+          })
+          .forEach((mission) => {
+            const monthlyDays = typeof mission.monthly_days === 'string' 
+              ? JSON.parse(mission.monthly_days) 
+              : mission.monthly_days;
+
+            monthlyDays?.forEach((monthData: { month: string; days: number; tjm?: number }) => {
+              const monthDate = new Date(monthData.month);
+              if (monthDate.getFullYear() === year) {
+                const monthIndex = monthDate.getMonth();
+                const days = Math.round(parseFloat(String(monthData.days).replace(',', '.')) * 100) / 100;
+                const tjm = monthData.tjm ?? mission.daily_rate;
+                const revenue = Math.round(days * tjm);
+                monthlyCAVAWithAF[monthIndex] += revenue;
+              }
+            });
+          });
+
         const CAVAYearTotal = monthlyCAVA.reduce((sum, revenue) => sum + revenue, 0);
+        const CAVAWithAFYearTotal = monthlyCAVAWithAF.reduce((sum, revenue) => sum + revenue, 0);
 
         // Replace the current monthlyWorkingDays calculation with:
         const monthlyWorkingDays = Array.from({ length: 12 }, (_, monthIndex) => 
@@ -462,8 +500,8 @@ export function useKPIData(teamId: string | null, year: number) {
               if (teamName && mission.profiles?.team !== teamName) return false;
               if (mission.mission?.type === 'internal') return false;
               if (mission.status === 'pipeline') return false;
-              // Exclude AF team members
-              if (mission.profiles?.team === 'af') return false;
+              // Exclude AF team members only if we're not specifically looking at the AF team
+              if (mission.profiles?.team === 'af' && teamName !== 'af') return false;
               return true;
             })
             .reduce((total, mission) => {
@@ -480,8 +518,8 @@ export function useKPIData(teamId: string | null, year: number) {
             .filter(mission => {
               if (teamName && mission.profiles?.team !== teamName) return false;
               if (mission.mission?.type === 'internal') return false;
-              // Exclude AF team members
-              if (mission.profiles?.team === 'af') return false;
+              // Exclude AF team members only if we're not specifically looking at the AF team
+              if (mission.profiles?.team === 'af' && teamName !== 'af') return false;
               return true;
             })
             .reduce((total, mission) => {
@@ -497,8 +535,6 @@ export function useKPIData(teamId: string | null, year: number) {
           const allDays = missionsData
             .filter(mission => {
               if (teamName && mission.profiles?.team !== teamName) return false;
-              // Exclude AF team members
-              if (mission.profiles?.team === 'af') return false;
               return true;
             })
             .reduce((total, mission) => {
@@ -550,8 +586,8 @@ export function useKPIData(teamId: string | null, year: number) {
             if (teamName && mission.profiles?.team !== teamName) {
               return false;
             }
-            // Exclude AF team members
-            if (mission.profiles?.team === 'af') {
+            // Exclude AF team members only if we're not specifically looking at the AF team
+            if (mission.profiles?.team === 'af' && teamName !== 'af') {
               return false;
             }
             return true;
@@ -612,8 +648,8 @@ export function useKPIData(teamId: string | null, year: number) {
               if (mission.mission?.type === 'internal' || mission.status === 'pipeline') {
                 return false;
               }
-              // Exclude AF team members
-              if (mission.profiles?.team === 'af') {
+              // Exclude AF team members only if we're not specifically looking at the AF team
+              if (mission.profiles?.team === 'af' && teamName !== 'af') {
                 return false;
               }
               return true;
@@ -638,8 +674,8 @@ export function useKPIData(teamId: string | null, year: number) {
               if (mission.status !== 'pipeline') {
                 return false;
               }
-              // Exclude AF team members
-              if (mission.profiles?.team === 'af') {
+              // Exclude AF team members only if we're not specifically looking at the AF team
+              if (mission.profiles?.team === 'af' && teamName !== 'af') {
                 return false;
               }
               return true;
@@ -850,8 +886,8 @@ export function useKPIData(teamId: string | null, year: number) {
             if (mission.mission?.type === 'internal' || mission.status === 'pipeline') {
               return false;
             }
-            // Exclude AF team members
-            if (mission.profiles?.team === 'af') {
+            // Exclude AF team members only if we're not specifically looking at the AF team
+            if (mission.profiles?.team === 'af' && teamName !== 'af') {
               return false;
             }
             return true;
@@ -880,8 +916,8 @@ export function useKPIData(teamId: string | null, year: number) {
             if (mission.status !== 'pipeline') {
               return false;
             }
-            // Exclude AF team members
-            if (mission.profiles?.team === 'af') {
+            // Exclude AF team members only if we're not specifically looking at the AF team
+            if (mission.profiles?.team === 'af' && teamName !== 'af') {
               return false;
             }
             return true;
@@ -906,7 +942,7 @@ export function useKPIData(teamId: string | null, year: number) {
         const totalYearlyBillableDays = yearlyBillableDays + yearlyPipelineDays;
         
         // Calculate TJM based on total revenue (CA + full pipeline) and total billable days
-        const totalYearlyRevenue = CAVAYearTotal + yearlyPipelineRevenue;
+        const totalYearlyRevenue = CAVAWithAFYearTotal + yearlyPipelineRevenue;
 
         const yearlyTJM = totalYearlyBillableDays > 0 
           ? Math.round(totalYearlyRevenue / totalYearlyBillableDays)
@@ -963,7 +999,7 @@ export function useKPIData(teamId: string | null, year: number) {
 
         // Log yearly totals
         console.log('==== YEARLY TOTALS ====');
-        console.log('Yearly CAVA:', CAVAYearTotal, '€ =', CAVAInK, 'k€');
+        console.log('Yearly CAVA:', CAVAWithAFYearTotal, '€ =', CAVAInK, 'k€');
         console.log('Yearly Pipe Pondéré:', pipePondere.reduce((sum, val) => sum + val, 0), 'k€');
         console.log('Yearly CA + PipeP:', yearlyTotalInK, 'k€ =', yearlyTotalInEuros, '€');
         console.log('Yearly CA Cible:', CACibleYearTotal, '€');
@@ -1052,13 +1088,13 @@ export function useKPIData(teamId: string | null, year: number) {
 
         // Debug log for yearly calculation
         console.log('===== Yearly Revenue par CLT (new) Calculation =====');
-        console.log('Yearly CAVA:', CAVAYearTotal);
+        console.log('Yearly CAVA:', CAVAWithAFYearTotal);
         console.log('Yearly Base Consultant Count:', (teamId === null ? Math.max(0, consultantYearTotal - 3) : consultantYearTotal));
         console.log('Yearly Working Days:', monthlyWorkingDays.reduce((sum, days) => sum + days, 0));
         console.log('Yearly Absence Days:', yearlyAbsenceDays);
         console.log('Yearly Absence FTE:', yearlyAbsenceFTE);
         console.log('Yearly Effective Consultant Count:', yearlyEffectiveConsultantCount);
-        console.log('Calculation:', `${CAVAYearTotal} / ${yearlyEffectiveConsultantCount} = ${yearlyRevenuePerConsultantNew}`);
+        console.log('Calculation:', `${CAVAWithAFYearTotal} / ${yearlyEffectiveConsultantCount} = ${yearlyRevenuePerConsultantNew}`);
 
         // Calculate monthly absence days
         const monthlyAbsenceDays = Array(12).fill(0).map((_, index) => {
@@ -1083,6 +1119,7 @@ export function useKPIData(teamId: string | null, year: number) {
           workingDays: [...monthlyWorkingDays, monthlyWorkingDays.reduce((sum, days) => sum + days, 0)],
           absenceDays: [...monthlyAbsenceDays, yearlyAbsenceDays],
           cava: [...monthlyCAVA, CAVAYearTotal],
+          cavaWithAF: [...monthlyCAVAWithAF, CAVAWithAFYearTotal],
           caCible: [...monthlyCACible, CACibleYearTotal],
           tauxFacturationHorsPipe: [...monthlyRates.map(r => r.withoutPipe), yearlyRates.withoutPipe],
           tauxFacturationAvecPipe: [...monthlyRates.map(r => r.withPipe), yearlyRates.withPipe],
