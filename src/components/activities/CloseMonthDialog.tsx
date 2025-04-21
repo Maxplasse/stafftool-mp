@@ -85,7 +85,7 @@ export function CloseMonthDialog({ open, onOpenChange, year, month }: CloseMonth
 
       toast({
         title: "Mois clôturé",
-        description: `${cras.length} CRA(s) ont été soumis avec succès.`,
+        description: `Vos CRAs ont été soumis avec succès.`,
       });
 
       await queryClient.invalidateQueries({ queryKey: ['activities'] });

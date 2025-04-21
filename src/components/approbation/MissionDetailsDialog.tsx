@@ -282,17 +282,33 @@ export function MissionDetailsDialog({
         `)
         .eq('consultant_id', consultantId);
 
+      // Fetch all absences for the consultant
       const { data: absences, error: absencesError } = await supabase
         .from('absences')
         .select(`
+          id,
+          type,
           days_count,
           start_date,
-          end_date
+          end_date,
+          dates_with_values,
+          user_id
         `)
-        .eq('user_id', consultantId)
-        .gte('start_date', `${month}-01`)
-        .lte('end_date', `${month}-31`);
+        .eq('user_id', consultantId);
 
+      if (absencesError) {
+        console.error('Absences fetch error:', absencesError);
+      }
+
+      // Filter absences to only include those with entries in the selected month
+      const filteredAbsences = absences?.filter(absence => {
+        // Check if dates_with_values contains any entries for the selected month
+        return absence.dates_with_values?.some((dateEntry: any) => 
+          dateEntry.date && dateEntry.date.startsWith(month)
+        );
+      });
+
+      console.log('Filtered absences for month', month, ':', filteredAbsences);
       console.log('Raw missions:', consultantMissions);
 
       // Get CRAs for this month
@@ -326,9 +342,38 @@ export function MissionDetailsDialog({
       });
 
       console.log('Filtered missions:', missionsWithDays);
-
-      // Calculate total absence days
-      const totalAbsenceDays = absences?.reduce((sum, absence) => sum + absence.days_count, 0) || 0;
+      
+      // Calculate total absence days and group by type
+      const absencesByType = (filteredAbsences || []).reduce((acc, absence) => {
+        // Use the type field directly from the database
+        const type = absence.type || 'Non spécifié';
+        
+        // Calculate days in this month from dates_with_values
+        const daysInMonth = absence.dates_with_values
+          ?.filter((entry: any) => entry.date && entry.date.startsWith(month))
+          .reduce((sum: number, entry: any) => sum + (entry.days || 0), 0) || 0;
+        
+        const existingType = acc.find(a => a.type === type);
+        
+        if (existingType) {
+          existingType.days += daysInMonth;
+        } else if (daysInMonth > 0) {
+          acc.push({
+            type,
+            days: daysInMonth
+          });
+        }
+        
+        return acc;
+      }, [] as {type: string, days: number}[]);
+      
+      // Calculate total absence days from dates_with_values for the selected month
+      const totalAbsenceDays = filteredAbsences?.reduce((sum, absence) => {
+        const daysInMonth = absence.dates_with_values
+          ?.filter((entry: any) => entry.date && entry.date.startsWith(month))
+          .reduce((innerSum: number, entry: any) => innerSum + (entry.days || 0), 0) || 0;
+        return sum + daysInMonth;
+      }, 0) || 0;
 
       // Process missions
       const missionsWithDaysProcessed = missionsWithDays?.map(mission => {
