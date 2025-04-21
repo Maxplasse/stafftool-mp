@@ -603,13 +603,17 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                   <td className="text-right py-1.5 px-2.5">{mission.mission.tjm}€</td>
                   {months.map((_, index) => {
                     const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-                    // Use reported days for past months if available, otherwise use allocation
+                    // For pipeline missions, never use CRA data, always use allocation
+                    // For non-pipeline missions, use reported days for past months if available, otherwise use allocation
                     let displayDays;
                     const hasCraData = mission.mission?.id && reportedDays[mission.mission.id] && reportedDays[mission.mission.id][index] > 0;
                     const isPastMonthValue = isPastMonth(index);
                     
-                    if (isPastMonthValue && hasCraData) {
-                      // For past months, use actual reported days from CRA
+                    if (mission.status === 'pipeline') {
+                      // For pipeline missions, always use allocated days
+                      displayDays = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+                    } else if (isPastMonthValue && hasCraData) {
+                      // For past months of non-pipeline missions, use actual reported days from CRA
                       displayDays = reportedDays[mission.mission.id][index];
                     } else {
                       // For future months, use mission allocations

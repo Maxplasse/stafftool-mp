@@ -714,9 +714,47 @@ export function MissionDetailsDialog({
       const availableMonths = getAvailableMonths();
       if (availableMonths.length === 0) return;
       
+      // Find the next sequential month after the last month
+      let nextMonthToAdd;
+      
+      if (monthlyDays.length === 0) {
+        // If no months exist yet, use the first available month
+        nextMonthToAdd = availableMonths[0];
+      } else {
+        // Find the latest month in the existing allocations
+        const sortedMonths = [...monthlyDays].sort((a, b) => 
+          new Date(b.month).getTime() - new Date(a.month).getTime()
+        );
+        const latestMonth = sortedMonths[0].month;
+        
+        // Parse the latest month to get the year and month
+        const [latestYear, latestMonthNum] = latestMonth.split('-').map(Number);
+        
+        // Calculate the next month
+        let nextYear = latestYear;
+        let nextMonth = latestMonthNum + 1;
+        
+        // Handle year rollover
+        if (nextMonth > 12) {
+          nextMonth = 1;
+          nextYear++;
+        }
+        
+        // Format the next month as YYYY-MM
+        const nextMonthStr = `${nextYear}-${nextMonth.toString().padStart(2, '0')}`;
+        
+        // Check if it's available
+        if (availableMonths.includes(nextMonthStr)) {
+          nextMonthToAdd = nextMonthStr;
+        } else {
+          // If next sequential month is not available, use the first available month
+          nextMonthToAdd = availableMonths[0];
+        }
+      }
+      
       // Update local state first for immediate UI feedback
       const newMonth = {
-        month: availableMonths[0],
+        month: nextMonthToAdd,
         days: 0,
         tjm: daily_rate
       };
@@ -819,14 +857,26 @@ export function MissionDetailsDialog({
     if (!canModifyConsultants) {
       return (
         <div className="px-4">
+          {canModifyConsultants && (
+            <div className="flex justify-end mb-4">
+              <Button 
+                size="sm" 
+                variant="outline"
+                onClick={handleAddMonth}
+                className="flex items-center gap-2"
+              >
+                <Plus className="h-4 w-4" /> Ajouter un mois
+              </Button>
+            </div>
+          )}
           <div className="overflow-hidden rounded-lg border">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Mois</TableHead>
-                  <TableHead className="text-right">TJM</TableHead>
-                  <TableHead className="text-right">Jours</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
+                  <TableHead className="h-8 py-1">Mois</TableHead>
+                  <TableHead className="text-right h-8 py-1">TJM</TableHead>
+                  <TableHead className="text-right h-8 py-1">Jours</TableHead>
+                  <TableHead className="text-right h-8 py-1">Action</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -841,19 +891,19 @@ export function MissionDetailsDialog({
                     .slice()
                     .sort((a, b) => a.month.localeCompare(b.month))
                     .map((md) => (
-                      <TableRow key={md.month}>
-                        <TableCell>
+                      <TableRow key={md.month} className="h-8">
+                        <TableCell className="py-1">
                           <span className="pl-3">
                             {format(parse(md.month, 'yyyy-MM', new Date()), 'MMMM yyyy', { locale: fr })}
                           </span>
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="text-right py-1">
                           <span>{md.tjm || daily_rate}€</span>
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="text-right py-1">
                           <span>{md.days}</span>
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="text-right py-1">
                           {canModifyConsultants && (
                             <Button
                               variant="ghost"
@@ -871,34 +921,33 @@ export function MissionDetailsDialog({
               </TableBody>
             </Table>
           </div>
-          
-          {canModifyConsultants && (
-            <div className="flex justify-end mt-4">
-              <Button 
-                size="sm" 
-                variant="outline"
-                onClick={handleAddMonth}
-                className="flex items-center gap-2"
-              >
-                <Plus className="h-4 w-4" /> Ajouter un mois
-              </Button>
-            </div>
-          )}
         </div>
       );
     }
 
-    // Continue with the interactive view for admins and managers
+    // Editable view for managers and admins
     return (
       <div className="px-4">
+        {canModifyConsultants && (
+          <div className="flex justify-end mb-4">
+            <Button 
+              size="sm" 
+              variant="outline"
+              onClick={handleAddMonth}
+              className="flex items-center gap-2"
+            >
+              <Plus className="h-4 w-4" /> Ajouter un mois
+            </Button>
+          </div>
+        )}
         <div className="overflow-hidden rounded-lg border">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Mois</TableHead>
-                <TableHead className="text-right">TJM</TableHead>
-                <TableHead className="text-right">Jours</TableHead>
-                <TableHead className="text-right">Action</TableHead>
+                <TableHead className="h-8 py-1">Mois</TableHead>
+                <TableHead className="text-right h-8 py-1">TJM</TableHead>
+                <TableHead className="text-right h-8 py-1">Jours</TableHead>
+                <TableHead className="text-right h-8 py-1">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -913,14 +962,14 @@ export function MissionDetailsDialog({
                   .slice()
                   .sort((a, b) => a.month.localeCompare(b.month))
                   .map((md) => (
-                    <TableRow key={md.month}>
-                      <TableCell>
+                    <TableRow key={md.month} className="h-8">
+                      <TableCell className="py-1">
                         {canModifyConsultants ? (
                           <Select
                             value={md.month}
                             onValueChange={(value) => handleUpdateMonth(md.month, value)}
                           >
-                            <SelectTrigger className="w-[140px]">
+                            <SelectTrigger className="w-[140px] h-7 text-sm">
                               <SelectValue>
                                 {format(parse(md.month, 'yyyy-MM', new Date()), 'MMMM yyyy', { locale: fr })}
                               </SelectValue>
@@ -942,32 +991,32 @@ export function MissionDetailsDialog({
                           </span>
                         )}
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right py-1">
                         {canModifyConsultants ? (
                           <Input
                             type="number"
                             value={md.tjm || daily_rate}
                             onChange={(e) => handleUpdateMonthlyTJM(md.month, parseFloat(e.target.value))}
-                            className="w-[100px] ml-auto text-right"
+                            className="w-[100px] ml-auto text-right h-7 text-sm"
                           />
                         ) : (
                           <span>{md.tjm || daily_rate}€</span>
                         )}
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right py-1">
                         {canModifyConsultants ? (
                           <Input
                             type="number"
                             step="0.5"
                             value={md.days}
                             onChange={(e) => handleDaysChange(md.month, parseFloat(e.target.value))}
-                            className="w-[100px] ml-auto text-right"
+                            className="w-[100px] ml-auto text-right h-7 text-sm"
                           />
                         ) : (
                           <span>{md.days}</span>
                         )}
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right py-1">
                         {canModifyConsultants && (
                           <Button
                             variant="ghost"
@@ -986,17 +1035,28 @@ export function MissionDetailsDialog({
           </Table>
         </div>
         
-        {canModifyConsultants && (
-          <div className="flex justify-end mt-4">
-            <Button 
-              size="sm" 
-              variant="outline"
-              onClick={handleAddMonth}
-              className="flex items-center gap-2"
-            >
-              <Plus className="h-4 w-4" /> Ajouter un mois
-            </Button>
-          </div>
+        {/* Add the confirmation dialog for deleting months */}
+        {monthToDelete && (
+          <AlertDialog open={!!monthToDelete} onOpenChange={(open) => !open && setMonthToDelete(null)}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Confirmer la suppression</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Êtes-vous sûr de vouloir supprimer ce mois de la mission ? 
+                  Cette action ne peut pas être annulée.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Annuler</AlertDialogCancel>
+                <AlertDialogAction 
+                  onClick={confirmRemoveMonth} 
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  Supprimer
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         )}
       </div>
     );
@@ -2032,25 +2092,43 @@ export function MissionDetailsDialog({
         if (!consultants || !mission.id) return;
 
         try {
-          // Fetch CRAs for this mission with status "soumis" or "en_cours"
-          const { data: cras } = await supabase
+          console.log("Fetching CRAs for mission ID:", mission.id);
+          
+          // Fetch CRAs for this mission with appropriate statuses
+          const { data: cras, error } = await supabase
             .from('cra')
             .select('*')
             .eq('mission_id', mission.id)
-            .in('status', ['soumis', 'en_cours']);
+            .in('status', ['soumis', 'en_cours', 'valide']);
 
+          if (error) {
+            console.error("Error fetching CRAs:", error);
+            setActualCost(0);
+            return;
+          }
+          
+          console.log("CRAs fetched:", cras?.length || 0);
+          
           if (!cras || cras.length === 0) {
             setActualCost(0);
             return;
           }
 
           // Get all consultants with their CJM (internal cost)
-          const { data: consultantsWithCjm } = await supabase
+          const { data: consultantsWithCjm, error: consultantError } = await supabase
             .from('profiles')
             .select(`id, cjm`)
-            .in('id', consultants?.map(c => c.consultant_id) || []);
+            .in('id', consultants.map(c => c.consultant_id));
 
-          if (!consultantsWithCjm) {
+          if (consultantError) {
+            console.error("Error fetching consultant profiles:", consultantError);
+            setActualCost(0);
+            return;
+          }
+          
+          console.log("Consultants with CJM:", consultantsWithCjm?.length || 0);
+          
+          if (!consultantsWithCjm || consultantsWithCjm.length === 0) {
             setActualCost(0);
             return;
           }
@@ -2058,24 +2136,79 @@ export function MissionDetailsDialog({
           // Filter CRAs by month if a specific month is selected
           const filteredCras = month === "all" 
             ? cras 
-            : cras.filter(cra => cra.date.substring(0, 7) === month);
+            : cras.filter(cra => {
+                if (!cra.date) return false;
+                return cra.date.substring(0, 7) === month;
+              });
+          
+          console.log("Filtered CRAs for month:", filteredCras.length);
 
           // Calculate total cost based on CRA days * CJM (internal cost)
           const totalCost = filteredCras.reduce((total, cra) => {
-            // Find consultant profile to get CJM
-            const consultant = consultantsWithCjm.find(c => c.id === cra.user_id);
+            // Match CRA to consultant using mission_consultant table
+            const missionConsultant = consultants.find(mc => mc.id === cra.mission_consultant_id);
+            if (!missionConsultant) {
+              console.log("No mission consultant found for CRA:", cra.id);
+              return total;
+            }
             
-            if (!consultant) return total;
+            // Find consultant profile to get CJM
+            const consultant = consultantsWithCjm.find(c => c.id === missionConsultant.consultant_id);
+            if (!consultant) {
+              console.log("No consultant profile found for mission consultant:", missionConsultant.id);
+              return total;
+            }
             
             // Use CJM (internal cost) for cost calculation
             const cjm = consultant.cjm || 0;
             
-            return total + (cra.days_count * cjm);
+            // Extract total days from the CRA
+            let totalDays = 0;
+            
+            // First try to use days_values (JSONB field)
+            if (cra.days_values) {
+              try {
+                // Parse if it's a string, otherwise use directly
+                let daysValues = cra.days_values;
+                
+                if (typeof daysValues === 'string') {
+                  daysValues = JSON.parse(daysValues);
+                }
+                
+                // Sum up the day values
+                if (daysValues && typeof daysValues === 'object') {
+                  Object.values(daysValues).forEach(value => {
+                    const numValue = typeof value === 'number' ? value : 
+                                   typeof value === 'string' ? parseFloat(value) : 0;
+                    if (!isNaN(numValue)) {
+                      totalDays += numValue;
+                    }
+                  });
+                }
+                
+                console.log(`CRA ${cra.id} days from days_values: ${totalDays}`);
+              } catch (err) {
+                console.error('Error parsing days_values for CRA:', cra.id, err);
+              }
+            }
+            
+            // If no days found and days_count exists, use that as fallback
+            if (totalDays === 0 && cra.days_count) {
+              totalDays = parseFloat(cra.days_count) || 0;
+              console.log(`CRA ${cra.id} days from days_count: ${totalDays}`);
+            }
+            
+            // Calculate cost for this CRA
+            const craCost = totalDays * cjm;
+            console.log(`CRA ${cra.id} cost: ${totalDays} days * ${cjm} CJM = ${craCost}`);
+            
+            return total + craCost;
           }, 0);
 
+          console.log("Total calculated cost:", totalCost);
           setActualCost(totalCost);
         } catch (error) {
-          console.error('Error fetching actual consultant costs:', error);
+          console.error('Error in fetchActualCosts:', error);
           setActualCost(0);
         }
       };
@@ -2100,6 +2233,411 @@ export function MissionDetailsDialog({
       user.full_name.toLowerCase().includes(managerSearch.toLowerCase())
     );
   }, [users, managerSearch]);
+
+  function ActualConsultantProfitability({ consultants, month }: { consultants: MissionConsultantData[] | null, month: string }) {
+    const [profitability, setProfitability] = useState<number>(0);
+    const [actualCost, setActualCost] = useState<number>(0);
+    const [budget, setBudget] = useState<number>(0);
+
+    // Fetch the actual cost using the same logic as ActualConsultantCost
+    useEffect(() => {
+      const fetchActualCosts = async () => {
+        if (!consultants || !mission.id) return;
+        
+        try {
+          // Fetch CRAs for this mission with appropriate statuses
+          const { data: cras, error } = await supabase
+            .from('cra')
+            .select('*')
+            .eq('mission_id', mission.id)
+            .in('status', ['soumis', 'en_cours', 'valide']);
+
+          if (error || !cras || cras.length === 0) {
+            console.log("No CRAs found or error fetching CRAs");
+            setActualCost(0);
+            return;
+          }
+
+          // Get all consultants with their CJM (internal cost)
+          const { data: consultantsWithCjm, error: consultantError } = await supabase
+            .from('profiles')
+            .select(`id, cjm`)
+            .in('id', consultants.map(c => c.consultant_id));
+
+          if (consultantError || !consultantsWithCjm || consultantsWithCjm.length === 0) {
+            console.log("No consultant profiles found or error fetching profiles");
+            setActualCost(0);
+            return;
+          }
+
+          // Filter CRAs by month if a specific month is selected
+          const filteredCras = month === "all" 
+            ? cras 
+            : cras.filter(cra => {
+                if (!cra.date) return false;
+                return cra.date.substring(0, 7) === month;
+              });
+
+          if (filteredCras.length === 0) {
+            console.log("No CRAs found for selected month");
+            setActualCost(0);
+            return;
+          }
+
+          // Calculate total cost based on CRA days * CJM (internal cost)
+          const totalCost = filteredCras.reduce((total, cra) => {
+            // Match CRA to consultant using mission_consultant table
+            const missionConsultant = consultants.find(mc => mc.id === cra.mission_consultant_id);
+            if (!missionConsultant) return total;
+            
+            // Find consultant profile to get CJM
+            const consultant = consultantsWithCjm.find(c => c.id === missionConsultant.consultant_id);
+            if (!consultant) return total;
+            
+            // Use CJM (internal cost) for cost calculation
+            const cjm = consultant.cjm || 0;
+            
+            // Extract total days from the CRA
+            let totalDays = 0;
+            
+            // Parse days_values (JSONB field)
+            if (cra.days_values) {
+              try {
+                let daysValues = typeof cra.days_values === 'string' 
+                  ? JSON.parse(cra.days_values)
+                  : cra.days_values;
+                
+                if (daysValues && typeof daysValues === 'object') {
+                  Object.values(daysValues).forEach(value => {
+                    const numValue = typeof value === 'number' ? value : 
+                                  typeof value === 'string' ? parseFloat(value) : 0;
+                    if (!isNaN(numValue)) {
+                      totalDays += numValue;
+                    }
+                  });
+                }
+              } catch (err) {
+                console.error('Error parsing days_values for CRA:', cra.id, err);
+              }
+            }
+            
+            // Fallback to days_count if needed
+            if (totalDays === 0 && cra.days_count) {
+              totalDays = parseFloat(cra.days_count) || 0;
+            }
+            
+            const craCost = totalDays * cjm;
+            console.log(`Profitability: CRA ${cra.id}: ${totalDays} days * ${cjm} CJM = ${craCost}`);
+            return total + craCost;
+          }, 0);
+
+          console.log("Profitability: Total calculated cost:", totalCost);
+          setActualCost(totalCost);
+        } catch (error) {
+          console.error('Error in fetchActualCosts for profitability:', error);
+          setActualCost(0);
+        }
+      };
+
+      // Calculate budget (same for both columns)
+      const calculatedBudget = calculateBudgetConsultant(consultants, month) || 0;
+      setBudget(calculatedBudget);
+      console.log("Profitability: Budget for calculation:", calculatedBudget);
+      
+      fetchActualCosts();
+    }, [consultants, month, mission.id]);
+
+    // Calculate profitability when cost or budget changes
+    useEffect(() => {
+      if (budget <= 0) {
+        console.log("Profitability: Budget is zero, cannot calculate profitability");
+        setProfitability(0);
+        return;
+      }
+
+      const calculatedProfitability = 1 - (actualCost / budget);
+      console.log(`Profitability: ${actualCost} / ${budget} = ${calculatedProfitability}`);
+      setProfitability(calculatedProfitability);
+    }, [actualCost, budget]);
+
+    // Format the profitability as a percentage
+    return (
+      <span>{`${(profitability * 100).toFixed(0)}%`}</span>
+    );
+  }
+
+  function ActualNetProfitability({ consultants, month }: { consultants: MissionConsultantData[] | null, month: string }) {
+    const [netProfitability, setNetProfitability] = useState<number>(0);
+    const [actualCost, setActualCost] = useState<number>(0);
+    const [budget, setBudget] = useState<number>(0);
+
+    // Fetch the actual cost using the same logic as ActualConsultantCost
+    useEffect(() => {
+      const fetchActualCosts = async () => {
+        if (!consultants || !mission.id) return;
+        
+        try {
+          // Fetch CRAs for this mission with appropriate statuses
+          const { data: cras, error } = await supabase
+            .from('cra')
+            .select('*')
+            .eq('mission_id', mission.id)
+            .in('status', ['soumis', 'en_cours', 'valide']);
+
+          if (error || !cras || cras.length === 0) {
+            console.log("No CRAs found or error fetching CRAs");
+            setActualCost(0);
+            return;
+          }
+
+          // Get all consultants with their CJM (internal cost)
+          const { data: consultantsWithCjm, error: consultantError } = await supabase
+            .from('profiles')
+            .select(`id, cjm`)
+            .in('id', consultants.map(c => c.consultant_id));
+
+          if (consultantError || !consultantsWithCjm || consultantsWithCjm.length === 0) {
+            console.log("No consultant profiles found or error fetching profiles");
+            setActualCost(0);
+            return;
+          }
+
+          // Filter CRAs by month if a specific month is selected
+          const filteredCras = month === "all" 
+            ? cras 
+            : cras.filter(cra => {
+                if (!cra.date) return false;
+                return cra.date.substring(0, 7) === month;
+              });
+
+          if (filteredCras.length === 0) {
+            console.log("No CRAs found for selected month");
+            setActualCost(0);
+            return;
+          }
+
+          // Calculate total cost based on CRA days * CJM (internal cost)
+          const totalCost = filteredCras.reduce((total, cra) => {
+            // Match CRA to consultant using mission_consultant table
+            const missionConsultant = consultants.find(mc => mc.id === cra.mission_consultant_id);
+            if (!missionConsultant) return total;
+            
+            // Find consultant profile to get CJM
+            const consultant = consultantsWithCjm.find(c => c.id === missionConsultant.consultant_id);
+            if (!consultant) return total;
+            
+            // Use CJM (internal cost) for cost calculation
+            const cjm = consultant.cjm || 0;
+            
+            // Extract total days from the CRA
+            let totalDays = 0;
+            
+            // Parse days_values (JSONB field)
+            if (cra.days_values) {
+              try {
+                let daysValues = typeof cra.days_values === 'string' 
+                  ? JSON.parse(cra.days_values)
+                  : cra.days_values;
+                
+                if (daysValues && typeof daysValues === 'object') {
+                  Object.values(daysValues).forEach(value => {
+                    const numValue = typeof value === 'number' ? value : 
+                                  typeof value === 'string' ? parseFloat(value) : 0;
+                    if (!isNaN(numValue)) {
+                      totalDays += numValue;
+                    }
+                  });
+                }
+              } catch (err) {
+                console.error('Error parsing days_values for CRA:', cra.id, err);
+              }
+            }
+            
+            // Fallback to days_count if needed
+            if (totalDays === 0 && cra.days_count) {
+              totalDays = parseFloat(cra.days_count) || 0;
+            }
+            
+            const craCost = totalDays * cjm;
+            return total + craCost;
+          }, 0);
+
+          setActualCost(totalCost);
+        } catch (error) {
+          console.error('Error in fetchActualCosts for net profitability:', error);
+          setActualCost(0);
+        }
+      };
+
+      // Calculate budget (same for both columns)
+      const calculatedBudget = calculateBudgetConsultant(consultants, month) || 0;
+      setBudget(calculatedBudget);
+      
+      fetchActualCosts();
+    }, [consultants, month, mission.id]);
+
+    // Calculate net profitability when cost, budget, or refacturable costs change
+    useEffect(() => {
+      // Calculate consultant profitability component
+      const consultantProfitability = budget <= 0 ? 0 : 1 - (actualCost / budget);
+      const consultantProfit = consultantProfitability * budget;
+      
+      // Calculate refacturable profit (same as in the prévisionnel column)
+      const refacturableProfit = (refacturableCosts?.totalRefactured || 0) - (refacturableCosts?.totalAmount || 0);
+      
+      // Calculate net profitability as the sum
+      const calculatedNetProfitability = consultantProfit + refacturableProfit;
+      setNetProfitability(calculatedNetProfitability);
+    }, [actualCost, budget, refacturableCosts?.totalRefactured, refacturableCosts?.totalAmount]);
+
+    // Format the net profitability as a currency
+    return (
+      <span>{`€${netProfitability.toLocaleString()}`}</span>
+    );
+  }
+
+  function ActualProfitabilityRate({ consultants, month }: { consultants: MissionConsultantData[] | null, month: string }) {
+    const [profitabilityRate, setProfitabilityRate] = useState<number>(0);
+    const [actualCost, setActualCost] = useState<number>(0);
+    const [budget, setBudget] = useState<number>(0);
+    const [netProfit, setNetProfit] = useState<number>(0);
+    const [totalRevenue, setTotalRevenue] = useState<number>(0);
+
+    // Fetch the actual cost using the same logic as ActualConsultantCost
+    useEffect(() => {
+      const fetchActualCosts = async () => {
+        if (!consultants || !mission.id) return;
+        
+        try {
+          // Fetch CRAs for this mission with appropriate statuses
+          const { data: cras, error } = await supabase
+            .from('cra')
+            .select('*')
+            .eq('mission_id', mission.id)
+            .in('status', ['soumis', 'en_cours', 'valide']);
+
+          if (error || !cras || cras.length === 0) {
+            console.log("No CRAs found or error fetching CRAs");
+            setActualCost(0);
+            return;
+          }
+
+          // Get all consultants with their CJM (internal cost)
+          const { data: consultantsWithCjm, error: consultantError } = await supabase
+            .from('profiles')
+            .select(`id, cjm`)
+            .in('id', consultants.map(c => c.consultant_id));
+
+          if (consultantError || !consultantsWithCjm || consultantsWithCjm.length === 0) {
+            console.log("No consultant profiles found or error fetching profiles");
+            setActualCost(0);
+            return;
+          }
+
+          // Filter CRAs by month if a specific month is selected
+          const filteredCras = month === "all" 
+            ? cras 
+            : cras.filter(cra => {
+                if (!cra.date) return false;
+                return cra.date.substring(0, 7) === month;
+              });
+
+          if (filteredCras.length === 0) {
+            console.log("No CRAs found for selected month");
+            setActualCost(0);
+            return;
+          }
+
+          // Calculate total cost based on CRA days * CJM (internal cost)
+          const totalCost = filteredCras.reduce((total, cra) => {
+            // Match CRA to consultant using mission_consultant table
+            const missionConsultant = consultants.find(mc => mc.id === cra.mission_consultant_id);
+            if (!missionConsultant) return total;
+            
+            // Find consultant profile to get CJM
+            const consultant = consultantsWithCjm.find(c => c.id === missionConsultant.consultant_id);
+            if (!consultant) return total;
+            
+            // Use CJM (internal cost) for cost calculation
+            const cjm = consultant.cjm || 0;
+            
+            // Extract total days from the CRA
+            let totalDays = 0;
+            
+            // Parse days_values (JSONB field)
+            if (cra.days_values) {
+              try {
+                let daysValues = typeof cra.days_values === 'string' 
+                  ? JSON.parse(cra.days_values)
+                  : cra.days_values;
+                
+                if (daysValues && typeof daysValues === 'object') {
+                  Object.values(daysValues).forEach(value => {
+                    const numValue = typeof value === 'number' ? value : 
+                                  typeof value === 'string' ? parseFloat(value) : 0;
+                    if (!isNaN(numValue)) {
+                      totalDays += numValue;
+                    }
+                  });
+                }
+              } catch (err) {
+                console.error('Error parsing days_values for CRA:', cra.id, err);
+              }
+            }
+            
+            // Fallback to days_count if needed
+            if (totalDays === 0 && cra.days_count) {
+              totalDays = parseFloat(cra.days_count) || 0;
+            }
+            
+            const craCost = totalDays * cjm;
+            return total + craCost;
+          }, 0);
+
+          setActualCost(totalCost);
+        } catch (error) {
+          console.error('Error in fetchActualCosts for profitability rate:', error);
+          setActualCost(0);
+        }
+      };
+
+      // Calculate budget (same for both columns)
+      const calculatedBudget = calculateBudgetConsultant(consultants, month) || 0;
+      setBudget(calculatedBudget);
+      
+      // Calculate total revenue (consultant budget + refacturable amount)
+      const calculatedTotalRevenue = calculatedBudget + (refacturableCosts?.totalRefactured || 0);
+      setTotalRevenue(calculatedTotalRevenue);
+      
+      fetchActualCosts();
+    }, [consultants, month, mission.id, refacturableCosts?.totalRefactured]);
+
+    // Calculate net profitability and rate when cost, budget, or refacturable costs change
+    useEffect(() => {
+      // Calculate consultant profitability component
+      const consultantProfitability = budget <= 0 ? 0 : 1 - (actualCost / budget);
+      const consultantProfit = consultantProfitability * budget;
+      
+      // Calculate refacturable profit (same as in the prévisionnel column)
+      const refacturableProfit = (refacturableCosts?.totalRefactured || 0) - (refacturableCosts?.totalAmount || 0);
+      
+      // Calculate net profitability as the sum
+      const calculatedNetProfit = consultantProfit + refacturableProfit;
+      setNetProfit(calculatedNetProfit);
+      
+      // Calculate profitability rate
+      if (totalRevenue <= 0) {
+        setProfitabilityRate(0);
+      } else {
+        setProfitabilityRate(calculatedNetProfit / totalRevenue);
+      }
+    }, [actualCost, budget, totalRevenue, refacturableCosts?.totalRefactured, refacturableCosts?.totalAmount]);
+
+    // Format the profitability rate as a percentage
+    return (
+      <span>{`${Math.round(profitabilityRate * 100)}%`}</span>
+    );
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -2558,7 +3096,12 @@ export function MissionDetailsDialog({
                       <TableCell className="text-right py-2">
                         {(calculateConsultantProfitability(profitabilityData, selectedMonth) * 100).toFixed(0)}%
                       </TableCell>
-                      <TableCell className="text-right py-2">-</TableCell>
+                      <TableCell className="text-right py-2">
+                        <ActualConsultantProfitability 
+                          consultants={profitabilityData}
+                          month={selectedMonth}
+                        />
+                      </TableCell>
                     </TableRow>
 
                     <TableRow>
@@ -2620,13 +3163,14 @@ export function MissionDetailsDialog({
                       <TableCell className="text-right py-2">
                         {
                           `€${(calculateConsultantProfitability(profitabilityData, selectedMonth) * calculateBudgetConsultant(profitabilityData, selectedMonth) + 
-                            ((refacturableCosts?.totalRefactured || 0) - (refacturableCosts?.totalAmount || 0))).toLocaleString()}`
+                             ((refacturableCosts?.totalRefactured || 0) - (refacturableCosts?.totalAmount || 0))).toLocaleString()}`
                         }
                       </TableCell>
                       <TableCell className="text-right py-2">
-                        {
-                          `€${((refacturableCosts?.totalRefactured || 0) - (refacturableCosts?.totalAmount || 0)).toLocaleString()}`
-                        }
+                        <ActualNetProfitability 
+                          consultants={profitabilityData}
+                          month={selectedMonth}
+                        />
                       </TableCell>
                     </TableRow>
 
@@ -2648,15 +3192,10 @@ export function MissionDetailsDialog({
                         }
                       </TableCell>
                       <TableCell className="text-right py-2">
-                        {
-                          (() => {
-                            const refacturableProfit = (refacturableCosts?.totalRefactured || 0) - (refacturableCosts?.totalAmount || 0);
-                            const totalRefactured = refacturableCosts?.totalRefactured || 0;
-                            
-                            if (totalRefactured <= 0) return "0%";
-                            return `${Math.round(refacturableProfit / totalRefactured * 100)}%`;
-                          })()
-                        }
+                        <ActualProfitabilityRate
+                          consultants={profitabilityData}
+                          month={selectedMonth}
+                        />
                       </TableCell>
                     </TableRow>
                   </TableBody>

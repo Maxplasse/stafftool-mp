@@ -695,8 +695,12 @@ export function PersonalForecastView({ data, year, isLoading, error }: ForecastV
     // Create a deep copy of the mission object
     const enhancedMission = { ...mission, monthly_days: [...mission.monthly_days] };
     
+    // Check if mission is pipeline
+    const isPipeline = mission.status === 'pipeline';
+    
     // For past months, check if we have CRA data and replace allocation days
-    if (mission.mission?.id && reportedDays[mission.mission.id]) {
+    // Only for non-pipeline missions
+    if (!isPipeline && mission.mission?.id && reportedDays[mission.mission.id]) {
       enhancedMission.monthly_days = enhancedMission.monthly_days.map((md, index) => {
         const month = parseInt(md.month.split('-')[1], 10) - 1; // Convert '2024-01' to 0 (January)
         const monthStr = md.month; // Keep the original month string format
