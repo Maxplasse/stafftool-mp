@@ -388,7 +388,11 @@ export default function Absences({ year, month }: AbsencesProps) {
                 )}
               </p>
               <p className="text-sm text-muted-foreground">
-                Prendre avant {new Date(balance.expiry_date).toLocaleDateString()}
+                Prendre avant {balance.type === 'holidays_current_year' 
+                  ? '28/02/2027'  // CP 2025 expiry
+                  : balance.type === 'holidays_previous_year' 
+                  ? '28/02/2026'  // CP 2024 expiry
+                  : new Date(balance.expiry_date).toLocaleDateString()}
               </p>
             </div>
           );

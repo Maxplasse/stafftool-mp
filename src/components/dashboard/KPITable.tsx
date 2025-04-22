@@ -286,7 +286,7 @@ export function KPITable({ teamId, year }: KPITableProps) {
                 const cava = (kpiData.cavaWithAF || kpiData.cava || [])[i] || 0;
                 
                 // Calculate difference for current month
-                const difference = caCible - cava;
+                const difference = cava - caCible;
                 
                 // Add to cumulative total
                 cumulativeDifference += difference;
@@ -304,10 +304,38 @@ export function KPITable({ teamId, year }: KPITableProps) {
               return { ...metric, values: kpiData.pipePondere || metric.values };
             }
             if (metric.name === "CA + PipeP") {
-              return { ...metric, values: kpiData.caPlusPipeP || metric.values };
+              // Calculate CA + PipeP by adding CAVA/1000 and Pipe Pondéré
+              const caPlusPipeP = [];
+              
+              for (let i = 0; i < (kpiData.cavaWithAF || kpiData.cava || []).length; i++) {
+                const cava = (kpiData.cavaWithAF || kpiData.cava || [])[i] || 0;
+                const pipePondere = (kpiData.pipePondere || [])[i] || 0;
+                
+                // Divide CAVA by 1000 to convert to k€ and add Pipe Pondéré
+                const value = Math.round(cava / 1000) + pipePondere;
+                caPlusPipeP.push(value);
+              }
+              
+              return { ...metric, values: caPlusPipeP.length ? caPlusPipeP : metric.values };
             }
             if (metric.name === "CA + PipeP %") {
-              return { ...metric, values: kpiData.caPlusPipePPercent || metric.values };
+              // Calculate CA + PipeP % based on the newly calculated CA + PipeP and CA Cible
+              const percentages = [];
+              
+              for (let i = 0; i < (kpiData.cavaWithAF || kpiData.cava || []).length; i++) {
+                const cava = (kpiData.cavaWithAF || kpiData.cava || [])[i] || 0;
+                const pipePondere = (kpiData.pipePondere || [])[i] || 0;
+                const caCible = (kpiData.caCible || [])[i] || 0;
+                
+                // Calculate CA + PipeP (same as above)
+                const caPlusPipeP = Math.round(cava / 1000) + pipePondere;
+                
+                // Calculate percentage relative to CA Cible (divided by 1000 to match units)
+                const percentage = caCible ? Math.round((caPlusPipeP * 1000 / caCible) * 100) : 0;
+                percentages.push(percentage);
+              }
+              
+              return { ...metric, values: percentages.length ? percentages : metric.values };
             }
             return metric;
           })
@@ -501,6 +529,40 @@ export function KPITable({ teamId, year }: KPITableProps) {
               </TooltipTrigger>
               <TooltipContent side="bottom" className="p-2 bg-[#443F95] text-white w-52" style={tooltipStyles}>
                 <p>Absences validées dans la période</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </div>
+      );
+    }
+    if (name === "CA + PipeP") {
+      return (
+        <div className="flex items-center gap-2">
+          <span className="font-medium">{name}</span>
+          <TooltipProvider {...tooltipProviderProps}>
+            <Tooltip>
+              <TooltipTrigger>
+                <InfoIcon className="h-4 w-4 text-muted-foreground" />
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="p-2 bg-[#443F95] text-white w-60" style={tooltipStyles}>
+                <p>Somme du CA facturé (en k€) et du Pipe Pondéré (en k€)</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </div>
+      );
+    }
+    if (name === "CA + PipeP %") {
+      return (
+        <div className="flex items-center gap-2">
+          <span className="font-medium">{name}</span>
+          <TooltipProvider {...tooltipProviderProps}>
+            <Tooltip>
+              <TooltipTrigger>
+                <InfoIcon className="h-4 w-4 text-muted-foreground" />
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="p-2 bg-[#443F95] text-white w-60" style={tooltipStyles}>
+                <p>Pourcentage de réalisation: (CA facturé + Pipe Pondéré) / CA Cible</p>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
