@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
-import { Plus, Palmtree, ChevronRight, InfoIcon } from 'lucide-react';
+import { Plus, Palmtree, ChevronRight, InfoIcon, Trash2 } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { AbsenceForm } from './AbsenceForm';
 import { useAbsences } from '@/hooks/useAbsences';
@@ -27,6 +27,19 @@ import { Icons } from '@/components/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { supabase } from '@/integrations/supabase/client';
+import { toast } from "@/components/ui/use-toast";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 // Constant for monthly accrual rate
 const MONTHLY_ACCRUAL_RATE = 2.08333;
@@ -46,6 +59,7 @@ export default function Absences({ year, month }: AbsencesProps) {
   const [date, setDate] = useState<Date>(new Date());
   const [selectedDates, setSelectedDates] = useState<Date[]>([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [absenceToCancel, setAbsenceToCancel] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
   // Function to calculate forecasted balance based on current date and target date
@@ -235,6 +249,121 @@ export default function Absences({ year, month }: AbsencesProps) {
     setIsOpen(false);
     queryClient.invalidateQueries({ queryKey: ['absences'] });
     queryClient.invalidateQueries({ queryKey: ['absence-balances'] });
+  };
+
+  // Function to cancel a pending absence
+  const handleCancelAbsence = async (absenceId: string) => {
+    try {
+      // Get the absence details first
+      const { data: absence, error: fetchError } = await supabase
+        .from('absences')
+        .select('*')
+        .eq('id', absenceId)
+        .single();
+      
+      if (fetchError) {
+        console.error('Error fetching absence:', fetchError);
+        toast({
+          title: "Erreur",
+          description: "Impossible de récupérer les détails de l'absence",
+          variant: "destructive",
+          duration: 1500
+        });
+        return;
+      }
+      
+      // Only allow canceling pending absences
+      if (absence.status !== 'pending') {
+        toast({
+          title: "Action impossible",
+          description: "Seules les absences en attente peuvent être annulées",
+          variant: "destructive",
+          duration: 1500
+        });
+        return;
+      }
+      
+      // Delete the absence
+      const { error: deleteError } = await supabase
+        .from('absences')
+        .delete()
+        .eq('id', absenceId);
+      
+      if (deleteError) {
+        console.error('Error deleting absence:', deleteError);
+        toast({
+          title: "Erreur",
+          description: "Impossible d'annuler l'absence",
+          variant: "destructive",
+          duration: 1500
+        });
+        return;
+      }
+      
+      // Check if we need to restore the balance
+      if (absence.type === 'holidays_current_year' || 
+          absence.type === 'holidays_previous_year' || 
+          absence.type === 'holidays_two_years_ago' || 
+          absence.type === 'rtt') {
+        
+        const daysToRestore = absence.days_count;
+        const balanceType = absence.type;
+        
+        // Restore the balance by adding the days back
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) throw new Error('No user found');
+        
+        // Get current balance
+        const { data: profile, error: profileError } = await supabase
+          .from('profiles')
+          .select(`*`)
+          .eq('id', user.id)
+          .single();
+          
+        if (profileError) {
+          console.error('Error fetching profile:', profileError);
+          // Continue despite error - the absence was already deleted
+        } else {
+          // Update the balance
+          const currentBalance = profile[balanceType] || 0;
+          const newBalance = currentBalance + daysToRestore;
+          
+          // Update the profile balance
+          const { error: updateError } = await supabase
+            .from('profiles')
+            .update({ [balanceType]: newBalance })
+            .eq('id', user.id);
+            
+          if (updateError) {
+            console.error('Error restoring balance:', updateError);
+            // Continue despite error - the absence was already deleted
+          }
+        }
+      }
+      
+      // Success!
+      toast({
+        title: "Demande annulée",
+        description: "L'absence a été annulée avec succès",
+        duration: 1500
+      });
+      
+      // Refresh data
+      queryClient.invalidateQueries({ queryKey: ['absences'] });
+      queryClient.invalidateQueries({ queryKey: ['absence-balances'] });
+      
+      // Close the dialog if it was open
+      setAbsenceToCancel(null);
+      
+    } catch (error) {
+      console.error('Error during absence cancellation:', error);
+      toast({
+        title: "Erreur",
+        description: "Une erreur est survenue lors de l'annulation",
+        variant: "destructive",
+        duration: 1500
+      });
+    }
   };
 
   const getAbsenceTypeColor = (type: string) => {
@@ -431,6 +560,7 @@ export default function Absences({ year, month }: AbsencesProps) {
                 <TableHead>Type</TableHead>
                 <TableHead>Jours</TableHead>
                 <TableHead>Statut</TableHead>
+                <TableHead className="w-[100px]">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -507,6 +637,39 @@ export default function Absences({ year, month }: AbsencesProps) {
                            absence.status === 'approved' ? 'Approuvé' : 'Refusé'}
                         </span>
                       </TableCell>
+                      <TableCell>
+                        {absence.status === 'pending' && (
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Annuler cette absence ?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  Êtes-vous sûr de vouloir annuler cette demande d'absence ? 
+                                  Cette action ne peut pas être annulée.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>Annuler</AlertDialogCancel>
+                                <AlertDialogAction 
+                                  className="bg-red-500 hover:bg-red-600"
+                                  onClick={() => handleCancelAbsence(absence.id)}
+                                >
+                                  Confirmer
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        )}
+                      </TableCell>
                     </TableRow>
                   ));
                 } else {
@@ -530,6 +693,39 @@ export default function Absences({ year, month }: AbsencesProps) {
                           {absence.status === 'pending' ? 'En attente' : 
                            absence.status === 'approved' ? 'Approuvé' : 'Refusé'}
                         </span>
+                      </TableCell>
+                      <TableCell>
+                        {absence.status === 'pending' && (
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Annuler cette absence ?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  Êtes-vous sûr de vouloir annuler cette demande d'absence ? 
+                                  Cette action ne peut pas être annulée.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>Annuler</AlertDialogCancel>
+                                <AlertDialogAction 
+                                  className="bg-red-500 hover:bg-red-600"
+                                  onClick={() => handleCancelAbsence(absence.id)}
+                                >
+                                  Confirmer
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        )}
                       </TableCell>
                     </TableRow>
                   );
