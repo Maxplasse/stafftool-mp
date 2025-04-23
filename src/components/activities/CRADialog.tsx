@@ -399,13 +399,23 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
     // Skip days that don't belong to the current month
     if (date.getMonth() !== selectedMonth.getMonth()) return;
 
-    const dateStr = date.toISOString().split('T')[0];
+    // Construct consistent date string in YYYY-MM-DD format
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const dateStr = `${year}-${month}-${day}`;
+    
+    console.log(`Clicked on day: ${dateStr}`);
+    
     const otherMissionCRAs = getOtherMissionCRAs(date);
     const holiday = isHoliday(date);
     const currentValue = selectedDays[dateStr] || 0;
     
+    console.log(`Current value: ${currentValue}, has ${otherMissionCRAs.length} other mission CRAs`);
+    
     // If it's a holiday, do nothing
     if (holiday.isFullDay || holiday.isHalfDay) {
+      console.log(`Skipping click on holiday: ${dateStr}`);
       return;
     }
 
@@ -413,14 +423,18 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
     const totalReportedDays = otherMissionCRAs.reduce((sum, cra) => 
       sum + (cra.days_values[dateStr] || 0), 0
     );
+    
+    console.log(`Total reported days from other missions: ${totalReportedDays}`);
 
     // If we have 1 full day from other missions, do nothing
     if (totalReportedDays >= 1) {
+      console.log(`Already have 1 full day from other missions for ${dateStr}`);
       return;
     }
 
     // If we have 1 full day for current mission, allow toggling only this mission
     if (currentValue === 1) {
+      console.log(`Setting ${dateStr} from 1 to 0`);
       setSelectedDays(prev => ({
         ...prev,
         [dateStr]: 0
@@ -430,6 +444,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
 
     // If other mission has 0.5 days, toggle between 0 and 0.5
     if (totalReportedDays === 0.5) {
+      console.log(`Other mission has 0.5 days for ${dateStr}, toggling between 0 and 0.5`);
       setSelectedDays(prev => ({
         ...prev,
         [dateStr]: prev[dateStr] === 0.5 ? 0 : 0.5
@@ -438,6 +453,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
     }
 
     // Normal progression for days with no other missions: 0 -> 0.5 -> 1 -> 0
+    console.log(`Normal progression for ${dateStr}: ${currentValue} -> ${currentValue === 0 ? 0.5 : currentValue === 0.5 ? 1 : 0}`);
     setSelectedDays(prev => {
       if (currentValue === 0) return { ...prev, [dateStr]: 0.5 };
       if (currentValue === 0.5) return { ...prev, [dateStr]: 1 };
@@ -447,7 +463,11 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
 
   // Helper to check if day has other CRAs
   const getOtherMissionCRAs = (date: Date) => {
-    const dateStr = date.toISOString().split('T')[0];
+    // Construct consistent date string
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const dateStr = `${year}-${month}-${day}`;
     
     // Skip current mission_consultant entry
     return otherCRAs?.filter(cra => {
@@ -461,7 +481,12 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
 
   // Helper to get total days for a date across all missions
   const getTotalDaysForDate = (date: Date, otherMissionCRAs: any[]) => {
-    const dateStr = date.toISOString().split('T')[0];
+    // Construct consistent date string
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const dateStr = `${year}-${month}-${day}`;
+    
     const currentMissionDays = selectedDays[dateStr] || 0;
     const otherMissionsDays = otherMissionCRAs.reduce((sum, cra) => 
       sum + (cra.days_values[dateStr] || 0), 0
@@ -471,7 +496,12 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
 
   // Helper to check if current mission has days on this date
   const hasCurrentMissionDays = (date: Date) => {
-    const dateStr = date.toISOString().split('T')[0];
+    // Construct consistent date string
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const dateStr = `${year}-${month}-${day}`;
+    
     return (selectedDays[dateStr] || 0) > 0;
   };
 
@@ -660,12 +690,22 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
           disableNavigation={true}
           modifiers={{
             halfDay: (date) => {
-              const value = selectedDays[date.toISOString().split('T')[0]];
-              return value === 0.5;
+              // Construct consistent date string
+              const year = date.getFullYear();
+              const month = String(date.getMonth() + 1).padStart(2, '0');
+              const day = String(date.getDate()).padStart(2, '0');
+              const dateStr = `${year}-${month}-${day}`;
+              
+              return selectedDays[dateStr] === 0.5;
             },
             fullDay: (date) => {
-              const value = selectedDays[date.toISOString().split('T')[0]];
-              return value === 1;
+              // Construct consistent date string
+              const year = date.getFullYear();
+              const month = String(date.getMonth() + 1).padStart(2, '0');
+              const day = String(date.getDate()).padStart(2, '0');
+              const dateStr = `${year}-${month}-${day}`;
+              
+              return selectedDays[dateStr] === 1;
             },
           }}
           modifiersClassNames={{
@@ -681,10 +721,18 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
           }}
           components={{
             Day: ({ date, displayMonth, ...props }) => {
-              const dateStr = date.toISOString().split('T')[0];
+              // Construct date string in YYYY-MM-DD format to match database records
+              const year = date.getFullYear();
+              const month = String(date.getMonth() + 1).padStart(2, '0');
+              const day = String(date.getDate()).padStart(2, '0');
+              const dateStr = `${year}-${month}-${day}`;
+              
+              // Directly use the consistent dateStr to look up in selectedDays
               const value = selectedDays[dateStr];
               const holiday = isHoliday(date);
               const otherMissionCRAs = getOtherMissionCRAs(date);
+              
+              console.log(`Rendering day ${dateStr}, value:`, value, 'selectedDays has entry:', dateStr in selectedDays);
               
               return (
                 <button 
