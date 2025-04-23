@@ -550,6 +550,7 @@ export function MissionDetailsDialog({
   const MonthlyAllocations = ({ consultantId, monthlyDays, daily_rate, onUpdate, missionId }: MonthlyAllocationsProps & { missionId: string }) => {
     // Add local state to store the days while updating
     const [localMonthlyDays, setLocalMonthlyDays] = useState(monthlyDays);
+    const { toast } = useToast(); // Add this line to use the toast
     
     // Update local days when props change
     useEffect(() => {
@@ -580,6 +581,20 @@ export function MissionDetailsDialog({
     // Add state for delete confirmation inside this component
     const [monthToDelete, setMonthToDelete] = useState<string | null>(null);
 
+    // Function to check if a month is in the past
+    const isMonthInPast = (month: string) => {
+      const today = new Date();
+      const currentYear = today.getFullYear();
+      const currentMonth = today.getMonth() + 1; // JavaScript months are 0-indexed
+      
+      const [yearStr, monthStr] = month.split('-');
+      const monthYear = parseInt(yearStr);
+      const monthNum = parseInt(monthStr);
+      
+      // Return true if month is before the current month
+      return (monthYear < currentYear) || (monthYear === currentYear && monthNum < currentMonth);
+    };
+
     const updateMissionBudgets = async (revenue: number, status: 'pipeline' | 'signed') => {
       const { data: currentBudgets } = await supabase
         .from('missions')
@@ -604,6 +619,16 @@ export function MissionDetailsDialog({
     };
 
     const handleUpdateMonth = async (oldMonth: string, newMonth: string) => {
+      // Don't allow modifications for past months
+      if (isMonthInPast(oldMonth)) {
+        toast({
+          title: "Modification non autorisée",
+          description: "Vous ne pouvez pas modifier un mois passé.",
+          variant: "destructive",
+        });
+        return;
+      }
+      
       // Update local state first for immediate UI update
       const updatedLocalDays = localMonthlyDays.map(md => 
         md.month === oldMonth ? { ...md, month: newMonth } : md
@@ -638,6 +663,16 @@ export function MissionDetailsDialog({
     };
 
     const handleDaysChange = async (month: string, days: number) => {
+      // Don't allow modifications for past months
+      if (isMonthInPast(month)) {
+        toast({
+          title: "Modification non autorisée",
+          description: "Vous ne pouvez pas modifier un mois passé.",
+          variant: "destructive",
+        });
+        return;
+      }
+      
       // Validate days input
       if (days < 0) days = 0;
       if (days % 0.5 !== 0) days = Math.round(days * 2) / 2;
@@ -783,6 +818,16 @@ export function MissionDetailsDialog({
     };
 
     const handleRemoveMonth = (month: string) => {
+      // Don't allow modifications for past months
+      if (isMonthInPast(month)) {
+        toast({
+          title: "Modification non autorisée",
+          description: "Vous ne pouvez pas modifier un mois passé.",
+          variant: "destructive",
+        });
+        return;
+      }
+      
       // Set confirmation state instead of immediately deleting
       setMonthToDelete(month);
     };
@@ -812,6 +857,16 @@ export function MissionDetailsDialog({
     };
 
     const handleUpdateMonthlyTJM = async (month: string, newTJM: number) => {
+      // Don't allow modifications for past months
+      if (isMonthInPast(month)) {
+        toast({
+          title: "Modification non autorisée",
+          description: "Vous ne pouvez pas modifier un mois passé.",
+          variant: "destructive",
+        });
+        return;
+      }
+      
       // Update only the specific month's TJM, keep others unchanged
       const updatedMonthlyDays = monthlyDays.map(m => {
         if (m.month === month) {
@@ -961,75 +1016,78 @@ export function MissionDetailsDialog({
                 localMonthlyDays
                   .slice()
                   .sort((a, b) => a.month.localeCompare(b.month))
-                  .map((md) => (
-                    <TableRow key={md.month} className="h-8">
-                      <TableCell className="py-1">
-                        {canModifyConsultants ? (
-                          <Select
-                            value={md.month}
-                            onValueChange={(value) => handleUpdateMonth(md.month, value)}
-                          >
-                            <SelectTrigger className="w-[140px] h-7 text-sm">
-                              <SelectValue>
-                                {format(parse(md.month, 'yyyy-MM', new Date()), 'MMMM yyyy', { locale: fr })}
-                              </SelectValue>
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value={md.month}>
-                                {format(parse(md.month, 'yyyy-MM', new Date()), 'MMMM yyyy', { locale: fr })}
-                              </SelectItem>
-                              {getAvailableMonths().map((month) => (
-                                <SelectItem key={month} value={month}>
-                                  {format(parse(month, 'yyyy-MM', new Date()), 'MMMM yyyy', { locale: fr })}
+                  .map((md) => {
+                    const isPastMonth = isMonthInPast(md.month);
+                    return (
+                      <TableRow key={md.month} className={`h-8 ${isPastMonth ? 'bg-muted/20' : ''}`}>
+                        <TableCell className="py-1">
+                          {canModifyConsultants && !isPastMonth ? (
+                            <Select
+                              value={md.month}
+                              onValueChange={(value) => handleUpdateMonth(md.month, value)}
+                            >
+                              <SelectTrigger className="w-[140px] h-7 text-sm">
+                                <SelectValue>
+                                  {format(parse(md.month, 'yyyy-MM', new Date()), 'MMMM yyyy', { locale: fr })}
+                                </SelectValue>
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value={md.month}>
+                                  {format(parse(md.month, 'yyyy-MM', new Date()), 'MMMM yyyy', { locale: fr })}
                                 </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          <span className="pl-3">
-                            {format(parse(md.month, 'yyyy-MM', new Date()), 'MMMM yyyy', { locale: fr })}
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right py-1">
-                        {canModifyConsultants ? (
-                          <Input
-                            type="number"
-                            value={md.tjm || daily_rate}
-                            onChange={(e) => handleUpdateMonthlyTJM(md.month, parseFloat(e.target.value))}
-                            className="w-[100px] ml-auto text-right h-7 text-sm"
-                          />
-                        ) : (
-                          <span>{md.tjm || daily_rate}€</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right py-1">
-                        {canModifyConsultants ? (
-                          <Input
-                            type="number"
-                            step="0.5"
-                            value={md.days}
-                            onChange={(e) => handleDaysChange(md.month, parseFloat(e.target.value))}
-                            className="w-[100px] ml-auto text-right h-7 text-sm"
-                          />
-                        ) : (
-                          <span>{md.days}</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right py-1">
-                        {canModifyConsultants && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="text-destructive hover:text-destructive/90"
-                            onClick={() => handleRemoveMonth(md.month)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))
+                                {getAvailableMonths().map((month) => (
+                                  <SelectItem key={month} value={month}>
+                                    {format(parse(month, 'yyyy-MM', new Date()), 'MMMM yyyy', { locale: fr })}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            <span className="pl-3">
+                              {format(parse(md.month, 'yyyy-MM', new Date()), 'MMMM yyyy', { locale: fr })}
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right py-1">
+                          {canModifyConsultants && !isPastMonth ? (
+                            <Input
+                              type="number"
+                              value={md.tjm || daily_rate}
+                              onChange={(e) => handleUpdateMonthlyTJM(md.month, parseFloat(e.target.value))}
+                              className="w-[100px] ml-auto text-right h-7 text-sm"
+                            />
+                          ) : (
+                            <span>{md.tjm || daily_rate}€</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right py-1">
+                          {canModifyConsultants && !isPastMonth ? (
+                            <Input
+                              type="number"
+                              step="0.5"
+                              value={md.days}
+                              onChange={(e) => handleDaysChange(md.month, parseFloat(e.target.value))}
+                              className="w-[100px] ml-auto text-right h-7 text-sm"
+                            />
+                          ) : (
+                            <span>{md.days}</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right py-1">
+                          {canModifyConsultants && !isPastMonth && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="text-destructive hover:text-destructive/90"
+                              onClick={() => handleRemoveMonth(md.month)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
               )}
             </TableBody>
           </Table>
