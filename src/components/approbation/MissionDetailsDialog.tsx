@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
+import { useState, useEffect } from "react";
 
 interface Mission {
   id: string;
@@ -57,6 +58,7 @@ interface MissionDetailsDialogProps {
   onClose: () => void;
   consultantId: string | null;
   month: string | null;
+  onValidationComplete?: () => void;
 }
 
 interface AbsenceEntry {
@@ -70,9 +72,13 @@ export function MissionDetailsDialog({
   onClose, 
   consultantId, 
   month,
+  onValidationComplete,
 }: MissionDetailsDialogProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [isValidating, setIsValidating] = useState(false);
+  const [isRejecting, setIsRejecting] = useState(false);
+  const [optimisticStatus, setOptimisticStatus] = useState<string | null>(null);
 
   // Add a query to get CRA status
   const { data: craStatus } = useQuery({
@@ -107,12 +113,21 @@ export function MissionDetailsDialog({
       if (relevantCRAs.some(cra => cra.status === 'soumis')) return 'soumis';
       return 'en_attente';
     },
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     enabled: isOpen && !!consultantId && !!month
   });
+
+  // Derive the effective status (optimistic or actual)
+  const effectiveStatus = optimisticStatus || craStatus;
 
   const handleValidate = async () => {
     try {
       if (!consultantId || !month) return;
+
+      // Start validation UI state
+      setIsValidating(true);
+      setOptimisticStatus('valide');
 
       console.log('Starting validation for:', { consultantId, month });
 
@@ -169,24 +184,60 @@ export function MissionDetailsDialog({
         description: `${relevantCRAs.length} CRA(s) ont été validés avec succès.`,
       });
 
-      // Invalidate queries to refresh the data
+      // Directly update the query cache
+      queryClient.setQueryData(["cra-status", consultantId, month], 'valide');
+      
+      // Directly update the managed-consultants cache
+      const [year, monthNumber] = month.split('-');
+      const monthIndex = parseInt(monthNumber) - 1;
+      
+      queryClient.setQueriesData({ queryKey: ["managed-consultants"] }, (old) => {
+        if (!old) return old;
+        
+        // Update the specific consultant's status for this month
+        return (old as any[]).map(consultant => {
+          if (consultant.id === consultantId) {
+            const updatedStatuses = { ...consultant.statuses };
+            updatedStatuses[monthIndex] = 'valide';
+            return {
+              ...consultant,
+              statuses: updatedStatuses
+            };
+          }
+          return consultant;
+        });
+      });
+
+      // Invalidate queries to refresh the data in the background
       await queryClient.invalidateQueries({ queryKey: ['missions'] });
       await queryClient.invalidateQueries({ queryKey: ['cra-status'] });
       await queryClient.invalidateQueries({ queryKey: ['mission-details'] });
+      await queryClient.invalidateQueries({ queryKey: ['managed-consultants'] });
+      
+      // Call the validation complete callback if provided
+      onValidationComplete?.();
+      
       onClose();
     } catch (error) {
       console.error('Error validating CRAs:', error);
+      setOptimisticStatus(null);
       toast({
         title: "Erreur",
         description: "Impossible de valider les CRAs.",
         variant: "destructive",
       });
+    } finally {
+      setIsValidating(false);
     }
   };
 
   const handleReject = async () => {
     try {
       if (!consultantId || !month) return;
+
+      // Start rejection UI state
+      setIsRejecting(true);
+      setOptimisticStatus('en_attente');
 
       console.log('Starting rejection for:', { consultantId, month });
 
@@ -243,20 +294,59 @@ export function MissionDetailsDialog({
         description: `${relevantCRAs.length} CRA(s) ont été refusés et peuvent être modifiés.`,
       });
 
-      // Invalidate queries to refresh the data
+      // Directly update the query cache
+      queryClient.setQueryData(["cra-status", consultantId, month], 'en_attente');
+      
+      // Directly update the managed-consultants cache
+      const [year, monthNumber] = month.split('-');
+      const monthIndex = parseInt(monthNumber) - 1;
+      
+      queryClient.setQueriesData({ queryKey: ["managed-consultants"] }, (old) => {
+        if (!old) return old;
+        
+        // Update the specific consultant's status for this month
+        return (old as any[]).map(consultant => {
+          if (consultant.id === consultantId) {
+            const updatedStatuses = { ...consultant.statuses };
+            updatedStatuses[monthIndex] = 'en_attente';
+            return {
+              ...consultant,
+              statuses: updatedStatuses
+            };
+          }
+          return consultant;
+        });
+      });
+
+      // Invalidate queries to refresh the data in the background
       await queryClient.invalidateQueries({ queryKey: ['missions'] });
       await queryClient.invalidateQueries({ queryKey: ['cra-status'] });
       await queryClient.invalidateQueries({ queryKey: ['mission-details'] });
+      await queryClient.invalidateQueries({ queryKey: ['managed-consultants'] });
+      
+      // Call the validation complete callback if provided
+      onValidationComplete?.();
+      
       onClose();
     } catch (error) {
       console.error('Error rejecting CRAs:', error);
+      setOptimisticStatus(null);
       toast({
         title: "Erreur",
         description: "Impossible de refuser les CRAs.",
         variant: "destructive",
       });
+    } finally {
+      setIsRejecting(false);
     }
   };
+
+  // Reset optimistic status when dialog is closed or reopened
+  useEffect(() => {
+    if (isOpen) {
+      setOptimisticStatus(null);
+    }
+  }, [isOpen, consultantId, month]);
 
   const [year, monthNum] = month?.split('-') || [];
   
@@ -476,15 +566,33 @@ export function MissionDetailsDialog({
             <Button variant="outline" onClick={onClose}>
               Fermer
             </Button>
-            {craStatus === 'soumis' && (
+            {effectiveStatus === 'soumis' && (
               <>
-                <Button onClick={handleReject} variant="destructive">
-                  Refuser
+                <Button 
+                  onClick={handleReject} 
+                  variant="destructive"
+                  disabled={isRejecting || isValidating}
+                >
+                  {isRejecting ? "Refus en cours..." : "Refuser"}
                 </Button>
-                <Button onClick={handleValidate} variant="default">
-                  Valider
+                <Button 
+                  onClick={handleValidate} 
+                  variant="default"
+                  disabled={isRejecting || isValidating}
+                >
+                  {isValidating ? "Validation en cours..." : "Valider"}
                 </Button>
               </>
+            )}
+            {effectiveStatus === 'valide' && (
+              <Button variant="default" disabled className="bg-green-600">
+                Validé
+              </Button>
+            )}
+            {effectiveStatus === 'en_attente' && (
+              <Button variant="outline" disabled>
+                En attente de soumission
+              </Button>
             )}
           </div>
         </DialogFooter>

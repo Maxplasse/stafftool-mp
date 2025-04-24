@@ -23,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useQueryClient } from "@tanstack/react-query";
 
 const months = [
   "Janvier", "Février", "Mars", "Avril", "Mai", "Juin",
@@ -40,6 +41,7 @@ export default function Approbation() {
   const [selectedTeam, setSelectedTeam] = useState<string | null>(null);
   const [isChristophe, setIsChristophe] = useState(false);
   const [teams, setTeams] = useState<any[]>([]);
+  const queryClient = useQueryClient();
 
   // Check if current user is Christophe
   useEffect(() => {
@@ -294,6 +296,10 @@ export default function Approbation() {
         }}
         consultantId={selectedConsultant}
         month={selectedMonth}
+        onValidationComplete={() => {
+          // Refetch the managed consultants data
+          queryClient.invalidateQueries({ queryKey: ["managed-consultants"] });
+        }}
       />
     </div>
   );
