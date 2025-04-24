@@ -14,6 +14,7 @@ import { fr } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
+import { AbsenceType } from "@/lib/types/absence";
 
 interface AbsenceApprobationProps {
   selectedYear: number;
@@ -76,6 +77,67 @@ const AbsenceApprobation = ({ selectedYear }: AbsenceApprobationProps) => {
 
   const handleStatusUpdate = async (absenceId: string, newStatus: 'approved' | 'rejected') => {
     try {
+      // If rejecting, first get the absence details to know how to update balances
+      if (newStatus === 'rejected') {
+        // Get the absence details
+        const { data: absenceData, error: fetchError } = await supabase
+          .from('absences')
+          .select('*')
+          .eq('id', absenceId)
+          .single();
+        
+        if (fetchError) throw fetchError;
+        
+        // Check if the absence type requires balance increment
+        const absenceType = absenceData.type as AbsenceType;
+        const hasBalance = ['rtt', 'holidays_current_year', 'holidays_previous_year', 'holidays_two_years_ago'].includes(absenceType);
+        
+        if (hasBalance) {
+          // Map absence type to profile column
+          let balanceColumn: string;
+          switch (absenceType) {
+            case 'rtt':
+              balanceColumn = 'rtt';
+              break;
+            case 'holidays_current_year':
+              balanceColumn = 'holidays_current_year';
+              break;
+            case 'holidays_previous_year':
+              balanceColumn = 'holidays_previous_year';
+              break;
+            case 'holidays_two_years_ago':
+              balanceColumn = 'holidays_two_years_ago';
+              break;
+            default:
+              balanceColumn = '';
+          }
+          
+          if (balanceColumn) {
+            // First get the current balance
+            const { data: profileData, error: profileError } = await supabase
+              .from('profiles')
+              .select(balanceColumn)
+              .eq('id', absenceData.user_id)
+              .single();
+              
+            if (profileError) throw profileError;
+            
+            // Calculate new balance
+            const currentBalance = profileData[balanceColumn] || 0;
+            const newBalance = currentBalance + absenceData.days_count;
+            
+            // Update the balance
+            const { error: updateError } = await supabase
+              .from('profiles')
+              .update({ [balanceColumn]: newBalance })
+              .eq('id', absenceData.user_id);
+              
+            if (updateError) throw updateError;
+          }
+        }
+      }
+
+      // Update absence status
       const { error } = await supabase
         .from('absences')
         .update({ status: newStatus })
