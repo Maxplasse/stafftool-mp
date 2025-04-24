@@ -3,6 +3,7 @@ import { ConsultantsList } from "@/components/admin/ConsultantsList";
 import { ConsultantsTargets } from "@/components/admin/ConsultantsTargets";
 import { CRAManagement } from "@/components/admin/CRAManagement";
 import { RevenueTargets } from "@/components/admin/RevenueTargets";
+import { AbsenceManagement } from "@/components/admin/AbsenceManagement";
 
 export default function Admin() {
   return (
@@ -21,6 +22,7 @@ export default function Admin() {
             <TabsList>
               <TabsTrigger value="list">Nos consultants</TabsTrigger>
               <TabsTrigger value="targets">Consultants cibles</TabsTrigger>
+              <TabsTrigger value="absences">Absences</TabsTrigger>
             </TabsList>
 
             <TabsContent value="list" className="mt-6">
@@ -29,6 +31,10 @@ export default function Admin() {
 
             <TabsContent value="targets" className="mt-6">
               <ConsultantsTargets />
+            </TabsContent>
+            
+            <TabsContent value="absences" className="mt-6">
+              <AbsenceManagement />
             </TabsContent>
           </Tabs>
         </TabsContent>
