@@ -75,6 +75,42 @@ const AbsenceApprobation = ({ selectedYear }: AbsenceApprobationProps) => {
     }
   };
 
+  // Helper function to determine which holiday column exists in the database
+  const checkAndGetHolidayColumn = async (userId: string): Promise<string> => {
+    try {
+      // First try holidays_current_year (newer schema)
+      const { data: profile, error } = await supabase
+        .from('profiles')
+        .select('holidays_current_year')
+        .eq('id', userId)
+        .single();
+      
+      if (!error) {
+        return 'holidays_current_year';
+      }
+    } catch (e) {
+      console.log('holidays_current_year column not found, trying holidays_count');
+    }
+    
+    try {
+      // Then try holidays_count (older schema)
+      const { data: profile, error } = await supabase
+        .from('profiles')
+        .select('holidays_count')
+        .eq('id', userId)
+        .single();
+      
+      if (!error) {
+        return 'holidays_count';
+      }
+    } catch (e) {
+      console.log('holidays_count column not found either');
+    }
+    
+    // Default to the newer column name if we can't determine
+    return 'holidays_current_year';
+  };
+
   const handleStatusUpdate = async (absenceId: string, newStatus: 'approved' | 'rejected') => {
     try {
       // If rejecting, first get the absence details to know how to update balances
@@ -95,12 +131,14 @@ const AbsenceApprobation = ({ selectedYear }: AbsenceApprobationProps) => {
         if (hasBalance) {
           // Map absence type to profile column
           let balanceColumn: string;
+          
           switch (absenceType) {
             case 'rtt':
               balanceColumn = 'rtt';
               break;
             case 'holidays_current_year':
-              balanceColumn = 'holidays_current_year';
+              // Dynamically determine which column name to use
+              balanceColumn = await checkAndGetHolidayColumn(absenceData.user_id);
               break;
             case 'holidays_previous_year':
               balanceColumn = 'holidays_previous_year';
@@ -113,6 +151,8 @@ const AbsenceApprobation = ({ selectedYear }: AbsenceApprobationProps) => {
           }
           
           if (balanceColumn) {
+            console.log(`Using column ${balanceColumn} for absence type ${absenceType}`);
+            
             // First get the current balance
             const { data: profileData, error: profileError } = await supabase
               .from('profiles')
@@ -120,11 +160,16 @@ const AbsenceApprobation = ({ selectedYear }: AbsenceApprobationProps) => {
               .eq('id', absenceData.user_id)
               .single();
               
-            if (profileError) throw profileError;
+            if (profileError) {
+              console.error('Error fetching profile balance:', profileError);
+              throw profileError;
+            }
             
             // Calculate new balance
             const currentBalance = profileData[balanceColumn] || 0;
             const newBalance = currentBalance + absenceData.days_count;
+            
+            console.log(`Updating balance from ${currentBalance} to ${newBalance}`);
             
             // Update the balance
             const { error: updateError } = await supabase
@@ -132,7 +177,10 @@ const AbsenceApprobation = ({ selectedYear }: AbsenceApprobationProps) => {
               .update({ [balanceColumn]: newBalance })
               .eq('id', absenceData.user_id);
               
-            if (updateError) throw updateError;
+            if (updateError) {
+              console.error('Error updating balance:', updateError);
+              throw updateError;
+            }
           }
         }
       }
