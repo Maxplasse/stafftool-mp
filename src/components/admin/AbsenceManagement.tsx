@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { format, parseISO, startOfMonth, endOfMonth, addMonths, isBefore } from "date-fns";
+import { format, parseISO, startOfMonth, endOfMonth, addMonths, isBefore, isWithinInterval } from "date-fns";
 import { fr } from "date-fns/locale";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -31,11 +31,17 @@ interface Profile {
   departure_date?: string | null;
 }
 
+interface DateWithValue {
+  date: string;
+  days: number;
+}
+
 // Extended Absence interface that includes the joined profiles data
 interface AbsenceWithProfile extends Absence {
   profiles?: {
     full_name: string;
   };
+  dates_with_values: DateWithValue[];
 }
 
 // Grouping interface to store absences by user
@@ -155,6 +161,10 @@ export function AbsenceManagement() {
     // Create grouped object with all consultants
     const grouped: Record<string, GroupedAbsences> = {};
     
+    // Get month range
+    const monthStart = startOfMonth(currentMonth);
+    const monthEnd = endOfMonth(currentMonth);
+    
     // Initialize with all active consultants (even those without absences)
     consultants.forEach(consultant => {
       grouped[consultant.id] = {
@@ -182,13 +192,31 @@ export function AbsenceManagement() {
         };
       }
       
+      // Add the absence to user's list
       grouped[userId].absences.push(absence);
-      grouped[userId].totalDays += absence.days_count;
       
-      // Count pending days
-      if (absence.status === 'pending') {
-        grouped[userId].pendingDays += absence.days_count;
+      // Count days only for the current month using dates_with_values
+      let daysInMonth = 0;
+      let pendingDaysInMonth = 0;
+      
+      if (absence.dates_with_values && Array.isArray(absence.dates_with_values)) {
+        absence.dates_with_values.forEach(dateObj => {
+          const absenceDate = parseISO(dateObj.date);
+          
+          // Check if the date is within the current month
+          if (isWithinInterval(absenceDate, { start: monthStart, end: monthEnd })) {
+            daysInMonth += dateObj.days;
+            
+            // Count pending days
+            if (absence.status === 'pending') {
+              pendingDaysInMonth += dateObj.days;
+            }
+          }
+        });
       }
+      
+      grouped[userId].totalDays += daysInMonth;
+      grouped[userId].pendingDays += pendingDaysInMonth;
     });
 
     // Filter if a specific user is selected
@@ -202,7 +230,7 @@ export function AbsenceManagement() {
     groupedValues.sort((a, b) => a.userName.localeCompare(b.userName, 'fr', { sensitivity: 'base' }));
     
     setGroupedAbsences(groupedValues);
-  }, [absences, consultants, selectedUser]);
+  }, [absences, consultants, selectedUser, currentMonth]);
 
   // Opens dialog with consultant details
   const openConsultantDetails = (consultant: GroupedAbsences) => {
@@ -249,6 +277,77 @@ export function AbsenceManagement() {
   // Format the month display
   const formatMonthDisplay = (date: Date) => {
     return format(date, 'MMMM yyyy', { locale: fr });
+  };
+
+  // Calculate days in month for an absence
+  const calculateDaysInMonth = (absence: AbsenceWithProfile) => {
+    const monthStart = startOfMonth(currentMonth);
+    const monthEnd = endOfMonth(currentMonth);
+    let daysInMonth = 0;
+    
+    if (absence.dates_with_values && Array.isArray(absence.dates_with_values)) {
+      absence.dates_with_values.forEach(dateObj => {
+        const absenceDate = parseISO(dateObj.date);
+        
+        // Check if the date is within the current month
+        if (isWithinInterval(absenceDate, { start: monthStart, end: monthEnd })) {
+          daysInMonth += dateObj.days;
+        }
+      });
+    }
+    
+    return daysInMonth;
+  };
+
+  // Check if absence has any days in the current month
+  const hasAbsenceDaysInMonth = (absence: AbsenceWithProfile) => {
+    return calculateDaysInMonth(absence) > 0;
+  };
+
+  // Get the first date of absence within the current month
+  const getFirstDateInMonth = (absence: AbsenceWithProfile) => {
+    const monthStart = startOfMonth(currentMonth);
+    const monthEnd = endOfMonth(currentMonth);
+    
+    if (!absence.dates_with_values || !Array.isArray(absence.dates_with_values)) {
+      return parseISO(absence.start_date);
+    }
+    
+    // Filter dates within the month and sort them
+    const datesInMonth = absence.dates_with_values
+      .filter(dateObj => {
+        const absenceDate = parseISO(dateObj.date);
+        return isWithinInterval(absenceDate, { start: monthStart, end: monthEnd });
+      })
+      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    
+    // Return the first date or fallback to absence start date
+    return datesInMonth.length > 0 
+      ? parseISO(datesInMonth[0].date) 
+      : parseISO(absence.start_date);
+  };
+
+  // Get the last date of absence within the current month
+  const getLastDateInMonth = (absence: AbsenceWithProfile) => {
+    const monthStart = startOfMonth(currentMonth);
+    const monthEnd = endOfMonth(currentMonth);
+    
+    if (!absence.dates_with_values || !Array.isArray(absence.dates_with_values)) {
+      return parseISO(absence.end_date);
+    }
+    
+    // Filter dates within the month and sort them
+    const datesInMonth = absence.dates_with_values
+      .filter(dateObj => {
+        const absenceDate = parseISO(dateObj.date);
+        return isWithinInterval(absenceDate, { start: monthStart, end: monthEnd });
+      })
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    
+    // Return the last date or fallback to absence end date
+    return datesInMonth.length > 0 
+      ? parseISO(datesInMonth[0].date) 
+      : parseISO(absence.end_date);
   };
 
   return (
@@ -356,24 +455,26 @@ export function AbsenceManagement() {
                       <TableHead>Type</TableHead>
                       <TableHead>Date de début</TableHead>
                       <TableHead>Date de fin</TableHead>
-                      <TableHead>Jours</TableHead>
+                      <TableHead>Jours dans le mois</TableHead>
                       <TableHead>Statut</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {selectedConsultant.absences.map(absence => (
-                      <TableRow key={absence.id}>
-                        <TableCell>{getFormattedAbsenceType(absence.type)}</TableCell>
-                        <TableCell>{format(parseISO(absence.start_date), 'dd/MM/yyyy')}</TableCell>
-                        <TableCell>{format(parseISO(absence.end_date), 'dd/MM/yyyy')}</TableCell>
-                        <TableCell>{absence.days_count}</TableCell>
-                        <TableCell>
-                          <Badge variant={getStatusDisplay(absence.status).variant}>
-                            {getStatusDisplay(absence.status).label}
-                          </Badge>
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {selectedConsultant.absences
+                      .filter(hasAbsenceDaysInMonth)
+                      .map(absence => (
+                        <TableRow key={absence.id}>
+                          <TableCell>{getFormattedAbsenceType(absence.type)}</TableCell>
+                          <TableCell>{format(getFirstDateInMonth(absence), 'dd/MM/yyyy')}</TableCell>
+                          <TableCell>{format(getLastDateInMonth(absence), 'dd/MM/yyyy')}</TableCell>
+                          <TableCell>{calculateDaysInMonth(absence)}</TableCell>
+                          <TableCell>
+                            <Badge variant={getStatusDisplay(absence.status).variant}>
+                              {getStatusDisplay(absence.status).label}
+                            </Badge>
+                          </TableCell>
+                        </TableRow>
+                      ))}
                   </TableBody>
                 </Table>
               )}
