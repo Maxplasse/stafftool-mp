@@ -585,14 +585,14 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
 
       // Try to insert/update directly
       for (const cra of cras) {
-        // First check if CRA exists for this date range and mission_consultant_id
+        // First check if CRA exists for this mission_consultant_id (not just mission_id)
+        // This is the key change to fix the unique constraint violation
         const { data: existingCra } = await supabase
           .from('cra')
           .select('id, status')
-          .eq('mission_id', cra.mission_id)
+          .eq('mission_consultant_id', cra.mission_consultant_id)
           .eq('user_id', cra.user_id)
           .eq('date', cra.date)
-          .eq('mission_consultant_id', cra.mission_consultant_id) // Include specific mission_consultant_id
           .maybeSingle();
 
         if (existingCra) {
