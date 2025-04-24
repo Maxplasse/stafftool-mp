@@ -72,6 +72,7 @@ export function CloseMonthDialog({ open, onOpenChange, year, month }: CloseMonth
           description: "Aucun CRA n'a été trouvé pour ce mois.",
           variant: "destructive",
         });
+        onOpenChange(false);
         return;
       }
 
@@ -88,7 +89,10 @@ export function CloseMonthDialog({ open, onOpenChange, year, month }: CloseMonth
         description: `Vos CRAs ont été soumis avec succès.`,
       });
 
-      await queryClient.invalidateQueries({ queryKey: ['activities'] });
+      // Force immediate UI update
+      queryClient.setQueryData(['month-status', monthStr], 'soumis');
+      queryClient.invalidateQueries({ queryKey: ['activities'] });
+      
       onOpenChange(false);
     } catch (error) {
       console.error('Error closing month:', error);
@@ -97,6 +101,7 @@ export function CloseMonthDialog({ open, onOpenChange, year, month }: CloseMonth
         description: "Impossible de clôturer le mois.",
         variant: "destructive",
       });
+      onOpenChange(false);
     }
   };
 
