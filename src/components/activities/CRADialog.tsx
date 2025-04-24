@@ -585,9 +585,8 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
 
       // Try to insert/update directly
       for (const cra of cras) {
-        // First check if CRA exists for this mission_consultant_id (not just mission_id)
-        // This is the key change to fix the unique constraint violation
-        const { data: existingCra } = await supabase
+        // ÉTAPE 1: Vérifier s'il existe déjà un CRA avec le même mission_consultant_id
+        const { data: exactMatch } = await supabase
           .from('cra')
           .select('id, status')
           .eq('mission_consultant_id', cra.mission_consultant_id)
@@ -595,21 +594,54 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
           .eq('date', cra.date)
           .maybeSingle();
 
-        if (existingCra) {
-          // Update existing CRA
+        if (exactMatch) {
+          // Si nous avons une correspondance exacte, mettre à jour
+          console.log('Updating exact match CRA:', exactMatch.id);
           const { error: updateError } = await supabase
             .from('cra')
             .update(cra)
-            .eq('id', existingCra.id);
+            .eq('id', exactMatch.id);
 
           if (updateError) throw updateError;
-        } else {
-          // Insert new CRA
-          const { error: insertError } = await supabase
-            .from('cra')
-            .insert(cra);
+          continue; // Passer à l'itération suivante
+        }
 
-          if (insertError) throw insertError;
+        // ÉTAPE 2: Vérifier s'il existe un CRA potentiellement conflictuel (même mission_id, user_id, date)
+        const { data: conflictingCras } = await supabase
+          .from('cra')
+          .select('id, mission_consultant_id')
+          .eq('mission_id', cra.mission_id)
+          .eq('user_id', cra.user_id)
+          .eq('date', cra.date)
+          .neq('mission_consultant_id', cra.mission_consultant_id);
+
+        if (conflictingCras && conflictingCras.length > 0) {
+          console.log('Found conflicting CRAs:', conflictingCras);
+          
+          // Supprimer les CRAs conflictuels
+          for (const conflictingCra of conflictingCras) {
+            console.log('Deleting conflicting CRA:', conflictingCra.id);
+            const { error: deleteError } = await supabase
+              .from('cra')
+              .delete()
+              .eq('id', conflictingCra.id);
+            
+            if (deleteError) {
+              console.error('Error deleting conflicting CRA:', deleteError);
+              throw deleteError;
+            }
+          }
+        }
+
+        // ÉTAPE 3: Insérer le nouveau CRA
+        console.log('Inserting new CRA');
+        const { error: insertError } = await supabase
+          .from('cra')
+          .insert(cra);
+
+        if (insertError) {
+          console.error('Error inserting CRA:', insertError);
+          throw insertError;
         }
       }
 
