@@ -1325,6 +1325,7 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
           } else if (newDurationType === 'individual_days') {
             setDate(undefined);
             setDateRange(undefined);
+            setSelectedDates([]);
           }
         }}>
           <div className="flex items-center space-x-2">
