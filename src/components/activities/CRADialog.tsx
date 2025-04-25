@@ -606,40 +606,66 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
           continue; // Passer à l'itération suivante
         }
 
-        // ÉTAPE 2: Insérer directement - ne pas supprimer les CRAs d'autres mission_consultants
+        // ÉTAPE 2: Vérifier s'il existe un CRA pour la même mission/utilisateur/date mais avec un autre mission_consultant_id
+        const { data: conflictingCRAs } = await supabase
+          .from('cra')
+          .select('id, mission_consultant_id')
+          .eq('mission_id', cra.mission_id)
+          .eq('user_id', cra.user_id)
+          .eq('date', cra.date);
+
+        if (conflictingCRAs && conflictingCRAs.length > 0) {
+          console.log('Found conflicting CRAs:', conflictingCRAs);
+          
+          // Si les CRAs existants ont tous le même mission_consultant_id que celui qu'on essaie d'insérer,
+          // (cas très improbable car on aurait dû le détecter à l'étape 1)
+          if (conflictingCRAs.every(c => c.mission_consultant_id === cra.mission_consultant_id)) {
+            // Mettre à jour le premier
+            console.log('Updating first CRA with same mission_consultant_id:', conflictingCRAs[0].id);
+            const { error: updateError } = await supabase
+              .from('cra')
+              .update(cra)
+              .eq('id', conflictingCRAs[0].id);
+              
+            if (updateError) throw updateError;
+          } else {
+            // Sinon, supprimer tous les CRAs existants pour cette date/mission/utilisateur
+            // car il y a un conflit avec la contrainte d'unicité
+            const craIds = conflictingCRAs.map(c => c.id);
+            console.log('Deleting conflicting CRAs with IDs:', craIds);
+            
+            const { error: deleteError } = await supabase
+              .from('cra')
+              .delete()
+              .in('id', craIds);
+              
+            if (deleteError) {
+              console.error('Error deleting conflicting CRAs:', deleteError);
+              throw deleteError;
+            }
+            
+            // Puis insérer le nouveau CRA
+            console.log('Inserting new CRA after conflict resolution');
+            const { error: insertError } = await supabase
+              .from('cra')
+              .insert(cra);
+              
+            if (insertError) {
+              console.error('Error inserting CRA after conflict resolution:', insertError);
+              throw insertError;
+            }
+          }
+          
+          continue; // Passer à l'itération suivante
+        }
+        
+        // ÉTAPE 3: Insérer directement si aucun conflit n'a été trouvé
         console.log('Inserting new CRA for mission_consultant_id:', cra.mission_consultant_id);
         const { error: insertError } = await supabase
           .from('cra')
           .insert(cra);
 
-        // Si l'insertion échoue à cause d'une contrainte d'unicité, gérer explicitement
-        if (insertError && insertError.code === '23505') {
-          console.warn('Uniqueness constraint violation. Attempting alternative approach:', insertError);
-          
-          // Approche alternative: supprimer et réinsérer si nécessaire
-          const { error: deleteError } = await supabase
-            .from('cra')
-            .delete()
-            .eq('mission_id', cra.mission_id)
-            .eq('user_id', cra.user_id)
-            .eq('date', cra.date)
-            .neq('mission_consultant_id', cra.mission_consultant_id);
-            
-          if (deleteError) {
-            console.error('Error deleting conflicting CRA:', deleteError);
-            throw deleteError;
-          }
-          
-          // Réessayer l'insertion
-          const { error: retryError } = await supabase
-            .from('cra')
-            .insert(cra);
-            
-          if (retryError) {
-            console.error('Error on retry insert:', retryError);
-            throw retryError;
-          }
-        } else if (insertError) {
+        if (insertError) {
           console.error('Error inserting CRA:', insertError);
           throw insertError;
         }
