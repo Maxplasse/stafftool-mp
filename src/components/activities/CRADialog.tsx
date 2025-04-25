@@ -511,6 +511,59 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
     return text.slice(0, limit) + '...';
   };
 
+  // Helper function to safely insert a CRA with fallback to update
+  const safeInsertCRA = async (cra: any) => {
+    try {
+      // Try to insert normally
+      const { error: insertError } = await supabase
+        .from('cra')
+        .insert(cra);
+    
+      // If there's no error, we're done
+      if (!insertError) return { success: true };
+    
+      // If we get a uniqueness constraint error
+      if (insertError.code === '23505') {
+        console.log('Detected constraint violation. Falling back to update.');
+        
+        // Find the existing record by the conflicting key fields
+        const { data: existing, error: findError } = await supabase
+          .from('cra')
+          .select('id')
+          .eq('user_id', cra.user_id)
+          .eq('mission_id', cra.mission_id)
+          .eq('date', cra.date)
+          .maybeSingle();
+    
+        if (findError) throw findError;
+        if (!existing) throw new Error('Could not find conflicting record despite constraint error');
+    
+        // Update the existing record
+        const { error: updateError } = await supabase
+          .from('cra')
+          .update({
+            mission_consultant_id: cra.mission_consultant_id,
+            days_count: cra.days_count,
+            days_list: cra.days_list,
+            days_values: cra.days_values,
+            status: cra.status,
+            revenue: cra.revenue,
+            cost: cra.cost
+          })
+          .eq('id', existing.id);
+    
+        if (updateError) throw updateError;
+        return { success: true, updated: true };
+      }
+    
+      // For any other error, throw it
+      throw insertError;
+    } catch (error) {
+      console.error('Error in safeInsertCRA:', error);
+      throw error;
+    }
+  };
+
   // Save handler
   const handleSave = async () => {
     try {
@@ -661,61 +714,11 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
             
             // Puis insérer le nouveau CRA
             console.log('Inserting new CRA after conflict resolution');
-            const { error: insertError } = await supabase
-              .from('cra')
-              .insert(cra);
-              
-            if (insertError) {
-              console.error('Error inserting CRA after conflict resolution:', insertError);
-              
-              // Si c'est une erreur de contrainte d'unicité, essayer avec upsert
-              if (insertError.code === '23505') {
-                console.warn('Got uniqueness constraint violation on direct insert. Trying direct update...');
-                
-                // Get the conflicting record ID first
-                const { data: conflicting, error: findError } = await supabase
-                  .from('cra')
-                  .select('id')
-                  .eq('user_id', cra.user_id)
-                  .eq('mission_id', cra.mission_id)
-                  .eq('date', cra.date)
-                  .maybeSingle();
-                  
-                if (findError) {
-                  console.error('Error finding conflicting record:', findError);
-                  throw findError;
-                }
-                
-                if (conflicting) {
-                  console.log('Found conflicting record, updating directly:', conflicting.id);
-                  
-                  // Update only required fields
-                  const { error: directUpdateError } = await supabase
-                    .from('cra')
-                    .update({
-                      mission_consultant_id: cra.mission_consultant_id,
-                      days_count: cra.days_count,
-                      days_list: cra.days_list,
-                      days_values: cra.days_values,
-                      status: cra.status,
-                      revenue: cra.revenue,
-                      cost: cra.cost
-                    })
-                    .eq('id', conflicting.id);
-                  
-                  if (directUpdateError) {
-                    console.error('Direct update failed:', directUpdateError);
-                    throw directUpdateError;
-                  }
-                  
-                  console.log('Direct update successful');
-                } else {
-                  console.error('Could not find conflicting record');
-                  throw insertError;
-                }
-              } else {
-                throw insertError;
-              }
+            try {
+              await safeInsertCRA(cra);
+            } catch (error) {
+              console.error('Error inserting CRA after conflict resolution:', error);
+              throw error;
             }
           }
           
@@ -724,61 +727,11 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
         
         // ÉTAPE 3: Insérer directement si aucun conflit n'a été trouvé
         console.log('Inserting new CRA for mission_consultant_id:', cra.mission_consultant_id);
-        const { error: insertError } = await supabase
-          .from('cra')
-          .insert(cra);
-
-        if (insertError) {
-          console.error('Error inserting CRA:', insertError);
-          
-          // Si c'est une erreur de contrainte d'unicité, essayer avec upsert
-          if (insertError.code === '23505') {
-            console.warn('Got uniqueness constraint violation on direct insert. Trying direct update...');
-            
-            // Get the conflicting record ID first
-            const { data: conflicting, error: findError } = await supabase
-              .from('cra')
-              .select('id')
-              .eq('user_id', cra.user_id)
-              .eq('mission_id', cra.mission_id)
-              .eq('date', cra.date)
-              .maybeSingle();
-              
-            if (findError) {
-              console.error('Error finding conflicting record:', findError);
-              throw findError;
-            }
-            
-            if (conflicting) {
-              console.log('Found conflicting record, updating directly:', conflicting.id);
-              
-              // Update only required fields
-              const { error: directUpdateError } = await supabase
-                .from('cra')
-                .update({
-                  mission_consultant_id: cra.mission_consultant_id,
-                  days_count: cra.days_count,
-                  days_list: cra.days_list,
-                  days_values: cra.days_values,
-                  status: cra.status,
-                  revenue: cra.revenue,
-                  cost: cra.cost
-                })
-                .eq('id', conflicting.id);
-              
-              if (directUpdateError) {
-                console.error('Direct update failed:', directUpdateError);
-                throw directUpdateError;
-              }
-              
-              console.log('Direct update successful');
-            } else {
-              console.error('Could not find conflicting record');
-              throw insertError;
-            }
-          } else {
-            throw insertError;
-          }
+        try {
+          await safeInsertCRA(cra);
+        } catch (error) {
+          console.error('Error inserting CRA:', error);
+          throw error;
         }
       }
 
