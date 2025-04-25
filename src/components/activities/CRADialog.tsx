@@ -586,13 +586,17 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
       // Try to insert/update directly
       for (const cra of cras) {
         // ÉTAPE 1: Vérifier s'il existe déjà un CRA avec le même mission_consultant_id
-        const { data: exactMatch } = await supabase
+        const { data: exactMatch, error: exactMatchError } = await supabase
           .from('cra')
           .select('id, status')
           .eq('mission_consultant_id', cra.mission_consultant_id)
           .eq('user_id', cra.user_id)
           .eq('date', cra.date)
           .maybeSingle();
+
+        if (exactMatchError) {
+          console.error('Error checking for exact match:', exactMatchError);
+        }
 
         if (exactMatch) {
           // Si nous avons une correspondance exacte, mettre à jour
@@ -602,23 +606,29 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
             .update(cra)
             .eq('id', exactMatch.id);
 
-          if (updateError) throw updateError;
+          if (updateError) {
+            console.error('Error updating exact match:', updateError);
+            throw updateError;
+          }
           continue; // Passer à l'itération suivante
         }
 
-        // ÉTAPE 2: Vérifier s'il existe un CRA pour la même mission/utilisateur/date mais avec un autre mission_consultant_id
-        const { data: conflictingCRAs } = await supabase
+        // ÉTAPE 2: Vérifier s'il existe des CRAs conflictuels (même mission/user/date)
+        const { data: conflictingCRAs, error: conflictingError } = await supabase
           .from('cra')
-          .select('id, mission_consultant_id')
+          .select('id, mission_consultant_id, mission_id, user_id, date')
           .eq('mission_id', cra.mission_id)
           .eq('user_id', cra.user_id)
           .eq('date', cra.date);
 
+        if (conflictingError) {
+          console.error('Error checking for conflicting CRAs:', conflictingError);
+        }
+
         if (conflictingCRAs && conflictingCRAs.length > 0) {
           console.log('Found conflicting CRAs:', conflictingCRAs);
           
-          // Si les CRAs existants ont tous le même mission_consultant_id que celui qu'on essaie d'insérer,
-          // (cas très improbable car on aurait dû le détecter à l'étape 1)
+          // Si les CRAs existants ont tous le même mission_consultant_id que celui qu'on essaie d'insérer
           if (conflictingCRAs.every(c => c.mission_consultant_id === cra.mission_consultant_id)) {
             // Mettre à jour le premier
             console.log('Updating first CRA with same mission_consultant_id:', conflictingCRAs[0].id);
@@ -627,22 +637,30 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
               .update(cra)
               .eq('id', conflictingCRAs[0].id);
               
-            if (updateError) throw updateError;
+            if (updateError) {
+              console.error('Error updating first CRA:', updateError);
+              throw updateError;
+            }
           } else {
-            // Sinon, supprimer tous les CRAs existants pour cette date/mission/utilisateur
-            // car il y a un conflit avec la contrainte d'unicité
+            // Sinon, supprimer tous les CRAs existants pour cette mission/utilisateur/date
             const craIds = conflictingCRAs.map(c => c.id);
             console.log('Deleting conflicting CRAs with IDs:', craIds);
             
-            const { error: deleteError } = await supabase
-              .from('cra')
-              .delete()
-              .in('id', craIds);
-              
-            if (deleteError) {
-              console.error('Error deleting conflicting CRAs:', deleteError);
-              throw deleteError;
+            // Suppression un par un pour plus de sécurité
+            for (const id of craIds) {
+              const { error: deleteError } = await supabase
+                .from('cra')
+                .delete()
+                .eq('id', id);
+                
+              if (deleteError) {
+                console.error(`Error deleting conflicting CRA ${id}:`, deleteError);
+                throw deleteError;
+              }
             }
+            
+            // Attendre un peu pour s'assurer que les suppressions sont terminées
+            await new Promise(resolve => setTimeout(resolve, 500));
             
             // Puis insérer le nouveau CRA
             console.log('Inserting new CRA after conflict resolution');
@@ -652,7 +670,43 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
               
             if (insertError) {
               console.error('Error inserting CRA after conflict resolution:', insertError);
-              throw insertError;
+              
+              // Si nous avons encore une erreur de contrainte d'unicité, essayer une approche différente
+              if (insertError.code === '23505') {
+                console.warn('Still getting uniqueness constraint violation. Trying alternative approach...');
+                
+                // Tentative avec RPC (stored procedure) si disponible, sinon avec upsert
+                try {
+                  // D'abord, essayer d'enlever les champs qui ne sont pas nécessaires
+                  const minimalCra = {
+                    mission_id: cra.mission_id,
+                    user_id: cra.user_id,
+                    mission_consultant_id: cra.mission_consultant_id,
+                    date: cra.date,
+                    days_count: cra.days_count,
+                    days_values: cra.days_values,
+                    status: cra.status
+                  };
+                  
+                  // Essayer avec upsert
+                  const { error: upsertError } = await supabase
+                    .from('cra')
+                    .upsert(minimalCra, { 
+                      onConflict: 'mission_consultant_id, date',
+                      ignoreDuplicates: false
+                    });
+                  
+                  if (upsertError) {
+                    console.error('Upsert also failed:', upsertError);
+                    throw upsertError;
+                  }
+                } catch (finalError) {
+                  console.error('All approaches failed:', finalError);
+                  throw finalError;
+                }
+              } else {
+                throw insertError;
+              }
             }
           }
           
@@ -667,7 +721,25 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
 
         if (insertError) {
           console.error('Error inserting CRA:', insertError);
-          throw insertError;
+          
+          // Si c'est une erreur de contrainte d'unicité, essayer avec upsert
+          if (insertError.code === '23505') {
+            console.warn('Got uniqueness constraint violation on direct insert. Trying upsert...');
+            
+            const { error: upsertError } = await supabase
+              .from('cra')
+              .upsert(cra, { 
+                onConflict: 'mission_consultant_id, date',
+                ignoreDuplicates: false
+              });
+            
+            if (upsertError) {
+              console.error('Upsert failed:', upsertError);
+              throw upsertError;
+            }
+          } else {
+            throw insertError;
+          }
         }
       }
 
