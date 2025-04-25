@@ -614,16 +614,13 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
         }
 
         // ÉTAPE 2: Vérifier s'il existe des CRAs conflictuels (même mission/user/date)
-        const { data: conflictingCRAs, error: conflictingError } = await supabase
+        const { data: conflictingCRAs } = await supabase
           .from('cra')
-          .select('id, mission_consultant_id, mission_id, user_id, date')
+          .select('id, mission_consultant_id')
           .eq('mission_id', cra.mission_id)
           .eq('user_id', cra.user_id)
-          .eq('date', cra.date);
-
-        if (conflictingError) {
-          console.error('Error checking for conflicting CRAs:', conflictingError);
-        }
+          .eq('date', cra.date)
+          .eq('mission_consultant_id', cra.mission_consultant_id);
 
         if (conflictingCRAs && conflictingCRAs.length > 0) {
           console.log('Found conflicting CRAs:', conflictingCRAs);
