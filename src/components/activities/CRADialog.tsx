@@ -469,12 +469,12 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
     const day = String(date.getDate()).padStart(2, '0');
     const dateStr = `${year}-${month}-${day}`;
     
-    // Skip current mission_consultant entry
+    // Include tous les CRAs sauf celui du mission_consultant courant
     return otherCRAs?.filter(cra => {
       // Only include entries with days_values for this date
       if (!cra.days_values?.[dateStr]) return false;
       
-      // If this is not the current mission_consultant, include it
+      // Si ce n'est pas le mission_consultant_id actuel, l'inclure
       return cra.mission_consultant_id !== missionConsultant?.id;
     }) || [];
   };
@@ -606,40 +606,40 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
           continue; // Passer à l'itération suivante
         }
 
-        // ÉTAPE 2: Vérifier s'il existe un CRA potentiellement conflictuel (même mission_id, user_id, date)
-        const { data: conflictingCras } = await supabase
-          .from('cra')
-          .select('id, mission_consultant_id')
-          .eq('mission_id', cra.mission_id)
-          .eq('user_id', cra.user_id)
-          .eq('date', cra.date)
-          .neq('mission_consultant_id', cra.mission_consultant_id);
-
-        if (conflictingCras && conflictingCras.length > 0) {
-          console.log('Found conflicting CRAs:', conflictingCras);
-          
-          // Supprimer les CRAs conflictuels
-          for (const conflictingCra of conflictingCras) {
-            console.log('Deleting conflicting CRA:', conflictingCra.id);
-            const { error: deleteError } = await supabase
-              .from('cra')
-              .delete()
-              .eq('id', conflictingCra.id);
-            
-            if (deleteError) {
-              console.error('Error deleting conflicting CRA:', deleteError);
-              throw deleteError;
-            }
-          }
-        }
-
-        // ÉTAPE 3: Insérer le nouveau CRA
-        console.log('Inserting new CRA');
+        // ÉTAPE 2: Insérer directement - ne pas supprimer les CRAs d'autres mission_consultants
+        console.log('Inserting new CRA for mission_consultant_id:', cra.mission_consultant_id);
         const { error: insertError } = await supabase
           .from('cra')
           .insert(cra);
 
-        if (insertError) {
+        // Si l'insertion échoue à cause d'une contrainte d'unicité, gérer explicitement
+        if (insertError && insertError.code === '23505') {
+          console.warn('Uniqueness constraint violation. Attempting alternative approach:', insertError);
+          
+          // Approche alternative: supprimer et réinsérer si nécessaire
+          const { error: deleteError } = await supabase
+            .from('cra')
+            .delete()
+            .eq('mission_id', cra.mission_id)
+            .eq('user_id', cra.user_id)
+            .eq('date', cra.date)
+            .neq('mission_consultant_id', cra.mission_consultant_id);
+            
+          if (deleteError) {
+            console.error('Error deleting conflicting CRA:', deleteError);
+            throw deleteError;
+          }
+          
+          // Réessayer l'insertion
+          const { error: retryError } = await supabase
+            .from('cra')
+            .insert(cra);
+            
+          if (retryError) {
+            console.error('Error on retry insert:', retryError);
+            throw retryError;
+          }
+        } else if (insertError) {
           console.error('Error inserting CRA:', insertError);
           throw insertError;
         }
@@ -780,11 +780,16 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                     otherMissionCRAs.map(cra => {
                       // If this is the same mission as current but different mission_consultant
                       const isSameMissionDifferentConsultant = cra.mission_id === mission.id;
-                      const missionLabel = cra.missions.label;
+                      const missionLabel = cra.missions?.label || 'Mission';
                       const daysValue = cra.days_values[dateStr];
                       
-                      // Add "(duplicate)" for the same mission with different mission_consultant
-                      return `${missionLabel}${isSameMissionDifferentConsultant ? ' (duplicate)' : ''} (${daysValue}j)`;
+                      // Try to get the consultant's name for better clarity
+                      let consultantInfo = '';
+                      if (isSameMissionDifferentConsultant && cra.mission_consultant_id) {
+                        consultantInfo = ` (consultant ${cra.mission_consultant_id})`;
+                      }
+                      
+                      return `${missionLabel}${consultantInfo} (${daysValue}j)`;
                     }).join('\n') 
                     : undefined}
                   className={cn(
