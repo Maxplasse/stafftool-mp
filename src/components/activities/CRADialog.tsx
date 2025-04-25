@@ -668,38 +668,50 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
             if (insertError) {
               console.error('Error inserting CRA after conflict resolution:', insertError);
               
-              // Si nous avons encore une erreur de contrainte d'unicité, essayer une approche différente
+              // Si c'est une erreur de contrainte d'unicité, essayer avec upsert
               if (insertError.code === '23505') {
-                console.warn('Still getting uniqueness constraint violation. Trying alternative approach...');
+                console.warn('Got uniqueness constraint violation on direct insert. Trying direct update...');
                 
-                // Tentative avec RPC (stored procedure) si disponible, sinon avec upsert
-                try {
-                  // D'abord, essayer d'enlever les champs qui ne sont pas nécessaires
-                  const minimalCra = {
-                    mission_id: cra.mission_id,
-                    user_id: cra.user_id,
-                    mission_consultant_id: cra.mission_consultant_id,
-                    date: cra.date,
-                    days_count: cra.days_count,
-                    days_values: cra.days_values,
-                    status: cra.status
-                  };
+                // Get the conflicting record ID first
+                const { data: conflicting, error: findError } = await supabase
+                  .from('cra')
+                  .select('id')
+                  .eq('user_id', cra.user_id)
+                  .eq('mission_id', cra.mission_id)
+                  .eq('date', cra.date)
+                  .maybeSingle();
                   
-                  // Essayer avec upsert
-                  const { error: upsertError } = await supabase
+                if (findError) {
+                  console.error('Error finding conflicting record:', findError);
+                  throw findError;
+                }
+                
+                if (conflicting) {
+                  console.log('Found conflicting record, updating directly:', conflicting.id);
+                  
+                  // Update only required fields
+                  const { error: directUpdateError } = await supabase
                     .from('cra')
-                    .upsert(minimalCra, { 
-                      onConflict: 'mission_consultant_id, date',
-                      ignoreDuplicates: false
-                    });
+                    .update({
+                      mission_consultant_id: cra.mission_consultant_id,
+                      days_count: cra.days_count,
+                      days_list: cra.days_list,
+                      days_values: cra.days_values,
+                      status: cra.status,
+                      revenue: cra.revenue,
+                      cost: cra.cost
+                    })
+                    .eq('id', conflicting.id);
                   
-                  if (upsertError) {
-                    console.error('Upsert also failed:', upsertError);
-                    throw upsertError;
+                  if (directUpdateError) {
+                    console.error('Direct update failed:', directUpdateError);
+                    throw directUpdateError;
                   }
-                } catch (finalError) {
-                  console.error('All approaches failed:', finalError);
-                  throw finalError;
+                  
+                  console.log('Direct update successful');
+                } else {
+                  console.error('Could not find conflicting record');
+                  throw insertError;
                 }
               } else {
                 throw insertError;
@@ -721,18 +733,48 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
           
           // Si c'est une erreur de contrainte d'unicité, essayer avec upsert
           if (insertError.code === '23505') {
-            console.warn('Got uniqueness constraint violation on direct insert. Trying upsert...');
+            console.warn('Got uniqueness constraint violation on direct insert. Trying direct update...');
             
-            const { error: upsertError } = await supabase
+            // Get the conflicting record ID first
+            const { data: conflicting, error: findError } = await supabase
               .from('cra')
-              .upsert(cra, { 
-                onConflict: 'user_id,mission_id,date',
-                ignoreDuplicates: false
-              });
+              .select('id')
+              .eq('user_id', cra.user_id)
+              .eq('mission_id', cra.mission_id)
+              .eq('date', cra.date)
+              .maybeSingle();
+              
+            if (findError) {
+              console.error('Error finding conflicting record:', findError);
+              throw findError;
+            }
             
-            if (upsertError) {
-              console.error('Upsert failed:', upsertError);
-              throw upsertError;
+            if (conflicting) {
+              console.log('Found conflicting record, updating directly:', conflicting.id);
+              
+              // Update only required fields
+              const { error: directUpdateError } = await supabase
+                .from('cra')
+                .update({
+                  mission_consultant_id: cra.mission_consultant_id,
+                  days_count: cra.days_count,
+                  days_list: cra.days_list,
+                  days_values: cra.days_values,
+                  status: cra.status,
+                  revenue: cra.revenue,
+                  cost: cra.cost
+                })
+                .eq('id', conflicting.id);
+              
+              if (directUpdateError) {
+                console.error('Direct update failed:', directUpdateError);
+                throw directUpdateError;
+              }
+              
+              console.log('Direct update successful');
+            } else {
+              console.error('Could not find conflicting record');
+              throw insertError;
             }
           } else {
             throw insertError;
