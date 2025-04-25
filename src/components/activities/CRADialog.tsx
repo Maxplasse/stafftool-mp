@@ -726,7 +726,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
             const { error: upsertError } = await supabase
               .from('cra')
               .upsert(cra, { 
-                onConflict: 'mission_consultant_id, date',
+                onConflict: 'user_id,mission_id,date',
                 ignoreDuplicates: false
               });
             
