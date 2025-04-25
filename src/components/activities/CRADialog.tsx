@@ -757,6 +757,15 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
           });
         }
       );
+      
+      // Also explicitly invalidate the relevant queries to ensure fresh data
+      console.log('Invalidating CRA queries to ensure fresh data');
+      queryClient.invalidateQueries({
+        queryKey: ['cra', mission.id, monthStr, missionConsultant?.id]
+      });
+      queryClient.invalidateQueries({
+        queryKey: ['all-cras', monthStr]
+      });
 
       toast({
         title: "Succès",
