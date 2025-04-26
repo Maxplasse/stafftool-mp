@@ -163,11 +163,17 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
         if (error || daysValuesError) {
           console.error('Error fetching CRA data:', error || daysValuesError);
         } else {
-          // Initialize missionReportedDays with zeroes for all months for each mission
+          // Create a map of unique mission IDs
+          const uniqueMissionIds = new Set<string>();
           consultant.missions.forEach(mission => {
             if (mission.mission?.id) {
-              missionReportedDays[mission.mission.id] = Array(12).fill(0);
+              uniqueMissionIds.add(mission.mission.id);
             }
+          });
+          
+          // Initialize missionReportedDays with zeroes for all months for each unique mission
+          uniqueMissionIds.forEach(missionId => {
+            missionReportedDays[missionId] = Array(12).fill(0);
           });
           
           // Process CRA data
@@ -178,7 +184,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
               // Skip if no mission ID
               if (!missionId) return;
               
-              // Initialize array for this mission if not exists
+              // Initialize array for this mission if not exists (might be needed for missions not in the consultant.missions list)
               if (!missionReportedDays[missionId]) {
                 missionReportedDays[missionId] = Array(12).fill(0);
               }
@@ -261,10 +267,72 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
           setTotalDaysDeclaredFromCra(totalDaysDeclaredFromCra);
         }
         
+        // Sort missions by type and group billable missions by client
+        const sortedMissions = (() => {
+          if (!consultant?.missions?.length) return [];
+          
+          // First, group missions by mission ID
+          const missionGroups: Record<string, ExtendedMissionConsultant[]> = {};
+          consultant.missions.forEach(mission => {
+            const missionId = mission.mission.id;
+            if (!missionGroups[missionId]) {
+              missionGroups[missionId] = [];
+            }
+            missionGroups[missionId].push(mission);
+          });
+          
+          // Merge missions with the same mission ID
+          const mergedMissions: ExtendedMissionConsultant[] = Object.entries(missionGroups).map(([missionId, missions]) => {
+            if (missions.length === 1) return missions[0]; // No need to merge if there's only one
+            
+            // Create a copy of the first mission as the base
+            const mergedMission = { ...missions[0] };
+            
+            // Sum the days in monthly_days across all missions with the same mission ID
+            mergedMission.monthly_days = missions[0].monthly_days.map(md => {
+              const month = md.month;
+              const totalDays = missions.reduce((sum, m) => {
+                const monthData = m.monthly_days.find(monthItem => monthItem.month === month);
+                return sum + (monthData?.days || 0);
+              }, 0);
+              
+              return { month, days: totalDays };
+            });
+            
+            return mergedMission;
+          });
+          
+          // Separate missions by type
+          const billableMissions = mergedMissions.filter(m => m.mission.type === 'billable');
+          const internalMissions = mergedMissions.filter(m => m.mission.type === 'internal');
+          const otherMissions = mergedMissions.filter(m => 
+            m.mission.type !== 'billable' && m.mission.type !== 'internal'
+          );
+          
+          // Group billable missions by client
+          const clientGroups: { [clientName: string]: ExtendedMissionConsultant[] } = {};
+          billableMissions.forEach(mission => {
+            const clientName = mission.mission.client?.name || 'Sans client';
+            if (!clientGroups[clientName]) {
+              clientGroups[clientName] = [];
+            }
+            clientGroups[clientName].push(mission);
+          });
+          
+          // Flatten grouped billable missions
+          const sortedBillableMissions = Object.keys(clientGroups).sort().flatMap(client => clientGroups[client]);
+          
+          // Combine all missions in the desired order
+          return [...sortedBillableMissions, ...internalMissions, ...otherMissions];
+        })();
+
+        // Get unique missions (already grouped by mission ID in sortedMissions)
+        const uniqueMissions = sortedMissions;
+        
         // Calculate days from mission allocations for all months
         const totalDaysDeclaredFromMissions = Array(12).fill(0).map((_, index) => {
           const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-          return consultant.missions.reduce((total, mission) => {
+          return uniqueMissions.reduce((total, mission) => {
             const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
             return total + days;
           }, 0);
@@ -273,7 +341,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
         // Calculate billable days per month (excluding internal missions)
         const totalDaysBilled = Array(12).fill(0).map((_, index) => {
           const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-          return consultant.missions
+          return uniqueMissions
             .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
             .reduce((total, mission) => {
               const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
@@ -284,7 +352,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
         // Calculate pipeline days per month (only billable missions with pipeline status)
         const pipelineDays = Array(12).fill(0).map((_, index) => {
           const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-          return consultant.missions
+          return uniqueMissions
             .filter(mission => mission.mission.type === 'billable' && mission.status === 'pipeline')
             .reduce((total, mission) => {
               const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
@@ -296,7 +364,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
         // Excludes internal missions with pipeline status
         const totalValidMissionDays = Array(12).fill(0).map((_, index) => {
           const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-          return consultant.missions
+          return uniqueMissions
             .filter(mission => !(mission.mission.type === 'internal' && mission.status === 'pipeline'))
             .reduce((total, mission) => {
               const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
@@ -316,7 +384,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
         
         // Calculate billable days from CRA for past months
         const billableDaysFromCra = Array(12).fill(0).map((_, index) => {
-          return consultant.missions
+          return uniqueMissions
             .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
             .reduce((total, mission) => {
               // Use reported days for this mission if available
@@ -336,7 +404,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
           
           // For future months, include all billable missions (both regular and pipeline)
           // but exclude internal missions entirely
-          return consultant.missions
+          return uniqueMissions
             .filter(mission => mission.mission.type === 'billable')
             .reduce((total, mission) => {
               // Use reported days for this mission if available
@@ -374,7 +442,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
           // For current and future months, exclude days from pipeline missions
           if (isCurrentOrFutureMonth) {
             const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-            const pipelineDays = consultant.missions
+            const pipelineDays = uniqueMissions
               .filter(mission => mission.status === 'pipeline')
               .reduce((total, mission) => {
                 const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
@@ -419,7 +487,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
             daysToUse = billableDaysFromCra[index] > 0 ? billableDaysFromCra[index] : totalDaysBilled[index];
           } else {
             // For current and future months, use billable days including pipeline missions
-            daysToUse = consultant.missions
+            daysToUse = uniqueMissions
               .filter(mission => mission.mission.type === 'billable')
               .reduce((total, mission) => {
                 const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
@@ -445,10 +513,13 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
       } catch (error) {
         console.error('Error fetching or processing CRA data:', error);
         
+        // Use the already grouped and processed missions from sortedMissions
+        const uniqueMissions = sortedMissions;
+        
         // Fallback to mission allocation data if CRA fetch fails
         const totalDaysDeclared = Array(12).fill(0).map((_, index) => {
           const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-          return consultant.missions.reduce((total, mission) => {
+          return uniqueMissions.reduce((total, mission) => {
             const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
             return total + days;
           }, 0);
@@ -457,7 +528,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
         // Calculate other metrics as before
         const totalDaysBilled = Array(12).fill(0).map((_, index) => {
           const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-          return consultant.missions
+          return uniqueMissions
             .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
             .reduce((total, mission) => {
               const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
@@ -468,7 +539,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
         // Calculate total valid mission days for billing rate calculation
         const totalValidMissionDays = Array(12).fill(0).map((_, index) => {
           const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-          return consultant.missions
+          return uniqueMissions
             .filter(mission => !(mission.mission.type === 'internal' && mission.status === 'pipeline'))
             .reduce((total, mission) => {
               const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
@@ -521,10 +592,41 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
   const sortedMissions = (() => {
     if (!consultant?.missions?.length) return [];
     
+    // First, group missions by mission ID
+    const missionGroups: Record<string, ExtendedMissionConsultant[]> = {};
+    consultant.missions.forEach(mission => {
+      const missionId = mission.mission.id;
+      if (!missionGroups[missionId]) {
+        missionGroups[missionId] = [];
+      }
+      missionGroups[missionId].push(mission);
+    });
+    
+    // Merge missions with the same mission ID
+    const mergedMissions: ExtendedMissionConsultant[] = Object.entries(missionGroups).map(([missionId, missions]) => {
+      if (missions.length === 1) return missions[0]; // No need to merge if there's only one
+      
+      // Create a copy of the first mission as the base
+      const mergedMission = { ...missions[0] };
+      
+      // Sum the days in monthly_days across all missions with the same mission ID
+      mergedMission.monthly_days = missions[0].monthly_days.map(md => {
+        const month = md.month;
+        const totalDays = missions.reduce((sum, m) => {
+          const monthData = m.monthly_days.find(monthItem => monthItem.month === month);
+          return sum + (monthData?.days || 0);
+        }, 0);
+        
+        return { month, days: totalDays };
+      });
+      
+      return mergedMission;
+    });
+    
     // Separate missions by type
-    const billableMissions = consultant.missions.filter(m => m.mission.type === 'billable');
-    const internalMissions = consultant.missions.filter(m => m.mission.type === 'internal');
-    const otherMissions = consultant.missions.filter(m => 
+    const billableMissions = mergedMissions.filter(m => m.mission.type === 'billable');
+    const internalMissions = mergedMissions.filter(m => m.mission.type === 'internal');
+    const otherMissions = mergedMissions.filter(m => 
       m.mission.type !== 'billable' && m.mission.type !== 'internal'
     );
     

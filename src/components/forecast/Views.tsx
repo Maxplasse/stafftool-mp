@@ -104,10 +104,71 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
     const internalMissions = missions.filter(m => m.mission.type === 'internal');
     const otherMissions = missions.filter(m => m.mission.type !== 'billable' && m.mission.type !== 'internal');
     
+    // Group missions by mission ID
+    const missionGroups: Record<string, MissionConsultant[]> = {};
+    
+    // Combine all missions for grouping by mission ID
+    const allMissions = [...billableMissions, ...internalMissions, ...otherMissions];
+    
+    allMissions.forEach(mission => {
+      const missionId = mission.mission.id;
+      if (!missionGroups[missionId]) {
+        missionGroups[missionId] = [];
+      }
+      missionGroups[missionId].push(mission);
+    });
+    
+    // Merge missions with the same ID
+    const uniqueMissions: MissionConsultant[] = [];
+    
+    Object.values(missionGroups).forEach(group => {
+      if (group.length === 1) {
+        // If only one mission with this ID, use it as is
+        uniqueMissions.push(group[0]);
+      } else {
+        // Merge multiple missions with the same ID
+        const baseMission = { ...group[0] };
+        
+        // Initialize merged monthly_days with zeros for each month
+        const mergedMonthlyDays: Array<{ month: string; days: number }> = [];
+        
+        // Get all unique months across all missions in the group
+        const uniqueMonths = new Set<string>();
+        group.forEach(mission => {
+          mission.monthly_days.forEach(md => uniqueMonths.add(md.month));
+        });
+        
+        // Initialize with zeros
+        uniqueMonths.forEach(month => {
+          mergedMonthlyDays.push({ month, days: 0 });
+        });
+        
+        // Sum the days for each month
+        group.forEach(mission => {
+          mission.monthly_days.forEach(md => {
+            const existingMonth = mergedMonthlyDays.find(item => item.month === md.month);
+            if (existingMonth) {
+              existingMonth.days += md.days;
+            }
+          });
+        });
+        
+        // Update the monthly_days in the base mission
+        baseMission.monthly_days = mergedMonthlyDays;
+        
+        uniqueMissions.push(baseMission);
+      }
+    });
+    
+    // Now group the unique missions again by type and client
+    const uniqueBillableMissions = uniqueMissions.filter(m => m.mission.type === 'billable');
+    const uniqueInternalMissions = uniqueMissions.filter(m => m.mission.type === 'internal');
+    const uniqueOtherMissions = uniqueMissions.filter(m => m.mission.type !== 'billable' && m.mission.type !== 'internal');
+    
     // Group billable missions by client
     const clientGroups: Record<string, MissionConsultant[]> = {};
     
-    billableMissions.forEach(mission => {
+    uniqueBillableMissions.forEach(mission => {
       const clientName = mission.mission.client?.name || 'Unnamed Client';
       if (!clientGroups[clientName]) {
         clientGroups[clientName] = [];
@@ -119,7 +180,7 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
     const sortedBillableMissions = Object.values(clientGroups).flat();
     
     // Combine all mission types in the desired order
-    return [...sortedBillableMissions, ...internalMissions, ...otherMissions];
+    return [...sortedBillableMissions, ...uniqueInternalMissions, ...uniqueOtherMissions];
   }, [missions]);
 
   // Calculate absence days per month
@@ -177,7 +238,7 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
     const currentYear = currentDate.getFullYear();
     const currentMonth = currentDate.getMonth(); // 0-indexed
     
-    return (year < currentYear) || (year === currentYear && monthIndex < currentMonth);
+    return (year < currentYear) || (year === currentYear && monthIndex <= currentMonth);
   };
   
   // Check if this is the current month or a future month
@@ -490,6 +551,7 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
 
 export function PersonalForecastView({ data, year, isLoading, error }: ForecastViewProps) {
   const [reportedDays, setReportedDays] = useState<Record<string, number[]>>({});
+  const [totalDaysDeclaredFromCra, setTotalDaysDeclaredFromCra] = useState<number[]>(Array(12).fill(0));
   const [isDataLoaded, setIsDataLoaded] = useState(false);
 
   // Fetch CRA data for past months
@@ -501,7 +563,8 @@ export function PersonalForecastView({ data, year, isLoading, error }: ForecastV
         // Get consultant ID
         const consultantId = data.consultants[0].id;
         
-        // Initialize reported days structure
+        // Initialize arrays to hold data for each month
+        const totalDaysDeclaredFromCra = Array(12).fill(0);
         let missionReportedDays: Record<string, number[]> = {};
         
         // Get CRA data for this consultant for the selected year
@@ -537,11 +600,17 @@ export function PersonalForecastView({ data, year, isLoading, error }: ForecastV
         if (error || daysValuesError) {
           console.error('Error fetching CRA data:', error || daysValuesError);
         } else {
-          // Initialize missionReportedDays with zeroes for all months for each mission
+          // Create a map of unique mission IDs
+          const uniqueMissionIds = new Set<string>();
           data.consultants[0].missions.forEach(mission => {
             if (mission.mission?.id) {
-              missionReportedDays[mission.mission.id] = Array(12).fill(0);
+              uniqueMissionIds.add(mission.mission.id);
             }
+          });
+          
+          // Initialize missionReportedDays with zeroes for all months for each unique mission
+          uniqueMissionIds.forEach(missionId => {
+            missionReportedDays[missionId] = Array(12).fill(0);
           });
           
           // Process CRA data
@@ -552,7 +621,7 @@ export function PersonalForecastView({ data, year, isLoading, error }: ForecastV
               // Skip if no mission ID
               if (!missionId) return;
               
-              // Initialize array for this mission if not exists
+              // Initialize array for this mission if not exists (might be needed for missions not in the consultant.missions list)
               if (!missionReportedDays[missionId]) {
                 missionReportedDays[missionId] = Array(12).fill(0);
               }
@@ -607,8 +676,9 @@ export function PersonalForecastView({ data, year, isLoading, error }: ForecastV
                       // Skip if invalid month
                       if (month < 0 || month > 11) return;
                       
-                      // Add to mission total
+                      // Add to totals
                       missionReportedDays[missionId][month] += numValue;
+                      totalDaysDeclaredFromCra[month] += numValue;
                     });
                   }
                 } catch (e) {
@@ -623,12 +693,15 @@ export function PersonalForecastView({ data, year, isLoading, error }: ForecastV
                 
                 if (value > 0) {
                   missionReportedDays[missionId][month] += value;
+                  totalDaysDeclaredFromCra[month] += value;
                 }
               }
             });
           }
           
+          // Update state with processed data
           setReportedDays(missionReportedDays);
+          setTotalDaysDeclaredFromCra(totalDaysDeclaredFromCra);
         }
       } catch (error) {
         console.error('Error fetching or processing CRA data:', error);
@@ -647,8 +720,43 @@ export function PersonalForecastView({ data, year, isLoading, error }: ForecastV
     return <EmptyState message="Aucune mission pour cette année" />;
   }
 
-  // Get all missions
-  const missions = data.consultants[0].missions as MissionConsultant[];
+  // Get all missions and merge duplicates
+  const missions = (() => {
+    if (!data.consultants?.[0]?.missions?.length) return [];
+    
+    // First, group missions by mission ID
+    const missionGroups: Record<string, MissionConsultant[]> = {};
+    data.consultants[0].missions.forEach(mission => {
+      const missionId = mission.mission.id;
+      if (!missionGroups[missionId]) {
+        missionGroups[missionId] = [];
+      }
+      missionGroups[missionId].push(mission);
+    });
+    
+    // Merge missions with the same mission ID
+    const mergedMissions: MissionConsultant[] = Object.entries(missionGroups).map(([missionId, missions]) => {
+      if (missions.length === 1) return missions[0]; // No need to merge if there's only one
+      
+      // Create a copy of the first mission as the base
+      const mergedMission = { ...missions[0] };
+      
+      // Sum the days in monthly_days across all missions with the same mission ID
+      mergedMission.monthly_days = missions[0].monthly_days.map(md => {
+        const month = md.month;
+        const totalDays = missions.reduce((sum, m) => {
+          const monthData = m.monthly_days.find(monthItem => monthItem.month === month);
+          return sum + (monthData?.days || 0);
+        }, 0);
+        
+        return { month, days: totalDays };
+      });
+      
+      return mergedMission;
+    });
+    
+    return mergedMissions;
+  })();
   
   // Function to check if a month is in the past
   const isPastMonth = (monthIndex: number) => {
@@ -656,7 +764,7 @@ export function PersonalForecastView({ data, year, isLoading, error }: ForecastV
     const currentYear = currentDate.getFullYear();
     const currentMonth = currentDate.getMonth(); // 0-indexed
     
-    return (year < currentYear) || (year === currentYear && monthIndex < currentMonth);
+    return (year < currentYear) || (year === currentYear && monthIndex <= currentMonth);
   };
   
   // Check if this is the current month or a future month
@@ -666,32 +774,28 @@ export function PersonalForecastView({ data, year, isLoading, error }: ForecastV
            (year > currentDate.getFullYear());
   };
   
-  // For display purposes we'll use all missions including pipeline
-  const displayMissions = missions;
+  // Separate missions by type
+  const billableMissions = missions.filter(m => m.mission.type === 'billable');
+  const internalMissions = missions.filter(m => m.mission.type !== 'billable');
   
-  // Separate display missions by type
-  const displayBillableMissions = displayMissions.filter(m => m.mission.type === 'billable');
-  const displayInternalMissions = displayMissions.filter(m => m.mission.type !== 'billable');
-  
-  // Group display billable missions by client
-  const displayClientGroups: Record<string, MissionConsultant[]> = {};
-  
-  displayBillableMissions.forEach(mission => {
+  // Group billable missions by client
+  const clientGroups: Record<string, MissionConsultant[]> = {};
+  billableMissions.forEach(mission => {
     const clientName = mission.mission.client?.name || 'Sans client';
-    if (!displayClientGroups[clientName]) {
-      displayClientGroups[clientName] = [];
+    if (!clientGroups[clientName]) {
+      clientGroups[clientName] = [];
     }
-    displayClientGroups[clientName].push(mission);
+    clientGroups[clientName].push(mission);
   });
   
-  // Flatten the grouped display billable missions
-  const flattenedDisplayBillableMissions = Object.values(displayClientGroups).flat();
+  // Flatten grouped billable missions
+  const sortedBillableMissions = Object.keys(clientGroups).sort().flatMap(client => clientGroups[client]);
   
-  // Combine the missions for display
-  const sortedDisplayMissions = [...flattenedDisplayBillableMissions, ...displayInternalMissions];
+  // Combine all missions in the desired order
+  const sortedMissions = [...sortedBillableMissions, ...internalMissions];
   
   // Enhance missions with CRA data for past months
-  const enhancedMissions = sortedDisplayMissions.map(mission => {
+  const enhancedMissions = sortedMissions.map(mission => {
     // Create a deep copy of the mission object
     const enhancedMission = { ...mission, monthly_days: [...mission.monthly_days] };
     
@@ -701,7 +805,7 @@ export function PersonalForecastView({ data, year, isLoading, error }: ForecastV
     // For past months, check if we have CRA data and replace allocation days
     // Only for non-pipeline missions
     if (!isPipeline && mission.mission?.id && reportedDays[mission.mission.id]) {
-      enhancedMission.monthly_days = enhancedMission.monthly_days.map((md, index) => {
+      enhancedMission.monthly_days = enhancedMission.monthly_days.map((md) => {
         const month = parseInt(md.month.split('-')[1], 10) - 1; // Convert '2024-01' to 0 (January)
         const monthStr = md.month; // Keep the original month string format
         
@@ -719,6 +823,24 @@ export function PersonalForecastView({ data, year, isLoading, error }: ForecastV
     }
     
     return enhancedMission;
+  });
+
+  // Calculate total days declared from missions for future months
+  const totalDaysDeclaredFromMissions = Array(12).fill(0).map((_, index) => {
+    const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+    return missions.reduce((total, mission) => {
+      const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+      return total + days;
+    }, 0);
+  });
+
+  // Use CRA data for past months and mission allocations for future months
+  const totalDaysDeclared = Array(12).fill(0).map((_, index) => {
+    if (isPastMonth(index) && totalDaysDeclaredFromCra[index] > 0) {
+      return totalDaysDeclaredFromCra[index];
+    } else {
+      return totalDaysDeclaredFromMissions[index];
+    }
   });
 
   // Return the MissionTable component with all missions

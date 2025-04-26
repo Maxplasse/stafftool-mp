@@ -114,7 +114,7 @@ export function CRAViewDialog({ mission, open, onOpenChange, selectedMonth, miss
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>CRA verrouillé - {mission.label}</DialogTitle>
           <DialogDescription>
@@ -934,7 +934,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
     />
   ) : (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Déclarer mes CRA pour "{mission.label}"</DialogTitle>
           <DialogDescription>

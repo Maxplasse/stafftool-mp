@@ -465,22 +465,46 @@ export function MissionDetailsDialog({
         return sum + daysInMonth;
       }, 0) || 0;
 
-      // Process missions
-      const missionsWithDaysProcessed = missionsWithDays?.map(mission => {
-        const monthData = mission.monthly_days.find(md => md.month === month)!;
-        return {
-          id: mission.id,
-          missionName: (mission.mission as any).label,
-          clientName: (mission.mission as any).client.name,
-          plannedDays: monthData.days,
-          reportedDays: reportedDaysPerMission.get((mission.mission as any).id) || 0,
-          isAbsence: false
-        };
-      }) || [];
+      // Group missions by mission ID and sum planned and reported days
+      const missionMap = new Map<string, {
+        id: string;
+        missionName: string;
+        clientName: string;
+        plannedDays: number;
+        reportedDays: number;
+        isAbsence: boolean;
+      }>();
+
+      missionsWithDays?.forEach(mission => {
+        const monthData = mission.monthly_days.find(md => md.month === month);
+        if (!monthData) return;
+        
+        const missionId = (mission.mission as any).id;
+        const reportedDays = reportedDaysPerMission.get(missionId) || 0;
+        
+        if (missionMap.has(missionId)) {
+          // Add to existing mission entry
+          const existingMission = missionMap.get(missionId)!;
+          existingMission.plannedDays += monthData.days;
+        } else {
+          // Create new mission entry
+          missionMap.set(missionId, {
+            id: missionId,
+            missionName: (mission.mission as any).label,
+            clientName: (mission.mission as any).client.name,
+            plannedDays: monthData.days,
+            reportedDays,
+            isAbsence: false
+          });
+        }
+      });
+
+      // Convert the map to array
+      const groupedMissions = Array.from(missionMap.values());
 
       // Return with simplified absences
       return {
-        missions: missionsWithDaysProcessed,
+        missions: groupedMissions,
         totalAbsenceDays
       };
     },
@@ -533,8 +557,8 @@ export function MissionDetailsDialog({
                 <tbody>
                   <tr className="border-t">
                     <td className="py-2">Total jours d'absence</td>
-                    <td className="text-right py-2">{missionDetails?.totalAbsenceDays}</td>
-                    <td></td>
+                    <td className="text-right py-2" style={{ width: '25%' }}>{missionDetails?.totalAbsenceDays}</td>
+                    <td className="text-right py-2" style={{ width: '25%' }}>{missionDetails?.totalAbsenceDays}</td>
                   </tr>
                 </tbody>
               </table>
