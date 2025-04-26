@@ -36,6 +36,83 @@ interface MissionConsultant {
   consultant_id: string;
 }
 
+// Utility function to check for French national holidays
+const isFrenchHoliday = (date: Date): { isHoliday: boolean; name: string } => {
+  const year = date.getFullYear();
+  const month = date.getMonth() + 1; // Month is 0-indexed in JS
+  const day = date.getDate();
+  
+  // Format date for easy comparison
+  const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  
+  // Fixed French holidays
+  const fixedHolidays: Record<string, string> = {
+    [`${year}-01-01`]: "Jour de l'an",
+    [`${year}-05-01`]: "Fête du Travail",
+    [`${year}-05-08`]: "Victoire 1945",
+    [`${year}-07-14`]: "Fête Nationale",
+    [`${year}-08-15`]: "Assomption",
+    [`${year}-11-01`]: "Toussaint",
+    [`${year}-11-11`]: "Armistice 1918",
+    [`${year}-12-25`]: "Noël",
+  };
+  
+  // Check for fixed holidays
+  if (fixedHolidays[dateStr]) {
+    return { isHoliday: true, name: fixedHolidays[dateStr] };
+  }
+  
+  // Easter-based holidays require calculating Easter date first
+  // This is a simplified implementation of the Meeus/Jones/Butcher algorithm
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month_easter = Math.floor((h + l - 7 * m + 114) / 31);
+  const day_easter = ((h + l - 7 * m + 114) % 31) + 1;
+  
+  // Create Easter date
+  const easterDate = new Date(year, month_easter - 1, day_easter);
+  
+  // Easter Monday (day after Easter)
+  const easterMonday = new Date(easterDate);
+  easterMonday.setDate(easterDate.getDate() + 1);
+  
+  // Ascension Thursday (40 days after Easter)
+  const ascensionThursday = new Date(easterDate);
+  ascensionThursday.setDate(easterDate.getDate() + 39);
+  
+  // Pentecost Monday (50 days after Easter + 1)
+  const pentecostMonday = new Date(easterDate);
+  pentecostMonday.setDate(easterDate.getDate() + 50);
+  
+  // Format dates for comparison
+  const easterMondayStr = `${easterMonday.getFullYear()}-${String(easterMonday.getMonth() + 1).padStart(2, '0')}-${String(easterMonday.getDate()).padStart(2, '0')}`;
+  const ascensionThursdayStr = `${ascensionThursday.getFullYear()}-${String(ascensionThursday.getMonth() + 1).padStart(2, '0')}-${String(ascensionThursday.getDate()).padStart(2, '0')}`;
+  const pentecostMondayStr = `${pentecostMonday.getFullYear()}-${String(pentecostMonday.getMonth() + 1).padStart(2, '0')}-${String(pentecostMonday.getDate()).padStart(2, '0')}`;
+  
+  // Check Easter-based holidays
+  if (dateStr === easterMondayStr) {
+    return { isHoliday: true, name: "Lundi de Pâques" };
+  }
+  if (dateStr === ascensionThursdayStr) {
+    return { isHoliday: true, name: "Jeudi de l'Ascension" };
+  }
+  if (dateStr === pentecostMondayStr) {
+    return { isHoliday: true, name: "Lundi de Pentecôte" };
+  }
+  
+  return { isHoliday: false, name: "" };
+};
+
 // New component for viewing locked CRAs
 export function CRAViewDialog({ mission, open, onOpenChange, selectedMonth, mission_consultant_id }: CRADialogProps) {
   // Use the passed mission_consultant_id directly
@@ -483,6 +560,12 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
   const handleDayClick = (date: Date) => {
     // Skip days that don't belong to the current month
     if (date.getMonth() !== selectedMonth.getMonth()) return;
+    
+    // Skip weekends (Saturday is 6, Sunday is 0)
+    if (date.getDay() === 0 || date.getDay() === 6) return;
+    
+    // Skip French holidays
+    if (isFrenchHoliday(date).isHoliday) return;
 
     // Construct consistent date string in YYYY-MM-DD format
     const year = date.getFullYear();
@@ -968,17 +1051,30 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
               
               return selectedDays[dateStr] === 1;
             },
+            weekend: (date) => {
+              // Identify weekends (Saturday is 6, Sunday is 0)
+              return date.getDay() === 0 || date.getDay() === 6;
+            },
+            frenchHoliday: (date) => {
+              // Identify French holidays
+              return isFrenchHoliday(date).isHoliday;
+            }
           }}
           modifiersClassNames={{
             halfDay: "bg-primary/50",
             fullDay: "bg-primary",
+            weekend: "opacity-30 text-gray-400 cursor-not-allowed",
+            frenchHoliday: "bg-red-50 text-red-700 cursor-not-allowed"
           }}
-          className="rounded-md border [&_.rdp-row]:mt-6"
+          className="rounded-md border [&_.rdp-row]:mt-4 [&_.rdp-tbody]:gap-1"
           disabled={(date) => {
             // Disable days not in current month
             if (date.getMonth() !== selectedMonth.getMonth()) return true;
-            // Otherwise, just disable weekends
-            return date.getDay() === 0 || date.getDay() === 6;
+            // Disable weekends (Saturday is 6, Sunday is 0)
+            if (date.getDay() === 0 || date.getDay() === 6) return true;
+            // Disable French holidays
+            if (isFrenchHoliday(date).isHoliday) return true;
+            return false;
           }}
           components={{
             Day: ({ date, displayMonth, ...props }) => {
@@ -991,9 +1087,53 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
               // Directly use the consistent dateStr to look up in selectedDays
               const value = selectedDays[dateStr];
               const holiday = isHoliday(date);
+              const frenchHoliday = isFrenchHoliday(date);
               const otherMissionCRAs = getOtherMissionCRAs(date);
+              const isWeekend = date.getDay() === 0 || date.getDay() === 6;
+              const isOutsideCurrentMonth = date.getMonth() !== selectedMonth.getMonth();
+              // Combined check for days that should appear faded
+              const isFadedDay = isOutsideCurrentMonth || isWeekend;
               
               console.log(`Rendering day ${dateStr}, value:`, value, 'selectedDays has entry:', dateStr in selectedDays);
+              
+              // Handle French holidays with a special display
+              if (frenchHoliday.isHoliday && !isOutsideCurrentMonth) {
+                return (
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button 
+                          type="button"
+                          disabled={true}
+                          className={cn(
+                            "relative flex flex-col items-center justify-between",
+                            "h-16 w-20 p-1",
+                            "rounded-md",
+                            "bg-red-50 border border-red-100 text-red-700 cursor-not-allowed"
+                          )}
+                        >
+                          <div className="relative w-full">
+                            <time dateTime={dateStr} className="font-normal">
+                              {date.getDate()}
+                            </time>
+                            <div className="absolute top-0 right-0">
+                              <Icons.holiday className="h-3 w-3 text-red-500" />
+                            </div>
+                          </div>
+                          <div className="flex flex-col items-center justify-center h-full">
+                            <span className="text-[8px] font-medium text-center">
+                              {frenchHoliday.name}
+                            </span>
+                          </div>
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        <p>Jour férié : {frenchHoliday.name}</p>
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                );
+              }
               
               return (
                 (holiday.isFullDay || holiday.isHalfDay) && holiday.isPending ? (
@@ -1004,7 +1144,8 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                           type="button"
                           onClick={() => handleDayClick(date)}
                           disabled={
-                            date.getMonth() !== selectedMonth.getMonth() ||
+                            isOutsideCurrentMonth ||
+                            isWeekend ||
                             holiday.isFullDay || 
                             (getTotalDaysForDate(date, otherMissionCRAs) >= 1 && !hasCurrentMissionDays(date)) ||
                             // For half day absences, disable only if other missions already have 0.5 days
@@ -1028,9 +1169,9 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                             : undefined}
                           className={cn(
                             "relative flex flex-col items-center justify-between",
-                            "h-20 w-20 p-1",
+                            "h-16 w-20 p-1",
                             "rounded-md",
-                            date.getMonth() !== selectedMonth.getMonth() && "opacity-30 text-gray-400 cursor-not-allowed",
+                            isFadedDay && "opacity-30 text-gray-400 cursor-not-allowed",
                             // Different styles for approved vs pending absences
                             holiday.isFullDay && !holiday.isPending && "bg-blue-100 text-blue-600 cursor-not-allowed",
                             holiday.isFullDay && holiday.isPending && "bg-blue-50 text-blue-500 cursor-not-allowed border border-dashed border-blue-300",
@@ -1049,8 +1190,10 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                         >
                           <div className="relative w-full">
                             <time dateTime={dateStr} className={cn(
-                              "font-normal group-hover:text-black",
-                              value === 1 && "text-white"
+                              "font-normal",
+                              isFadedDay && "text-gray-400",
+                              !isFadedDay && value === 1 && "text-white",
+                              !isFadedDay && "group-hover:text-black"
                             )}>
                               {date.getDate()}
                             </time>
@@ -1076,7 +1219,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                                     )}>•</span>
                                     <span className={cn(
                                       "font-medium whitespace-nowrap",
-                                      otherMissionCRAs.length > 1 ? "text-[8px]" : "text-[10px]",
+                                      otherMissionCRAs.length > 1 ? "text-[6px]" : "text-[8px]",
                                       value === 1 && "text-white",
                                       "group-hover:text-black"
                                     )}>
@@ -1086,7 +1229,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                                   <div className="flex flex-col">
                                     <span className={cn(
                                       "block text-center",
-                                      otherMissionCRAs.length > 1 ? "text-[7px]" : "text-[9px]",
+                                      otherMissionCRAs.length > 1 ? "text-[6px]" : "text-[7px]",
                                       value === 1 && "text-white",
                                       "group-hover:text-black"
                                     )}>
@@ -1105,7 +1248,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                               value === 1 && "text-white",
                               "group-hover:text-black"
                             )}>
-                              <span className="text-[10px] font-medium">{value}j</span>
+                              <span className="text-[9px] font-medium">{value}j</span>
                             </div>
                           )}
                         </button>
@@ -1158,7 +1301,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                             type="button"
                             onClick={() => handleDayClick(date)}
                             disabled={
-                              date.getMonth() !== selectedMonth.getMonth() ||
+                              isOutsideCurrentMonth ||
                               holiday.isFullDay || 
                               (getTotalDaysForDate(date, otherMissionCRAs) >= 1 && !hasCurrentMissionDays(date)) ||
                               (holiday.isHalfDay && getTotalDaysForDate(date, otherMissionCRAs) >= 0.5 && !hasCurrentMissionDays(date))
@@ -1179,9 +1322,9 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                               : undefined}
                             className={cn(
                               "relative flex flex-col items-center justify-between",
-                              "h-20 w-20 p-1",
+                              "h-16 w-20 p-1",
                               "rounded-md",
-                              date.getMonth() !== selectedMonth.getMonth() && "opacity-30 text-gray-400 cursor-not-allowed",
+                              isFadedDay && "opacity-30 text-gray-400 cursor-not-allowed",
                               holiday.isFullDay && !holiday.isPending && "bg-blue-100 text-blue-600 cursor-not-allowed",
                               holiday.isFullDay && holiday.isPending && "bg-blue-50 text-blue-500 cursor-not-allowed border border-dashed border-blue-300",
                               holiday.isHalfDay && !holiday.isPending && "bg-gradient-to-r from-blue-100 to-transparent text-blue-600",
@@ -1197,8 +1340,10 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                           >
                             <div className="relative w-full">
                               <time dateTime={dateStr} className={cn(
-                                "font-normal group-hover:text-black",
-                                value === 1 && "text-white"
+                                "font-normal",
+                                isFadedDay && "text-gray-400",
+                                !isFadedDay && value === 1 && "text-white",
+                                !isFadedDay && "group-hover:text-black"
                               )}>
                                 {date.getDate()}
                               </time>
@@ -1224,7 +1369,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                                       )}>•</span>
                                       <span className={cn(
                                         "font-medium whitespace-nowrap",
-                                        otherMissionCRAs.length > 1 ? "text-[8px]" : "text-[10px]",
+                                        otherMissionCRAs.length > 1 ? "text-[6px]" : "text-[8px]",
                                         value === 1 && "text-white",
                                         "group-hover:text-black"
                                       )}>
@@ -1234,7 +1379,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                                     <div className="flex flex-col">
                                       <span className={cn(
                                         "block text-center",
-                                        otherMissionCRAs.length > 1 ? "text-[7px]" : "text-[9px]",
+                                        otherMissionCRAs.length > 1 ? "text-[6px]" : "text-[7px]",
                                         value === 1 && "text-white",
                                         "group-hover:text-black"
                                       )}>
@@ -1272,7 +1417,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                                 value === 1 && "text-white",
                                 "group-hover:text-black"
                               )}>
-                                <span className="text-[10px] font-medium">{value}j</span>
+                                <span className="text-[9px] font-medium">{value}j</span>
                               </div>
                             )}
                           </button>
@@ -1304,7 +1449,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                       type="button"
                       onClick={() => handleDayClick(date)}
                       disabled={
-                        date.getMonth() !== selectedMonth.getMonth() ||
+                        isOutsideCurrentMonth ||
                         holiday.isFullDay || 
                         (getTotalDaysForDate(date, otherMissionCRAs) >= 1 && !hasCurrentMissionDays(date)) ||
                         (holiday.isHalfDay && getTotalDaysForDate(date, otherMissionCRAs) >= 0.5 && !hasCurrentMissionDays(date))
@@ -1327,9 +1472,9 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                         : undefined}
                       className={cn(
                         "relative flex flex-col items-center justify-between",
-                        "h-20 w-20 p-1",
+                        "h-16 w-20 p-1",
                         "rounded-md",
-                        date.getMonth() !== selectedMonth.getMonth() && "opacity-30 text-gray-400 cursor-not-allowed",
+                        isFadedDay && "opacity-30 text-gray-400 cursor-not-allowed",
                         holiday.isFullDay && !holiday.isPending && "bg-blue-100 text-blue-600 cursor-not-allowed",
                         holiday.isFullDay && holiday.isPending && "bg-blue-50 text-blue-500 cursor-not-allowed border border-dashed border-blue-300",
                         holiday.isHalfDay && !holiday.isPending && "bg-gradient-to-r from-blue-100 to-transparent text-blue-600",
@@ -1345,8 +1490,10 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                     >
                       <div className="relative w-full">
                         <time dateTime={dateStr} className={cn(
-                          "font-normal group-hover:text-black",
-                          value === 1 && "text-white"
+                          "font-normal",
+                          isFadedDay && "text-gray-400",
+                          !isFadedDay && value === 1 && "text-white",
+                          !isFadedDay && "group-hover:text-black"
                         )}>
                           {date.getDate()}
                         </time>
@@ -1372,7 +1519,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                                 )}>•</span>
                                 <span className={cn(
                                   "font-medium whitespace-nowrap",
-                                  otherMissionCRAs.length > 1 ? "text-[8px]" : "text-[10px]",
+                                  otherMissionCRAs.length > 1 ? "text-[6px]" : "text-[8px]",
                                   value === 1 && "text-white",
                                   "group-hover:text-black"
                                 )}>
@@ -1382,7 +1529,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                               <div className="flex flex-col">
                                 <span className={cn(
                                   "block text-center",
-                                  otherMissionCRAs.length > 1 ? "text-[7px]" : "text-[9px]",
+                                  otherMissionCRAs.length > 1 ? "text-[6px]" : "text-[7px]",
                                   value === 1 && "text-white",
                                   "group-hover:text-black"
                                 )}>
@@ -1420,7 +1567,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                           value === 1 && "text-white",
                           "group-hover:text-black"
                         )}>
-                          <span className="text-[10px] font-medium">{value}j</span>
+                          <span className="text-[9px] font-medium">{value}j</span>
                         </div>
                       )}
                     </button>

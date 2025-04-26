@@ -75,7 +75,7 @@ function Calendar({
         head_row: "flex w-full",
         head_cell:
           "text-muted-foreground rounded-md w-full font-normal text-[0.8rem]",
-        row: "flex w-full my-12",
+        row: "flex w-full my-8",
         cell: "text-center text-sm p-0 relative h-9 w-full [&:has([aria-selected].day-range-end)]:rounded-r-md [&:has([aria-selected].day-outside)]:bg-accent/50 [&:has([aria-selected])]:bg-accent first:[&:has([aria-selected])]:rounded-l-md last:[&:has([aria-selected])]:rounded-r-md focus-within:relative focus-within:z-20",
         day: cn(
           buttonVariants({ variant: "ghost" }),
