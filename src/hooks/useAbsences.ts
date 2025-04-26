@@ -41,13 +41,13 @@ const ABSENCE_TYPES = {
   }
 } as const;
 
-export function useAbsences(year?: number, month?: number, userId?: string, status?: string) {
+export function useAbsences(year?: number, month?: number, userId?: string, status?: string | string[]) {
   const absencesQuery = useQuery<Absence[]>({
     queryKey: ['absences', year, month, userId, status],
     queryFn: async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('No session');
-      console.log('Fetching absences for user:', userId || session.user.id, 'year:', year, 'month:', month);
+      console.log('Fetching absences for user:', userId || session.user.id, 'year:', year, 'month:', month, 'status:', status);
       
       let query = supabase
         .from('absences')
@@ -57,7 +57,13 @@ export function useAbsences(year?: number, month?: number, userId?: string, stat
 
       // Filter by status if provided
       if (status) {
-        query = query.eq('status', status);
+        if (Array.isArray(status)) {
+          // If multiple statuses provided, use 'in' operator
+          query = query.in('status', status);
+        } else {
+          // Single status as before
+          query = query.eq('status', status);
+        }
       }
 
       // Only add date filters if year and month are provided

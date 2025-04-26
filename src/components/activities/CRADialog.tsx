@@ -11,6 +11,12 @@ import { Icons } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { AlertCircle } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 interface CRADialogProps {
   mission: {
@@ -177,7 +183,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
     selectedMonth.getFullYear(),
     selectedMonth.getMonth() + 1,
     undefined,
-    "approved"
+    ["approved", "pending"] // Include both approved and pending absences
   );
 
   // Log the input mission_consultant_id for debugging
@@ -374,25 +380,104 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
 
   // All the other functions and handlers
   const isHoliday = (date: Date) => {
-    if (!absences) return { isFullDay: false, isHalfDay: false };
-     
-    const holiday = absences.find(absence => {
+    if (!absences) return { isFullDay: false, isHalfDay: false, isPending: false };
+    
+    // Format the date to YYYY-MM-DD for consistent comparisons
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const dateStr = `${year}-${month}-${day}`;
+    
+    // For debugging the first time we check this date
+    if (date.getDate() === 1) {
+      console.log(`Checking holidays for ${dateStr}, found ${absences.length} absences:`, 
+        absences.map(a => ({
+          start: a.start_date,
+          end: a.end_date,
+          type: a.type,
+          status: a.status,
+          dates_with_values_type: typeof a.dates_with_values,
+          is_array: Array.isArray(a.dates_with_values)
+        }))
+      );
+    }
+    
+    // Find any absences that include this date
+    for (const absence of absences) {
+      // First check the dates_with_values for specific date entries
+      if (absence.dates_with_values) {
+        try {
+          // Handle the case where dates_with_values is an object (key-value pairs)
+          if (typeof absence.dates_with_values === 'object' && !Array.isArray(absence.dates_with_values)) {
+            const dayValue = absence.dates_with_values[dateStr];
+            if (dayValue === 1) {
+              if (date.getDate() === 1) console.log(`Found full-day holiday for ${dateStr} in object format, status: ${absence.status}`);
+              return { 
+                isFullDay: true, 
+                isHalfDay: false, 
+                isPending: absence.status === 'pending' 
+              };
+            } else if (dayValue === 0.5) {
+              if (date.getDate() === 1) console.log(`Found half-day holiday for ${dateStr} in object format, status: ${absence.status}`);
+              return { 
+                isFullDay: false, 
+                isHalfDay: true, 
+                isPending: absence.status === 'pending' 
+              };
+            }
+          } 
+          // Handle the case where dates_with_values is an array of objects with date and days properties
+          else if (Array.isArray(absence.dates_with_values)) {
+            const matchingDay = absence.dates_with_values.find((dv: any) => 
+              (dv.date && dv.date.split('T')[0] === dateStr) || 
+              (typeof dv === 'object' && dv.date === dateStr)
+            );
+            
+            if (matchingDay) {
+              const dayValue = matchingDay.days || 0;
+              if (dayValue === 1) {
+                if (date.getDate() === 1) console.log(`Found full-day holiday for ${dateStr} in array format, status: ${absence.status}`);
+                return { 
+                  isFullDay: true, 
+                  isHalfDay: false, 
+                  isPending: absence.status === 'pending' 
+                };
+              } else if (dayValue === 0.5) {
+                if (date.getDate() === 1) console.log(`Found half-day holiday for ${dateStr} in array format, status: ${absence.status}`);
+                return { 
+                  isFullDay: false, 
+                  isHalfDay: true, 
+                  isPending: absence.status === 'pending' 
+                };
+              }
+            }
+          }
+        } catch (error) {
+          console.error('Error processing dates_with_values for date', dateStr, error, absence.dates_with_values);
+        }
+      }
+      
+      // Fallback: Check if date is within start_date and end_date range
       const startDate = new Date(absence.start_date);
       const endDate = new Date(absence.end_date);
-      const checkDate = new Date(date);
       
       // Reset times to compare dates only
       startDate.setHours(0, 0, 0, 0);
       endDate.setHours(0, 0, 0, 0);
+      const checkDate = new Date(date);
       checkDate.setHours(0, 0, 0, 0);
       
-      return checkDate >= startDate && checkDate <= endDate;
-    });
-
-    return {
-      isFullDay: Boolean(holiday) && !holiday.half_day,
-      isHalfDay: Boolean(holiday?.half_day)
-    };
+      if (checkDate >= startDate && checkDate <= endDate) {
+        if (date.getDate() === 1) console.log(`Found holiday for ${dateStr} using date range fallback, status: ${absence.status}`);
+        return {
+          isFullDay: !absence.half_day,
+          isHalfDay: Boolean(absence.half_day),
+          isPending: absence.status === 'pending'
+        };
+      }
+    }
+    
+    return { isFullDay: false, isHalfDay: false, isPending: false };
   };
 
   const handleDayClick = (date: Date) => {
@@ -411,11 +496,11 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
     const holiday = isHoliday(date);
     const currentValue = selectedDays[dateStr] || 0;
     
-    console.log(`Current value: ${currentValue}, has ${otherMissionCRAs.length} other mission CRAs`);
+    console.log(`Current value: ${currentValue}, has ${otherMissionCRAs.length} other mission CRAs, holiday:`, holiday);
     
-    // If it's a holiday, do nothing
-    if (holiday.isFullDay || holiday.isHalfDay) {
-      console.log(`Skipping click on holiday: ${dateStr}`);
+    // If it's a full holiday, do nothing
+    if (holiday.isFullDay) {
+      console.log(`Skipping click on full holiday: ${dateStr}`);
       return;
     }
 
@@ -425,6 +510,21 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
     );
     
     console.log(`Total reported days from other missions: ${totalReportedDays}`);
+
+    // For half-day holidays, limit to 0.5 day max
+    if (holiday.isHalfDay) {
+      console.log(`Half-day holiday for ${dateStr}, toggling between 0 and 0.5`);
+      if (totalReportedDays >= 0.5) {
+        console.log(`Already have 0.5 days from other missions for half-day holiday on ${dateStr}`);
+        return;
+      }
+      
+      setSelectedDays(prev => ({
+        ...prev,
+        [dateStr]: currentValue === 0.5 ? 0 : 0.5
+      }));
+      return;
+    }
 
     // If we have 1 full day from other missions, do nothing
     if (totalReportedDays >= 1) {
@@ -514,7 +614,37 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
   // Helper function to safely insert a CRA with fallback to update
   const safeInsertCRA = async (cra: any) => {
     try {
-      // Try to insert normally
+      // First check if a record already exists
+      const { data: existing, error: findError } = await supabase
+        .from('cra')
+        .select('id')
+        .eq('user_id', cra.user_id)
+        .eq('mission_id', cra.mission_id)
+        .eq('date', cra.date)
+        .maybeSingle();
+      
+      if (findError) {
+        console.error('Error checking for existing record:', findError);
+      }
+      
+      // If record exists, update it
+      if (existing) {
+        console.log('Found existing record, updating directly:', existing.id);
+        const { error: updateError } = await supabase
+          .from('cra')
+          .update(cra)
+          .eq('id', existing.id);
+        
+        if (updateError) {
+          console.error('Error updating existing record:', updateError);
+          throw updateError;
+        }
+        
+        return { success: true, updated: true };
+      }
+      
+      // Otherwise try to insert
+      console.log('No existing record found, attempting insert');
       const { error: insertError } = await supabase
         .from('cra')
         .insert(cra);
@@ -522,12 +652,12 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
       // If there's no error, we're done
       if (!insertError) return { success: true };
     
-      // If we get a uniqueness constraint error
+      // If we still get a uniqueness constraint error (rare race condition)
       if (insertError.code === '23505') {
         console.log('Detected constraint violation. Falling back to update.');
         
         // Find the existing record by the conflicting key fields
-        const { data: existing, error: findError } = await supabase
+        const { data: conflicting, error: secondFindError } = await supabase
           .from('cra')
           .select('id')
           .eq('user_id', cra.user_id)
@@ -535,8 +665,8 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
           .eq('date', cra.date)
           .maybeSingle();
     
-        if (findError) throw findError;
-        if (!existing) throw new Error('Could not find conflicting record despite constraint error');
+        if (secondFindError) throw secondFindError;
+        if (!conflicting) throw new Error('Could not find conflicting record despite constraint error');
     
         // Update the existing record
         const { error: updateError } = await supabase
@@ -550,10 +680,10 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
             revenue: cra.revenue,
             cost: cra.cost
           })
-          .eq('id', existing.id);
+          .eq('id', conflicting.id);
     
         if (updateError) throw updateError;
-        return { success: true, updated: true };
+        return { success: true, updated: true, wasConflict: true };
       }
     
       // For any other error, throw it
@@ -866,133 +996,436 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
               console.log(`Rendering day ${dateStr}, value:`, value, 'selectedDays has entry:', dateStr in selectedDays);
               
               return (
-                <button 
-                  type="button"
-                  onClick={() => handleDayClick(date)}
-                  disabled={
-                    date.getMonth() !== selectedMonth.getMonth() ||
-                    holiday.isFullDay || 
-                    holiday.isHalfDay || 
-                    (getTotalDaysForDate(date, otherMissionCRAs) >= 1 && !hasCurrentMissionDays(date))
-                  }
-                  title={otherMissionCRAs.length ? 
-                    otherMissionCRAs.map(cra => {
-                      // If this is the same mission as current but different mission_consultant
-                      const isSameMissionDifferentConsultant = cra.mission_id === mission.id;
-                      const missionLabel = cra.missions?.label || 'Mission';
-                      const daysValue = cra.days_values[dateStr];
-                      
-                      // Try to get the consultant's name for better clarity
-                      let consultantInfo = '';
-                      if (isSameMissionDifferentConsultant && cra.mission_consultant_id) {
-                        consultantInfo = ` (consultant ${cra.mission_consultant_id})`;
-                      }
-                      
-                      return `${missionLabel}${consultantInfo} (${daysValue}j)`;
-                    }).join('\n') 
-                    : undefined}
-                  className={cn(
-                    "relative flex flex-col items-center justify-between",
-                    "h-20 w-20 p-1",
-                    "rounded-md",
-                    date.getMonth() !== selectedMonth.getMonth() && "opacity-30 text-gray-400 cursor-not-allowed",
-                    (holiday.isFullDay || holiday.isHalfDay) && "bg-blue-100 text-blue-600 cursor-not-allowed",
-                    getTotalDaysForDate(date, otherMissionCRAs) >= 1 && !hasCurrentMissionDays(date) && "bg-gray-100 text-gray-600 cursor-not-allowed",
-                    otherMissionCRAs.some(cra => cra.days_values[dateStr] === 0.5) && "bg-gray-100/50 text-gray-600",
-                    !holiday.isFullDay && !holiday.isHalfDay && (getTotalDaysForDate(date, otherMissionCRAs) < 1 || hasCurrentMissionDays(date)) && 
-                      "cursor-pointer hover:bg-accent group",
-                    value === 0.5 && "bg-primary/50",
-                    value === 1 && "bg-primary text-white"
-                  )}
-                >
-                  <div className="relative w-full">
-                    <time dateTime={dateStr} className={cn(
-                      "font-normal group-hover:text-black",
-                      value === 1 && "text-white"
-                    )}>
-                      {date.getDate()}
-                    </time>
-                    {(holiday.isFullDay || holiday.isHalfDay) && (
-                      <Icons.holiday className="h-3 w-3 absolute top-0 right-0 text-blue-500" />
-                    )}
-                  </div>
-                  {/* First show other missions */}
-                  {otherMissionCRAs.length > 0 && (
-                    <div className={cn(
-                      "leading-tight font-medium w-full h-full flex flex-col justify-center gap-1 px-1",
-                      value === 1 && "text-white",
-                      "group-hover:text-black"
-                    )}>
-                      {otherMissionCRAs.map((cra, index) => (
-                        <div key={index} className="flex flex-col w-full">
-                          <span className="flex justify-center items-center gap-0.5 flex-shrink-0">
-                            <span className={cn(
-                              "text-[2px]",
-                              value === 1 && "text-white",
-                              "group-hover:text-black"
-                            )}>•</span>
-                            <span className={cn(
-                              "font-medium whitespace-nowrap",
-                              otherMissionCRAs.length > 1 ? "text-[8px]" : "text-[10px]",
-                              value === 1 && "text-white",
-                              "group-hover:text-black"
+                (holiday.isFullDay || holiday.isHalfDay) && holiday.isPending ? (
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button 
+                          type="button"
+                          onClick={() => handleDayClick(date)}
+                          disabled={
+                            date.getMonth() !== selectedMonth.getMonth() ||
+                            holiday.isFullDay || 
+                            (getTotalDaysForDate(date, otherMissionCRAs) >= 1 && !hasCurrentMissionDays(date)) ||
+                            // For half day absences, disable only if other missions already have 0.5 days
+                            (holiday.isHalfDay && getTotalDaysForDate(date, otherMissionCRAs) >= 0.5 && !hasCurrentMissionDays(date))
+                          }
+                          title={otherMissionCRAs.length ? 
+                            otherMissionCRAs.map(cra => {
+                              // If this is the same mission as current but different mission_consultant
+                              const isSameMissionDifferentConsultant = cra.mission_id === mission.id;
+                              const missionLabel = cra.missions?.label || 'Mission';
+                              const daysValue = cra.days_values[dateStr];
+                              
+                              // Try to get the consultant's name for better clarity
+                              let consultantInfo = '';
+                              if (isSameMissionDifferentConsultant && cra.mission_consultant_id) {
+                                consultantInfo = ` (consultant ${cra.mission_consultant_id})`;
+                              }
+                              
+                              return `${missionLabel}${consultantInfo} (${daysValue}j)`;
+                            }).join('\n') 
+                            : undefined}
+                          className={cn(
+                            "relative flex flex-col items-center justify-between",
+                            "h-20 w-20 p-1",
+                            "rounded-md",
+                            date.getMonth() !== selectedMonth.getMonth() && "opacity-30 text-gray-400 cursor-not-allowed",
+                            // Different styles for approved vs pending absences
+                            holiday.isFullDay && !holiday.isPending && "bg-blue-100 text-blue-600 cursor-not-allowed",
+                            holiday.isFullDay && holiday.isPending && "bg-blue-50 text-blue-500 cursor-not-allowed border border-dashed border-blue-300",
+                            // Half day absences get a striped or gradient background to show they're partially available
+                            holiday.isHalfDay && !holiday.isPending && "bg-gradient-to-r from-blue-100 to-transparent text-blue-600",
+                            holiday.isHalfDay && holiday.isPending && "bg-gradient-to-r from-blue-50 to-transparent text-blue-500 border-l border-dashed border-blue-300",
+                            getTotalDaysForDate(date, otherMissionCRAs) >= 1 && !hasCurrentMissionDays(date) && "bg-gray-100 text-gray-600 cursor-not-allowed",
+                            otherMissionCRAs.some(cra => cra.days_values[dateStr] === 0.5) && "bg-gray-100/50 text-gray-600",
+                            !holiday.isFullDay && (holiday.isHalfDay ? getTotalDaysForDate(date, otherMissionCRAs) < 0.5 || hasCurrentMissionDays(date) : (getTotalDaysForDate(date, otherMissionCRAs) < 1 || hasCurrentMissionDays(date))) && 
+                              "cursor-pointer hover:bg-accent group",
+                            // Special style for half-day absence + half-day work
+                            holiday.isHalfDay && value === 0.5 && "bg-gradient-to-r from-blue-100 to-primary/50",
+                            !holiday.isHalfDay && value === 0.5 && "bg-primary/50",
+                            !holiday.isHalfDay && value === 1 && "bg-primary text-white"
+                          )}
+                        >
+                          <div className="relative w-full">
+                            <time dateTime={dateStr} className={cn(
+                              "font-normal group-hover:text-black",
+                              value === 1 && "text-white"
                             )}>
-                              {cra.days_values[dateStr]}j
-                            </span>
-                          </span>
-                          <div className="flex flex-col">
-                            <span className={cn(
-                              "block text-center",
-                              otherMissionCRAs.length > 1 ? "text-[7px]" : "text-[9px]",
-                              value === 1 && "text-white",
-                              "group-hover:text-black"
-                            )}>
-                              {truncateText(cra.missions.label, 10)}
-                            </span>
+                              {date.getDate()}
+                            </time>
+                            <div className="absolute top-0 right-0">
+                              <Icons.holiday className="h-3 w-3 text-blue-300" />
+                            </div>
                           </div>
+                          
+                          {/* First show other missions */}
+                          {otherMissionCRAs.length > 0 && (
+                            <div className={cn(
+                              "leading-tight font-medium w-full h-full flex flex-col justify-center gap-1 px-1",
+                              value === 1 && "text-white",
+                              "group-hover:text-black"
+                            )}>
+                              {otherMissionCRAs.map((cra, index) => (
+                                <div key={index} className="flex flex-col w-full">
+                                  <span className="flex justify-center items-center gap-0.5 flex-shrink-0">
+                                    <span className={cn(
+                                      "text-[2px]",
+                                      value === 1 && "text-white",
+                                      "group-hover:text-black"
+                                    )}>•</span>
+                                    <span className={cn(
+                                      "font-medium whitespace-nowrap",
+                                      otherMissionCRAs.length > 1 ? "text-[8px]" : "text-[10px]",
+                                      value === 1 && "text-white",
+                                      "group-hover:text-black"
+                                    )}>
+                                      {cra.days_values[dateStr]}j
+                                    </span>
+                                  </span>
+                                  <div className="flex flex-col">
+                                    <span className={cn(
+                                      "block text-center",
+                                      otherMissionCRAs.length > 1 ? "text-[7px]" : "text-[9px]",
+                                      value === 1 && "text-white",
+                                      "group-hover:text-black"
+                                    )}>
+                                      {truncateText(cra.missions.label, 10)}
+                                    </span>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          
+                          {/* Show current mission alone if no other missions */}
+                          {value > 0 && otherMissionCRAs.length === 0 && (
+                            <div className={cn(
+                              "flex flex-col items-center justify-center h-full px-1",
+                              value === 1 && "text-white",
+                              "group-hover:text-black"
+                            )}>
+                              <span className="text-[10px] font-medium">{value}j</span>
+                            </div>
+                          )}
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent className="w-64">
+                        <div className="space-y-2">
+                          {holiday.isHalfDay ? (
+                            <>
+                              <p className="font-semibold">Absence partielle (demi-journée)</p>
+                              <p className="text-sm">
+                                {holiday.isPending ? 
+                                  "Cette demi-journée d'absence est en cours de validation. Vous pouvez encore déclarer une demi-journée de travail." : 
+                                  "Cette demi-journée d'absence est approuvée. Vous pouvez encore déclarer une demi-journée de travail."}
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <p className="font-semibold">Absence en attente de validation</p>
+                              <p className="text-sm">Cette absence est en cours de validation par un administrateur. Elle est prise en compte pour empêcher les déclarations de jours de travail.</p>
+                            </>
+                          )}
+                          
+                          <div className="flex items-center space-x-2 text-sm">
+                            <div className="w-3 h-3 border border-dashed border-blue-300 bg-blue-50 rounded"></div>
+                            <span>Absence en attente</span>
+                          </div>
+                          <div className="flex items-center space-x-2 text-sm">
+                            <div className="w-3 h-3 bg-blue-100 rounded"></div>
+                            <span>Absence approuvée</span>
+                          </div>
+                          
+                          {holiday.isHalfDay && (
+                            <div className="mt-2 text-sm border-t pt-2 border-gray-200">
+                              <div className="font-medium">Comment déclarer sur ce jour:</div>
+                              <div className="mt-1">
+                                Cliquez sur ce jour pour alterner entre 0 jour et 0,5 jour de travail.
+                              </div>
+                            </div>
+                          )}
                         </div>
-                      ))}
-                      {value > 0 && (
-                        <div className="flex flex-col w-full">
-                          <span className="flex justify-center items-center gap-0.5 flex-shrink-0">
-                            <span className="text-[2px]">•</span>
-                            <span className="text-[8px] font-medium whitespace-nowrap">
-                              {value}j
-                            </span>
-                          </span>
-                          <div className="flex flex-col">
-                            <span className="block text-[8px] text-center">
-                              {truncateText(mission.label, 10)}
-                            </span>
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                ) : (
+                  holiday.isHalfDay ? (
+                    <TooltipProvider>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button 
+                            type="button"
+                            onClick={() => handleDayClick(date)}
+                            disabled={
+                              date.getMonth() !== selectedMonth.getMonth() ||
+                              holiday.isFullDay || 
+                              (getTotalDaysForDate(date, otherMissionCRAs) >= 1 && !hasCurrentMissionDays(date)) ||
+                              (holiday.isHalfDay && getTotalDaysForDate(date, otherMissionCRAs) >= 0.5 && !hasCurrentMissionDays(date))
+                            }
+                            title={otherMissionCRAs.length ? 
+                              otherMissionCRAs.map(cra => {
+                                const isSameMissionDifferentConsultant = cra.mission_id === mission.id;
+                                const missionLabel = cra.missions?.label || 'Mission';
+                                const daysValue = cra.days_values[dateStr];
+                                
+                                let consultantInfo = '';
+                                if (isSameMissionDifferentConsultant && cra.mission_consultant_id) {
+                                  consultantInfo = ` (consultant ${cra.mission_consultant_id})`;
+                                }
+                                
+                                return `${missionLabel}${consultantInfo} (${daysValue}j)`;
+                              }).join('\n') 
+                              : undefined}
+                            className={cn(
+                              "relative flex flex-col items-center justify-between",
+                              "h-20 w-20 p-1",
+                              "rounded-md",
+                              date.getMonth() !== selectedMonth.getMonth() && "opacity-30 text-gray-400 cursor-not-allowed",
+                              holiday.isFullDay && !holiday.isPending && "bg-blue-100 text-blue-600 cursor-not-allowed",
+                              holiday.isFullDay && holiday.isPending && "bg-blue-50 text-blue-500 cursor-not-allowed border border-dashed border-blue-300",
+                              holiday.isHalfDay && !holiday.isPending && "bg-gradient-to-r from-blue-100 to-transparent text-blue-600",
+                              holiday.isHalfDay && holiday.isPending && "bg-gradient-to-r from-blue-50 to-transparent text-blue-500 border-l border-dashed border-blue-300",
+                              getTotalDaysForDate(date, otherMissionCRAs) >= 1 && !hasCurrentMissionDays(date) && "bg-gray-100 text-gray-600 cursor-not-allowed",
+                              otherMissionCRAs.some(cra => cra.days_values[dateStr] === 0.5) && "bg-gray-100/50 text-gray-600",
+                              !holiday.isFullDay && (holiday.isHalfDay ? getTotalDaysForDate(date, otherMissionCRAs) < 0.5 || hasCurrentMissionDays(date) : (getTotalDaysForDate(date, otherMissionCRAs) < 1 || hasCurrentMissionDays(date))) && 
+                                "cursor-pointer hover:bg-accent group",
+                              holiday.isHalfDay && value === 0.5 && "bg-gradient-to-r from-blue-100 to-primary/50",
+                              !holiday.isHalfDay && value === 0.5 && "bg-primary/50",
+                              !holiday.isHalfDay && value === 1 && "bg-primary text-white"
+                            )}
+                          >
+                            <div className="relative w-full">
+                              <time dateTime={dateStr} className={cn(
+                                "font-normal group-hover:text-black",
+                                value === 1 && "text-white"
+                              )}>
+                                {date.getDate()}
+                              </time>
+                              {(holiday.isFullDay || holiday.isHalfDay) && (
+                                <Icons.holiday className="h-3 w-3 absolute top-0 right-0 text-blue-500" />
+                              )}
+                            </div>
+                            
+                            {/* First show other missions */}
+                            {otherMissionCRAs.length > 0 && (
+                              <div className={cn(
+                                "leading-tight font-medium w-full h-full flex flex-col justify-center gap-1 px-1",
+                                value === 1 && "text-white",
+                                "group-hover:text-black"
+                              )}>
+                                {otherMissionCRAs.map((cra, index) => (
+                                  <div key={index} className="flex flex-col w-full">
+                                    <span className="flex justify-center items-center gap-0.5 flex-shrink-0">
+                                      <span className={cn(
+                                        "text-[2px]",
+                                        value === 1 && "text-white",
+                                        "group-hover:text-black"
+                                      )}>•</span>
+                                      <span className={cn(
+                                        "font-medium whitespace-nowrap",
+                                        otherMissionCRAs.length > 1 ? "text-[8px]" : "text-[10px]",
+                                        value === 1 && "text-white",
+                                        "group-hover:text-black"
+                                      )}>
+                                        {cra.days_values[dateStr]}j
+                                      </span>
+                                    </span>
+                                    <div className="flex flex-col">
+                                      <span className={cn(
+                                        "block text-center",
+                                        otherMissionCRAs.length > 1 ? "text-[7px]" : "text-[9px]",
+                                        value === 1 && "text-white",
+                                        "group-hover:text-black"
+                                      )}>
+                                        {truncateText(cra.missions.label, 10)}
+                                      </span>
+                                    </div>
+                                  </div>
+                                ))}
+                                {value > 0 && (
+                                  <div className="flex flex-col w-full">
+                                    <span className="flex justify-center items-center gap-0.5 flex-shrink-0">
+                                      <span className="text-[2px]">•</span>
+                                      <span className="text-[8px] font-medium whitespace-nowrap">
+                                        {value}j
+                                      </span>
+                                    </span>
+                                    <div className="flex flex-col">
+                                      <span className={cn(
+                                        "block text-center text-[7px]",
+                                        value === 1 && "text-white",
+                                        "group-hover:text-black"
+                                      )}>
+                                        {truncateText(mission.label, 10)}
+                                      </span>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                            
+                            {/* Show current mission alone if no other missions */}
+                            {value > 0 && otherMissionCRAs.length === 0 && (
+                              <div className={cn(
+                                "flex flex-col items-center justify-center h-full px-1",
+                                value === 1 && "text-white",
+                                "group-hover:text-black"
+                              )}>
+                                <span className="text-[10px] font-medium">{value}j</span>
+                              </div>
+                            )}
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent className="w-64">
+                          <div className="space-y-2">
+                            <p className="font-semibold">Absence partielle (demi-journée)</p>
+                            <p className="text-sm">
+                              Cette demi-journée d'absence est approuvée. Vous pouvez encore déclarer une demi-journée de travail.
+                            </p>
+                            
+                            <div className="flex items-center space-x-2 text-sm">
+                              <div className="w-3 h-3 bg-blue-100 rounded"></div>
+                              <span>Absence approuvée</span>
+                            </div>
+                            
+                            <div className="mt-2 text-sm border-t pt-2 border-gray-200">
+                              <div className="font-medium">Comment déclarer sur ce jour:</div>
+                              <div className="mt-1">
+                                Cliquez sur ce jour pour alterner entre 0 jour et 0,5 jour de travail.
+                              </div>
+                            </div>
                           </div>
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                  ) : (
+                    <button 
+                      type="button"
+                      onClick={() => handleDayClick(date)}
+                      disabled={
+                        date.getMonth() !== selectedMonth.getMonth() ||
+                        holiday.isFullDay || 
+                        (getTotalDaysForDate(date, otherMissionCRAs) >= 1 && !hasCurrentMissionDays(date)) ||
+                        (holiday.isHalfDay && getTotalDaysForDate(date, otherMissionCRAs) >= 0.5 && !hasCurrentMissionDays(date))
+                      }
+                      title={otherMissionCRAs.length ? 
+                        otherMissionCRAs.map(cra => {
+                          // If this is the same mission as current but different mission_consultant
+                          const isSameMissionDifferentConsultant = cra.mission_id === mission.id;
+                          const missionLabel = cra.missions?.label || 'Mission';
+                          const daysValue = cra.days_values[dateStr];
+                          
+                          // Try to get the consultant's name for better clarity
+                          let consultantInfo = '';
+                          if (isSameMissionDifferentConsultant && cra.mission_consultant_id) {
+                            consultantInfo = ` (consultant ${cra.mission_consultant_id})`;
+                          }
+                          
+                          return `${missionLabel}${consultantInfo} (${daysValue}j)`;
+                        }).join('\n') 
+                        : undefined}
+                      className={cn(
+                        "relative flex flex-col items-center justify-between",
+                        "h-20 w-20 p-1",
+                        "rounded-md",
+                        date.getMonth() !== selectedMonth.getMonth() && "opacity-30 text-gray-400 cursor-not-allowed",
+                        holiday.isFullDay && !holiday.isPending && "bg-blue-100 text-blue-600 cursor-not-allowed",
+                        holiday.isFullDay && holiday.isPending && "bg-blue-50 text-blue-500 cursor-not-allowed border border-dashed border-blue-300",
+                        holiday.isHalfDay && !holiday.isPending && "bg-gradient-to-r from-blue-100 to-transparent text-blue-600",
+                        holiday.isHalfDay && holiday.isPending && "bg-gradient-to-r from-blue-50 to-transparent text-blue-500 border-l border-dashed border-blue-300",
+                        getTotalDaysForDate(date, otherMissionCRAs) >= 1 && !hasCurrentMissionDays(date) && "bg-gray-100 text-gray-600 cursor-not-allowed",
+                        otherMissionCRAs.some(cra => cra.days_values[dateStr] === 0.5) && "bg-gray-100/50 text-gray-600",
+                        !holiday.isFullDay && (holiday.isHalfDay ? getTotalDaysForDate(date, otherMissionCRAs) < 0.5 || hasCurrentMissionDays(date) : (getTotalDaysForDate(date, otherMissionCRAs) < 1 || hasCurrentMissionDays(date))) && 
+                          "cursor-pointer hover:bg-accent group",
+                        holiday.isHalfDay && value === 0.5 && "bg-gradient-to-r from-blue-100 to-primary/50",
+                        !holiday.isHalfDay && value === 0.5 && "bg-primary/50",
+                        !holiday.isHalfDay && value === 1 && "bg-primary text-white"
+                      )}
+                    >
+                      <div className="relative w-full">
+                        <time dateTime={dateStr} className={cn(
+                          "font-normal group-hover:text-black",
+                          value === 1 && "text-white"
+                        )}>
+                          {date.getDate()}
+                        </time>
+                        {(holiday.isFullDay || holiday.isHalfDay) && (
+                          <Icons.holiday className="h-3 w-3 absolute top-0 right-0 text-blue-500" />
+                        )}
+                      </div>
+                      
+                      {/* First show other missions */}
+                      {otherMissionCRAs.length > 0 && (
+                        <div className={cn(
+                          "leading-tight font-medium w-full h-full flex flex-col justify-center gap-1 px-1",
+                          value === 1 && "text-white",
+                          "group-hover:text-black"
+                        )}>
+                          {otherMissionCRAs.map((cra, index) => (
+                            <div key={index} className="flex flex-col w-full">
+                              <span className="flex justify-center items-center gap-0.5 flex-shrink-0">
+                                <span className={cn(
+                                  "text-[2px]",
+                                  value === 1 && "text-white",
+                                  "group-hover:text-black"
+                                )}>•</span>
+                                <span className={cn(
+                                  "font-medium whitespace-nowrap",
+                                  otherMissionCRAs.length > 1 ? "text-[8px]" : "text-[10px]",
+                                  value === 1 && "text-white",
+                                  "group-hover:text-black"
+                                )}>
+                                  {cra.days_values[dateStr]}j
+                                </span>
+                              </span>
+                              <div className="flex flex-col">
+                                <span className={cn(
+                                  "block text-center",
+                                  otherMissionCRAs.length > 1 ? "text-[7px]" : "text-[9px]",
+                                  value === 1 && "text-white",
+                                  "group-hover:text-black"
+                                )}>
+                                  {truncateText(cra.missions.label, 10)}
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                          {value > 0 && (
+                            <div className="flex flex-col w-full">
+                              <span className="flex justify-center items-center gap-0.5 flex-shrink-0">
+                                <span className="text-[2px]">•</span>
+                                <span className="text-[8px] font-medium whitespace-nowrap">
+                                  {value}j
+                                </span>
+                              </span>
+                              <div className="flex flex-col">
+                                <span className={cn(
+                                  "block text-center text-[7px]",
+                                  value === 1 && "text-white",
+                                  "group-hover:text-black"
+                                )}>
+                                  {truncateText(mission.label, 10)}
+                                </span>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       )}
-                    </div>
-                  )}
-                  {/* Show current mission alone if no other missions */}
-                  {value > 0 && otherMissionCRAs.length === 0 && (
-                    <div className={cn(
-                      "flex flex-col items-center justify-center h-full px-1",
-                      value === 1 && "text-white",
-                      "group-hover:text-black"
-                    )}>
-                      <span className={cn(
-                        "text-xs font-medium",
-                        value === 1 && "text-white",
-                        "group-hover:text-black"
-                      )}>
-                        {value}j
-                      </span>
-                      <span className={cn(
-                        "text-[9px] text-center",
-                        value === 1 && "text-white",
-                        "group-hover:text-black"
-                      )}>
-                        {truncateText(mission.label, 10)}
-                      </span>
-                    </div>
-                  )}
-                </button>
+                      
+                      {/* Show current mission alone if no other missions */}
+                      {value > 0 && otherMissionCRAs.length === 0 && (
+                        <div className={cn(
+                          "flex flex-col items-center justify-center h-full px-1",
+                          value === 1 && "text-white",
+                          "group-hover:text-black"
+                        )}>
+                          <span className="text-[10px] font-medium">{value}j</span>
+                        </div>
+                      )}
+                    </button>
+                  )
+                )
               );
             }
           }}
