@@ -132,7 +132,10 @@ const ConsultantTJMDialog = ({
           <Input
             type="number"
             value={tjm}
-            onChange={(e) => setTjm(parseInt(e.target.value) || consultant.tjm)}
+            onChange={(e) => {
+              const value = e.target.value === '' ? consultant.tjm : Number(e.target.value);
+              setTjm(value);
+            }}
             placeholder="TJM pour cette mission"
           />
         </div>
