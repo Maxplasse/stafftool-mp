@@ -9,7 +9,7 @@ import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useAbsences } from "@/hooks/useAbsences";
 import { Icons } from "@/components/icons";
 import { cn } from "@/lib/utils";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, Gift, Sun, Flower, Award, Flag, PartyPopper, GlassWater, Salad, Snowflake } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Tooltip,
@@ -111,6 +111,36 @@ const isFrenchHoliday = (date: Date): { isHoliday: boolean; name: string } => {
   }
   
   return { isHoliday: false, name: "" };
+};
+
+// Helper function to get the appropriate holiday icon based on the holiday name
+const getHolidayIcon = (holidayName: string) => {
+  switch (holidayName) {
+    case "Jour de l'an":
+      return <PartyPopper className="h-3 w-3 text-red-500" />;
+    case "Lundi de Pâques":
+      return <Flower className="h-3 w-3 text-pink-500" />;
+    case "Fête du Travail":
+      return <Award className="h-3 w-3 text-red-500" />;
+    case "Victoire 1945":
+      return <Flag className="h-3 w-3 text-blue-500" />;
+    case "Jeudi de l'Ascension":
+      return <GlassWater className="h-3 w-3 text-cyan-500" />;
+    case "Lundi de Pentecôte":
+      return <Salad className="h-3 w-3 text-green-500" />;
+    case "Fête Nationale":
+      return <Flag className="h-3 w-3 text-blue-500" />;
+    case "Assomption":
+      return <Sun className="h-3 w-3 text-amber-500" />;
+    case "Toussaint":
+      return <Award className="h-3 w-3 text-orange-500" />;
+    case "Armistice 1918":
+      return <Flag className="h-3 w-3 text-blue-500" />;
+    case "Noël":
+      return <Gift className="h-3 w-3 text-red-500" />;
+    default:
+      return <Snowflake className="h-3 w-3 text-red-500" />;
+  }
 };
 
 // New component for viewing locked CRAs
@@ -1117,7 +1147,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                               {date.getDate()}
                             </time>
                             <div className="absolute top-0 right-0">
-                              <Icons.holiday className="h-3 w-3 text-red-500" />
+                              {getHolidayIcon(frenchHoliday.name)}
                             </div>
                           </div>
                           <div className="flex flex-col items-center justify-center h-full">
@@ -1197,9 +1227,15 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                             )}>
                               {date.getDate()}
                             </time>
-                            <div className="absolute top-0 right-0">
-                              <Icons.holiday className="h-3 w-3 text-blue-300" />
-                            </div>
+                            {frenchHoliday.isHoliday ? (
+                              <div className="absolute top-0 right-0">
+                                {getHolidayIcon(frenchHoliday.name)}
+                              </div>
+                            ) : (holiday.isFullDay || holiday.isHalfDay) && (
+                              <div className="absolute top-0 right-0">
+                                <Icons.holiday className="h-3 w-3 text-blue-500" />
+                              </div>
+                            )}
                           </div>
                           
                           {/* First show other missions */}
@@ -1347,8 +1383,14 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                               )}>
                                 {date.getDate()}
                               </time>
-                              {(holiday.isFullDay || holiday.isHalfDay) && (
-                                <Icons.holiday className="h-3 w-3 absolute top-0 right-0 text-blue-500" />
+                              {frenchHoliday.isHoliday ? (
+                                <div className="absolute top-0 right-0">
+                                  {getHolidayIcon(frenchHoliday.name)}
+                                </div>
+                              ) : (holiday.isFullDay || holiday.isHalfDay) && (
+                                <div className="absolute top-0 right-0">
+                                  <Icons.holiday className="h-3 w-3 text-blue-500" />
+                                </div>
                               )}
                             </div>
                             
@@ -1497,8 +1539,14 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                         )}>
                           {date.getDate()}
                         </time>
-                        {(holiday.isFullDay || holiday.isHalfDay) && (
-                          <Icons.holiday className="h-3 w-3 absolute top-0 right-0 text-blue-500" />
+                        {frenchHoliday.isHoliday ? (
+                          <div className="absolute top-0 right-0">
+                            {getHolidayIcon(frenchHoliday.name)}
+                          </div>
+                        ) : (holiday.isFullDay || holiday.isHalfDay) && (
+                          <div className="absolute top-0 right-0">
+                            <Icons.holiday className="h-3 w-3 text-blue-500" />
+                          </div>
                         )}
                       </div>
                       

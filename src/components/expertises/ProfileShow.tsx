@@ -37,7 +37,6 @@ interface ProfileShowProps {
 
 export function ProfileShow({ profile, onBack }: ProfileShowProps) {
   const [expertiseDetails, setExpertiseDetails] = useState<Record<string, Expertise>>({});
-  const MIN_GRADE = 3; // Minimum grade to display
 
   useEffect(() => {
     const fetchExpertiseDetails = async () => {
@@ -78,9 +77,8 @@ export function ProfileShow({ profile, onBack }: ProfileShowProps) {
     }
   }, [profile.expertises]);
 
-  // Filter and group expertises by category and only include those with grade >= MIN_GRADE
+  // Group expertises by category without filtering by grade
   const groupedByCategory = profile.expertises?.expertises
-    ?.filter(exp => exp.grade >= MIN_GRADE)
     ?.reduce((acc, exp) => {
       const details = expertiseDetails[exp.id];
       if (!details) return acc;
@@ -140,7 +138,7 @@ export function ProfileShow({ profile, onBack }: ProfileShowProps) {
             </p>
           )}
           <p className="text-sm text-muted-foreground">
-            Expertises avec un niveau ≥ {MIN_GRADE}
+            Toutes les expertises
           </p>
         </div>
       </div>
@@ -179,11 +177,26 @@ export function ProfileShow({ profile, onBack }: ProfileShowProps) {
                               {exp.grade}
                             </span>
                           </Badge>
-                        ) : (
+                        ) : exp.grade >= 3 ? (
                           <Badge 
                             key={exp.id} 
                             variant="secondary"
                             className="inline-flex items-center gap-1 px-2 py-0.5 whitespace-nowrap text-xs"
+                          >
+                            <span className="font-medium max-w-[120px] truncate" title={exp.displayName}>
+                              {exp.displayName.length > 20 
+                                ? exp.displayName.substring(0, 20) + "..." 
+                                : exp.displayName}
+                            </span>
+                            <span className="ml-1 px-1 py-0.5 rounded-full bg-muted text-muted-foreground text-[10px] font-medium">
+                              {exp.grade}
+                            </span>
+                          </Badge>
+                        ) : (
+                          <Badge 
+                            key={exp.id} 
+                            variant="outline"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 whitespace-nowrap text-xs opacity-70"
                           >
                             <span className="font-medium max-w-[120px] truncate" title={exp.displayName}>
                               {exp.displayName.length > 20 
@@ -205,7 +218,7 @@ export function ProfileShow({ profile, onBack }: ProfileShowProps) {
         </div>
       ) : (
         <div className="py-8 text-center text-muted-foreground">
-          Aucune expertise de niveau {MIN_GRADE} ou supérieur
+          Aucune expertise trouvée
         </div>
       )}
 

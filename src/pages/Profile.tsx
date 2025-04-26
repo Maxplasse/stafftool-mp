@@ -12,18 +12,28 @@ import { useToast } from "@/components/ui/use-toast";
 import { ExpertiseSelector } from "@/components/profile/ExpertiseSelector";
 import { AddExpertiseDialog } from "@/components/profile/AddExpertiseDialog";
 import { getCategoryColor } from "@/lib/utils/categoryColors";
+import { Dialog, DialogTrigger } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 interface Profile {
   id: string;
   full_name: string;
   avatar_url?: string;
   expertise_ids?: string[];
+  expertises?: {
+    expertises: Array<{
+      id: string;
+      name: string;
+      grade: number;
+    }>;
+  };
 }
 
 interface Expertise {
   id: string;
   name: string;
   category: string;
+  grade?: number;
 }
 
 export default function Profile() {
@@ -35,29 +45,70 @@ export default function Profile() {
   const [editedName, setEditedName] = useState('');
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('general');
+  const [allExpertises, setAllExpertises] = useState<Expertise[]>([]);
 
   useEffect(() => {
     fetchProfile();
     fetchExpertises();
   }, []);
 
-  const fetchProfile = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', user.id)
-      .single();
-
-    if (error) {
-      console.error('Error fetching profile:', error);
-      return;
+  useEffect(() => {
+    if (profile) {
+      fetchAllExpertises();
     }
+  }, [profile]);
 
-    setProfile(data);
-    setEditedName(data.full_name);
+  const fetchProfile = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        setLoading(false);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', user.id)
+        .single();
+
+      if (error) {
+        console.error('Error fetching profile:', error);
+        setLoading(false);
+        return;
+      }
+
+      // Make sure expertises is properly structured
+      let expertiseData = data.expertises;
+      if (expertiseData && typeof expertiseData === 'string') {
+        try {
+          expertiseData = JSON.parse(expertiseData);
+        } catch (e) {
+          console.error('Error parsing expertises JSON:', e);
+          expertiseData = { expertises: [] };
+        }
+      }
+      
+      // Initialize if undefined
+      if (!expertiseData) {
+        expertiseData = { expertises: [] };
+      }
+      
+      // Ensure expertise_ids is in sync with expertises
+      const expertise_ids = expertiseData?.expertises?.map(e => e.id) || [];
+      
+      setProfile({
+        ...data,
+        expertises: expertiseData,
+        expertise_ids: expertise_ids
+      });
+      setEditedName(data.full_name);
+      console.log('Profile expertises:', expertiseData);
+    } catch (err) {
+      console.error('Unexpected error in fetchProfile:', err);
+    } finally {
+      // Don't set loading to false here, as it will be set after fetchExpertises completes
+    }
   };
 
   const fetchExpertises = async () => {
@@ -80,6 +131,35 @@ export default function Profile() {
 
     setAvailableExpertises(mappedData);
     setLoading(false);
+  };
+
+  const fetchAllExpertises = async () => {
+    const { data, error } = await supabase
+      .from('expertises')
+      .select('*')
+      .order('category')
+      .order('subcategory');
+
+    if (error) {
+      console.error('Error fetching expertises:', error);
+      return;
+    }
+
+    const expertiseMap = profile?.expertises?.expertises?.reduce((acc, exp) => {
+      acc[exp.id] = exp.grade || 0;
+      return acc;
+    }, {} as Record<string, number>) || {};
+
+    // Filter expertises that belong to the user's profile
+    const userExpertises = data.filter(exp => 
+      profile?.expertise_ids?.includes(exp.id)
+    ).map(exp => ({
+      ...exp,
+      name: exp.subcategory, // Map subcategory to name for consistency
+      grade: expertiseMap[exp.id] || 3 // Use the grade from profile or default to 3
+    }));
+
+    setAllExpertises(userExpertises);
   };
 
   const handleSaveProfile = async () => {
@@ -232,9 +312,6 @@ export default function Profile() {
             <TabsTrigger value="general">Infos générales</TabsTrigger>
             <TabsTrigger value="expertises">Mes expertises</TabsTrigger>
           </TabsList>
-          {activeTab === 'expertises' && (
-            <AddExpertiseDialog onSave={handleAddExpertises} />
-          )}
         </div>
 
         <TabsContent value="general">
@@ -301,25 +378,64 @@ export default function Profile() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="expertises">
-          <div className="mt-6 space-y-6">
-            <div className="grid gap-2">
-              {userExpertises.map((expertise) => (
-                <div key={expertise.id} className="flex items-center gap-2">
-                  <Badge 
-                    variant="outline" 
-                    className={`${getCategoryColor(expertise.category)} border`}
-                  >
-                    {expertise.name}
-                    <button
-                      onClick={() => removeExpertise(expertise.id)}
-                      className="ml-2 hover:text-destructive"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </Badge>
-                </div>
-              ))}
+        <TabsContent value="expertises" className="w-full">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-medium">Expertises</h3>
+                <p className="text-sm text-muted-foreground">
+                  {profile?.expertise_ids?.length || 0} expertises ajoutées
+                </p>
+              </div>
+              <AddExpertiseDialog onSave={() => fetchProfile()} />
+            </div>
+
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-1/3">Catégorie</TableHead>
+                    <TableHead>Expertises</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {allExpertises.length > 0 ? (
+                    // Group expertises by category
+                    Object.entries(
+                      allExpertises.reduce((acc, expertise) => {
+                        acc[expertise.category] = [...(acc[expertise.category] || []), expertise];
+                        return acc;
+                      }, {} as Record<string, Expertise[]>)
+                    )
+                      .sort(([categoryA], [categoryB]) => categoryA.localeCompare(categoryB))
+                      .map(([category, expertises]) => (
+                        <TableRow key={category}>
+                          <TableCell className="font-medium">{category}</TableCell>
+                          <TableCell>
+                            <div className="flex flex-wrap gap-2">
+                              {expertises
+                                .sort((a, b) => a.name.localeCompare(b.name))
+                                .map((expertise) => (
+                                  <Badge key={expertise.id} variant="outline" className="flex items-center gap-1">
+                                    {expertise.name}
+                                    <span className="ml-1 bg-primary text-primary-foreground rounded-full w-5 h-5 flex items-center justify-center text-xs">
+                                      {expertise.grade || 0}
+                                    </span>
+                                  </Badge>
+                                ))}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                  ) : (
+                    <TableRow>
+                      <TableCell colSpan={2} className="text-center py-6 text-muted-foreground">
+                        Aucune expertise ajoutée
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
             </div>
           </div>
         </TabsContent>
