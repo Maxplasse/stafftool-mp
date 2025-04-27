@@ -738,9 +738,19 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                       displayDays = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
                     }
                     
+                    // Determine if this cell shows CRA data (past month, non-pipeline, has CRA data)
+                    const isCraData = isPastMonthValue && hasCraData && mission.status !== 'pipeline';
+                    
                     return (
                       <td key={monthStr} className={`text-right py-1 px-2`} style={getFutureMonthStyle(index)}>
-                        {displayDays || '-'}
+                        {displayDays ? (
+                          <span 
+                            className={isCraData ? "bg-blue-100 px-1 py-0.5 rounded" : ""}
+                            title={isCraData ? "Jours issus du CRA" : undefined}
+                          >
+                            {displayDays}
+                          </span>
+                        ) : '-'}
                       </td>
                     );
                   })}
@@ -788,20 +798,44 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                   </div>
                 </td>
                 <td className="text-right py-1.5 px-2.5">-</td>
-                {metrics.totalDaysDeclared.map((days, i) => (
-                  <td key={i} className="text-right py-1 px-2" style={getFutureMonthStyle(i)}>
-                    {days.toFixed(1)}
-                  </td>
-                ))}
+                {metrics.totalDaysDeclared.map((days, i) => {
+                  // Determine if this cell shows CRA data
+                  const isPastMonthValue = isPastMonth(i);
+                  const hasCraData = totalDaysDeclaredFromCra[i] > 0;
+                  const isCraData = isPastMonthValue && hasCraData;
+                  
+                  return (
+                    <td key={i} className="text-right py-1 px-2" style={getFutureMonthStyle(i)}>
+                      <span 
+                        className={isCraData ? "bg-blue-100 px-1 py-0.5 rounded" : ""}
+                        title={isCraData ? "Valeur basée sur les données CRA" : undefined}
+                      >
+                        {days.toFixed(1)}
+                      </span>
+                    </td>
+                  );
+                })}
               </tr>
               <tr className="border-b hover:bg-gray-50">
                 <td className="py-1.5 px-2.5 font-medium max-w-[220px]">Jours facturés</td>
                 <td className="text-right py-1.5 px-2.5">-</td>
-                {metrics.totalDaysBilled.map((days, i) => (
-                  <td key={i} className="text-right py-1 px-2" style={getFutureMonthStyle(i)}>
-                    {days.toFixed(1)}
-                  </td>
-                ))}
+                {metrics.totalDaysBilled.map((days, i) => {
+                  // Determine if this cell shows CRA data
+                  const isPastMonthValue = isPastMonth(i);
+                  const hasCraData = isPastMonthValue && metrics.totalDaysBilled[i] > 0;
+                  const isCraData = isPastMonthValue;
+                  
+                  return (
+                    <td key={i} className="text-right py-1 px-2" style={getFutureMonthStyle(i)}>
+                      <span 
+                        className={isCraData ? "bg-blue-100 px-1 py-0.5 rounded" : ""}
+                        title={isCraData ? "Valeur basée sur les données CRA" : undefined}
+                      >
+                        {days.toFixed(1)}
+                      </span>
+                    </td>
+                  );
+                })}
               </tr>
               <tr className="border-b hover:bg-gray-50">
                 <td className="py-1.5 px-2.5 font-medium max-w-[220px]">Absences</td>
@@ -824,29 +858,64 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
               <tr className="border-b hover:bg-gray-50">
                 <td className="py-1.5 px-2.5 font-medium max-w-[220px]">Taux de production</td>
                 <td className="text-right py-1.5 px-2.5">-</td>
-                {metrics.staffingRate.map((rate, i) => (
-                  <td key={i} className="text-right py-1 px-2" style={getFutureMonthStyle(i)}>
-                    {rate.toFixed(1)}%
-                  </td>
-                ))}
+                {metrics.staffingRate.map((rate, i) => {
+                  // Determine if this cell shows CRA data
+                  const isPastMonthValue = isPastMonth(i);
+                  const isCraData = isPastMonthValue;
+                  
+                  return (
+                    <td key={i} className="text-right py-1 px-2" style={getFutureMonthStyle(i)}>
+                      <span 
+                        className={isCraData ? "bg-blue-100 px-1 py-0.5 rounded" : ""}
+                        title={isCraData ? "Valeur basée sur les données CRA" : undefined}
+                      >
+                        {rate.toFixed(1)}%
+                      </span>
+                    </td>
+                  );
+                })}
               </tr>
               <tr className="border-b hover:bg-gray-50">
                 <td className="py-1.5 px-2.5 font-medium max-w-[220px]">Taux de facturation (hors pipe)</td>
                 <td className="text-right py-1.5 px-2.5">-</td>
-                {metrics.billingRateWithoutPipe.map((rate, i) => (
-                  <td key={i} className="text-right py-1 px-2" style={getFutureMonthStyle(i)}>
-                    {rate.toFixed(1)}%
-                  </td>
-                ))}
+                {metrics.billingRateWithoutPipe.map((rate, i) => {
+                  // Determine if this cell shows CRA data
+                  const isPastMonthValue = isPastMonth(i);
+                  const isCraData = isPastMonthValue;
+                  
+                  return (
+                    <td key={i} className="text-right py-1 px-2" style={getFutureMonthStyle(i)}>
+                      <span 
+                        className={isCraData ? "bg-blue-100 px-1 py-0.5 rounded" : ""}
+                        title={isCraData ? "Valeur basée sur les données CRA" : undefined}
+                      >
+                        {rate.toFixed(1)}%
+                      </span>
+                    </td>
+                  );
+                })}
               </tr>
               <tr className="border-b hover:bg-gray-50">
                 <td className="py-1.5 px-2.5 font-medium max-w-[220px]">Taux de facturation (avec pipe)</td>
                 <td className="text-right py-1.5 px-2.5">-</td>
                 {metrics.billingRateWithPipe.map((rate, i) => {
                   const isPastMonthValue = isPastMonth(i);
+                  // Check if it's the current month or a future month
+                  const isCurrentOrFutureMonth = (() => {
+                    const currentDate = new Date();
+                    return year === currentDate.getFullYear() && i >= currentDate.getMonth() ||
+                          year > currentDate.getFullYear();
+                  })();
+                  const isCraData = isPastMonthValue && !isCurrentOrFutureMonth;
+                  
                   return (
                     <td key={i} className={`text-right py-1 px-2`} style={getFutureMonthStyle(i)}>
-                      {rate.toFixed(1)}%
+                      <span 
+                        className={isCraData ? "bg-blue-100 px-1 py-0.5 rounded" : ""}
+                        title={isCraData ? "Valeur basée sur les données CRA" : undefined}
+                      >
+                        {rate.toFixed(1)}%
+                      </span>
                     </td>
                   );
                 })}
