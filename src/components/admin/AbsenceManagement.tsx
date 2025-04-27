@@ -14,7 +14,7 @@ import { format, parseISO, startOfMonth, endOfMonth, addMonths, isBefore, isWith
 import { fr } from "date-fns/locale";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -24,6 +24,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import * as XLSX from 'xlsx';
 
 interface Profile {
   id: string;
@@ -350,6 +351,82 @@ export function AbsenceManagement() {
       : parseISO(absence.end_date);
   };
 
+  // Export absences to Excel
+  const exportToExcel = () => {
+    if (groupedAbsences.length === 0) return;
+    
+    // Create data array for the detailed sheet
+    const detailedData: any[] = [];
+
+    // Add headers to detailed sheet
+    detailedData.push(['Consultant', 'Type d\'absence', 'Nombre de jours', 'Statut', 'Détail des dates']);
+    
+    // Get month range for filtering
+    const monthStart = startOfMonth(currentMonth);
+    const monthEnd = endOfMonth(currentMonth);
+    
+    // Process all consultants
+    groupedAbsences.forEach(group => {
+      // Group absences by type for this consultant
+      const absencesByType: Record<string, {
+        days: number;
+        status: string;
+        dateDetails: string[];
+      }> = {};
+      
+      // Process absences for grouping
+      group.absences
+        .filter(absence => hasAbsenceDaysInMonth(absence))
+        .forEach(absence => {
+          const absenceType = getFormattedAbsenceType(absence.type);
+          const days = calculateDaysInMonth(absence);
+          const status = getStatusDisplay(absence.status).label;
+          const dateRange = `${format(getFirstDateInMonth(absence), 'dd/MM/yyyy')} - ${format(getLastDateInMonth(absence), 'dd/MM/yyyy')}`;
+          
+          // Initialize or update the group
+          if (!absencesByType[absenceType]) {
+            absencesByType[absenceType] = {
+              days: 0,
+              status: status,
+              dateDetails: []
+            };
+          }
+          
+          absencesByType[absenceType].days += days;
+          absencesByType[absenceType].dateDetails.push(dateRange);
+          
+          // If we have mixed statuses, note that
+          if (absencesByType[absenceType].status !== status) {
+            absencesByType[absenceType].status = 'Mixte';
+          }
+        });
+      
+      // Add the grouped data to the detailed sheet
+      Object.entries(absencesByType).forEach(([type, data]) => {
+        detailedData.push([
+          group.userName,
+          type,
+          data.days,
+          data.status,
+          data.dateDetails.join(', ')
+        ]);
+      });
+    });
+    
+    // Create workbook and add only the detailed sheet
+    const wb = XLSX.utils.book_new();
+    const detailedWs = XLSX.utils.aoa_to_sheet(detailedData);
+    
+    // Add worksheet to workbook (only the detailed sheet)
+    XLSX.utils.book_append_sheet(wb, detailedWs, "Absences par consultant");
+    
+    // Generate filename with current month and year
+    const fileName = `Absences_${format(currentMonth, 'MMMM_yyyy', { locale: fr })}.xlsx`;
+    
+    // Save workbook as an XLSX file
+    XLSX.writeFile(wb, fileName);
+  };
+
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
@@ -386,6 +463,18 @@ export function AbsenceManagement() {
         </div>
       </CardHeader>
       <CardContent>
+        <div className="flex justify-between mb-4">
+          <h3 className="text-lg font-medium">Vue d'ensemble</h3>
+          <Button 
+            onClick={exportToExcel} 
+            className="flex items-center gap-1"
+            disabled={isLoading || groupedAbsences.length === 0}
+          >
+            <Download className="h-4 w-4" />
+            <span>Exporter vers Excel</span>
+          </Button>
+        </div>
+        
         {isLoading ? (
           <div className="space-y-2">
             <Skeleton className="h-8 w-full" />
