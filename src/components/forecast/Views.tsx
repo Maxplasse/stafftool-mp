@@ -252,19 +252,15 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
   const totalDaysDeclared = months.map((_, i) => {
     const monthStr = `${year}-${String(i + 1).padStart(2, '0')}`;
     
-    // For past months, exclude pipeline missions for all views
-    if (isPastMonth(i)) {
-      return missionsForCalculations
-        .filter(mission => mission.status !== 'pipeline')
-        .reduce((total, mission) => {
-          const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
-          return total + days;
-        }, 0);
-    } 
-    
-    // For future months, include all missions including pipeline
-    return missionsForCalculations.reduce((total, mission) => {
+    // We should use the provided missions directly, which already have CRA data incorporated
+    // for past months in PersonalForecastView
+    return missions.reduce((total, mission) => {
+      // Get days from either CRA data (already incorporated in missions) or allocation
       const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+      // For past months, exclude pipeline missions
+      if (isPastMonth(i) && mission.status === 'pipeline') {
+        return total;
+      }
       return total + days;
     }, 0);
   });
@@ -272,7 +268,7 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
   // Calculate billable days per month (excluding internal missions and pipeline)
   const totalDaysBilled = Array(12).fill(0).map((_, index) => {
     const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-    return missionsForCalculations
+    return missions
       .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
       .reduce((total, mission) => {
         const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
@@ -286,7 +282,7 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
     
     if (isPastMonth(index)) {
       // For past months, use only non-pipeline missions
-      return missionsForCalculations
+      return missions
         .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
         .reduce((total, mission) => {
           const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
@@ -294,7 +290,7 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
         }, 0);
     } else {
       // For current and future months, include pipeline missions
-      return missionsForCalculations
+      return missions
         .filter(mission => mission.mission.type === 'billable')
         .reduce((total, mission) => {
           const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
@@ -319,7 +315,7 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
     // For current and future months, exclude days from pipeline missions
     if (isCurrentOrFutureMonth(index)) {
       const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-      const pipelineDays = missionsForCalculations
+      const pipelineDays = missions
         .filter(mission => mission.status === 'pipeline')
         .reduce((total, mission) => {
           const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
@@ -334,9 +330,19 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
   
   // Calculate billing rate (excluding pipeline)
   const billingRateWithoutPipe = workingDays.map((days, index) => {
-    // Adjust working days by subtracting absence days for consistent calculation
     const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
-    return adjustedWorkingDays > 0 ? (totalDaysBilled[index] / adjustedWorkingDays) * 100 : 0;
+    
+    // For both past and future months, use the same source of data as totalDaysBilled
+    // but get it from 'missions' parameter which already has CRA data incorporated
+    const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+    const billableDays = missions
+      .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
+      .reduce((total, mission) => {
+        const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+        return total + days;
+      }, 0);
+
+    return adjustedWorkingDays > 0 ? (billableDays / adjustedWorkingDays) * 100 : 0;
   });
   
   // Calculate billing rate (including pipeline for current and future months)
@@ -350,30 +356,45 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
             (year > currentDate.getFullYear());
     })();
     
-    // For past months, use billable days without pipeline
-    // For current and future months, use correctly filtered billable mission data
-    let daysToUse;
+    // Get billable days depending on month (past or future)
+    const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+    let billableDays;
+    
     if (isPastMonth(index) && !isCurrentOrFutureMonth) {
-      // For past months, same as billingRateWithoutPipe
-      daysToUse = totalDaysBilled[index];
+      // For past months, exclude pipeline missions
+      billableDays = missions
+        .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
+        .reduce((total, mission) => {
+          const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+          return total + days;
+        }, 0);
     } else {
-      // For current and future months, use billable days including pipeline missions
-      daysToUse = missionsForCalculations
+      // For current and future months, include all billable missions
+      billableDays = missions
         .filter(mission => mission.mission.type === 'billable')
         .reduce((total, mission) => {
-          const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
           const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
           return total + days;
         }, 0);
     }
     
-    return adjustedWorkingDays > 0 ? (daysToUse / adjustedWorkingDays) * 100 : 0;
+    return adjustedWorkingDays > 0 ? (billableDays / adjustedWorkingDays) * 100 : 0;
   });
   
   // Calculate invoicing rate (excluding pipeline)
   const invoicingRateWithoutPipe = workingDays.map((days, index) => {
     const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
-    return adjustedWorkingDays > 0 ? (totalDaysBilled[index] / adjustedWorkingDays) * 100 : 0;
+    
+    // For both past and future months, use billable missions excluding pipeline
+    const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+    const billableDays = missions
+      .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
+      .reduce((total, mission) => {
+        const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+        return total + days;
+      }, 0);
+    
+    return adjustedWorkingDays > 0 ? (billableDays / adjustedWorkingDays) * 100 : 0;
   });
   
   // Calculate invoicing rate (including pipeline for current and future months)
@@ -387,24 +408,33 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
             (year > currentDate.getFullYear());
     })();
     
-    let daysToUse;
+    // Get billable days depending on month (past or future)
+    const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+    let billableDays;
+    
     if (isPastMonth(index) && !isCurrentOrFutureMonth) {
-      daysToUse = totalDaysBilled[index];
+      // For past months, exclude pipeline missions
+      billableDays = missions
+        .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
+        .reduce((total, mission) => {
+          const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+          return total + days;
+        }, 0);
     } else {
-      daysToUse = missionsForCalculations
+      // For current and future months, include all billable missions
+      billableDays = missions
         .filter(mission => mission.mission.type === 'billable')
         .reduce((total, mission) => {
-          const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
           const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
           return total + days;
         }, 0);
     }
     
-    return adjustedWorkingDays > 0 ? (daysToUse / adjustedWorkingDays) * 100 : 0;
+    return adjustedWorkingDays > 0 ? (billableDays / adjustedWorkingDays) * 100 : 0;
   });
 
   return (
-    <table className="w-full text-sm">
+    <table className="w-full text-xs">
       <thead>
         <tr className="border-b">
           <th className="text-left py-1.5 px-2.5">Missions / Absences</th>
@@ -452,9 +482,21 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
               {months.map((_, index) => {
                 const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
                 const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+                
+                // Determine if this is a past month (CRA data would be used)
+                const isPastMonthValue = isPastMonth(index);
+                const isCraData = isPastMonthValue && !mission.status?.includes('pipeline');
+                
                 return (
                   <td key={monthStr} className="text-right py-1.5 px-2.5">
-                    {days || '-'}
+                    {days ? (
+                      <span 
+                        className={isCraData ? 'bg-blue-100 rounded px-1 py-0.5 cursor-help' : ''}
+                        title={isCraData ? "Jours issus du CRA" : ""}
+                      >
+                        {days}
+                      </span>
+                    ) : '-'}
                   </td>
                 );
               })}
@@ -487,6 +529,7 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
                   <TooltipContent>
                     <p>Utilise les jours réels du CRA pour les mois passés, et les jours prévus pour les mois futurs.</p>
                     <p>Les jours en pipe sont exclus pour les mois passés mais inclus pour les mois futurs.</p>
+                    <p>Les valeurs avec un <span className="bg-blue-100 rounded px-1 py-0.5">fond bleu</span> indiquent des données CRA.</p>
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
@@ -494,14 +537,28 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
           </td>
           <td className="text-right py-1.5 px-2.5">-</td>
           {totalDaysDeclared.map((days, i) => (
-            <td key={i} className="text-right py-1.5 px-2.5">{days.toFixed(1)}</td>
+            <td key={i} className="text-right py-1.5 px-2.5">
+              <span 
+                className={isPastMonth(i) ? 'bg-blue-100 rounded px-1 py-0.5 cursor-help' : ''}
+                title={isPastMonth(i) ? "Valeur basée sur les données CRA" : ""}
+              >
+                {days.toFixed(1)}
+              </span>
+            </td>
           ))}
         </tr>
         <tr className="border-b hover:bg-gray-50">
           <td className="py-1.5 px-2.5 font-medium">Jours facturés</td>
           <td className="text-right py-1.5 px-2.5">-</td>
           {totalDaysBilled.map((days, i) => (
-            <td key={i} className="text-right py-1.5 px-2.5">{days.toFixed(1)}</td>
+            <td key={i} className="text-right py-1.5 px-2.5">
+              <span 
+                className={isPastMonth(i) ? 'bg-blue-100 rounded px-1 py-0.5 cursor-help' : ''}
+                title={isPastMonth(i) ? "Valeur basée sur les données CRA" : ""}
+              >
+                {days.toFixed(1)}
+              </span>
+            </td>
           ))}
         </tr>
         <tr className="border-b hover:bg-gray-50">
@@ -522,27 +579,43 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
           <td className="py-1.5 px-2.5 font-medium">Taux de staffing</td>
           <td className="text-right py-1.5 px-2.5">-</td>
           {staffingRate.map((rate, i) => (
-            <td key={i} className="text-right py-1.5 px-2.5">{rate.toFixed(1)}%</td>
+            <td key={i} className="text-right py-1.5 px-2.5">
+              <span 
+                className={isPastMonth(i) ? 'bg-blue-100 rounded px-1 py-0.5 cursor-help' : ''}
+                title={isPastMonth(i) ? "Valeur basée sur les données CRA" : ""}
+              >
+                {rate.toFixed(1)}%
+              </span>
+            </td>
           ))}
         </tr>
         <tr className="border-b hover:bg-gray-50">
           <td className="py-1.5 px-2.5 font-medium">Taux de facturation (hors pipe)</td>
           <td className="text-right py-1.5 px-2.5">-</td>
           {billingRateWithoutPipe.map((rate, i) => (
-            <td key={i} className="text-right py-1.5 px-2.5">{rate.toFixed(1)}%</td>
+            <td key={i} className="text-right py-1.5 px-2.5">
+              <span 
+                className={isPastMonth(i) ? 'bg-blue-100 rounded px-1 py-0.5 cursor-help' : ''}
+                title={isPastMonth(i) ? "Valeur basée sur les données CRA" : ""}
+              >
+                {rate.toFixed(1)}%
+              </span>
+            </td>
           ))}
         </tr>
         <tr className="border-b hover:bg-gray-50">
           <td className="py-1.5 px-2.5 font-medium">Taux de facturation (avec pipe)</td>
           <td className="text-right py-1.5 px-2.5">-</td>
-          {billingRateWithPipe.map((rate, i) => {
-            const isPastMonthValue = isPastMonth(i);
-            return (
-              <td key={i} className="text-right py-1.5 px-2.5">
+          {billingRateWithPipe.map((rate, i) => (
+            <td key={i} className="text-right py-1.5 px-2.5">
+              <span 
+                className={isPastMonth(i) ? 'bg-blue-100 rounded px-1 py-0.5 cursor-help' : ''}
+                title={isPastMonth(i) ? "Valeur basée sur les données CRA" : ""}
+              >
                 {rate.toFixed(1)}%
-              </td>
-            );
-          })}
+              </span>
+            </td>
+          ))}
         </tr>
       </tbody>
     </table>
@@ -1796,7 +1869,7 @@ export function TeamForecastView({
         {isAllTeams ? (
           // When viewing all teams, show a flat list without team grouping
           <div className="space-y-3">
-            <table className="w-full text-sm">
+            <table className="w-full text-xs">
               <thead>
                 <tr className="border-b">
                   <th className="text-left py-1.5 px-2.5">Consultant</th>
@@ -1899,7 +1972,7 @@ export function TeamForecastView({
               <div key={team} className="space-y-3">
                 <h3 className="text-lg font-semibold capitalize">{team}</h3>
 
-                <table className="w-full text-sm">
+                <table className="w-full text-xs">
                   <thead>
                     <tr className="border-b">
                       <th className="text-left py-1.5 px-2.5">Consultant</th>

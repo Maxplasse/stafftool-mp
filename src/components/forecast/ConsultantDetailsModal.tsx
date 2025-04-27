@@ -32,6 +32,20 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
     "Juillet", "Aout", "Sept.", "Oct.", "Nov.", "Dec."
   ];
 
+  // Delay tooltip showing to prevent auto-open on modal mount
+  const [enableTooltips, setEnableTooltips] = useState(false);
+  
+  // Reset tooltip state whenever modal is opened
+  useEffect(() => {
+    if (isOpen) {
+      setEnableTooltips(false);
+      const timer = setTimeout(() => {
+        setEnableTooltips(true);
+      }, 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen]);
+
   // Function to check if a month is in the past
   const isPastMonth = (monthIndex: number) => {
     const currentDate = new Date();
@@ -657,7 +671,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
         </DialogHeader>
         
         <div className="mt-4 max-h-[70vh] overflow-x-auto overflow-y-auto">
-          <table className="w-full text-sm min-w-max">
+          <table className="w-full text-xs min-w-max">
             <thead className="sticky top-0 bg-white">
               <tr className="border-b">
                 <th className="text-left py-1.5 px-2.5 max-w-[220px]">Missions / Absences / Métriques</th>
@@ -685,20 +699,22 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                 >
                   <td className="py-1.5 px-2.5 max-w-[220px] break-words">
                     <div className="flex flex-col gap-1">
-                      <span>{mission.mission.label}</span>
-                      <div className="flex gap-1 mt-0.5">
-                        {mission.status === 'pipeline' && (
-                          <span className="px-1.5 py-0.5 text-[10px] font-medium rounded-full bg-blue-100 text-blue-800">
-                            Pipeline
+                      <div className="flex items-center gap-1">
+                        <span className="truncate max-w-[160px]" title={mission.mission.label}>{mission.mission.label}</span>
+                        <div className="flex gap-1 whitespace-nowrap">
+                          {mission.status === 'pipeline' && (
+                            <span className="px-1.5 py-0.5 text-[10px] font-medium rounded-full bg-blue-100 text-blue-800">
+                              Pipeline
+                            </span>
+                          )}
+                          <span className={`px-1.5 py-0.5 text-[10px] font-medium rounded-full ${
+                            mission.mission.type === 'billable' 
+                              ? 'bg-green-100 text-green-800' 
+                              : 'bg-gray-100 text-gray-800'
+                          }`}>
+                            {mission.mission.type === 'billable' ? 'Facturable' : 'Interne'}
                           </span>
-                        )}
-                        <span className={`px-1.5 py-0.5 text-[10px] font-medium rounded-full ${
-                          mission.mission.type === 'billable' 
-                            ? 'bg-green-100 text-green-800' 
-                            : 'bg-gray-100 text-gray-800'
-                        }`}>
-                          {mission.mission.type === 'billable' ? 'Facturable' : 'Interne'}
-                        </span>
+                        </div>
                       </div>
                     </div>
                   </td>
@@ -750,19 +766,25 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                 <td className="py-1.5 px-2.5 font-medium max-w-[220px]">
                   <div className="flex items-center gap-2">
                     Jours déclarés
-                    <TooltipProvider delayDuration={300}>
-                      <Tooltip defaultOpen={false}>
-                        <TooltipTrigger asChild>
-                          <button type="button" className="cursor-help">
-                            <Info className="h-4 w-4 text-muted-foreground" />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <p>Utilise les jours réels du CRA pour les mois passés, et les jours prévus pour les mois futurs.</p>
-                          <p>Les jours en pipe sont exclus pour les mois passés mais inclus pour les mois futurs.</p>
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
+                    {enableTooltips ? (
+                      <TooltipProvider delayDuration={500}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button type="button" className="cursor-help">
+                              <Info className="h-4 w-4 text-muted-foreground" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            <p>Utilise les jours réels du CRA pour les mois passés, et les jours prévus pour les mois futurs.</p>
+                            <p>Les jours en pipe sont exclus pour les mois passés mais inclus pour les mois futurs.</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    ) : (
+                      <button type="button" className="cursor-help">
+                        <Info className="h-4 w-4 text-muted-foreground" />
+                      </button>
+                    )}
                   </div>
                 </td>
                 <td className="text-right py-1.5 px-2.5">-</td>
