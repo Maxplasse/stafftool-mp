@@ -31,7 +31,7 @@ const months = [
 ];
 
 // Christophe's email for identification
-const CHRISTOPHE_EMAIL = "christophe.pelletier@digilityx.com";
+const ADMIN_EMAILS = ["christophe.pelletier@digilityx.com", "maxime.plasse@digilityx.com"];
 
 export default function Approbation() {
   const [selectedConsultant, setSelectedConsultant] = useState<string | null>(null);
@@ -39,11 +39,11 @@ export default function Approbation() {
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const [selectedTeam, setSelectedTeam] = useState<string | null>(null);
-  const [isChristophe, setIsChristophe] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [teams, setTeams] = useState<any[]>([]);
   const queryClient = useQueryClient();
 
-  // Check if current user is Christophe
+  // Check if current user is an admin (Christophe or Maxime)
   useEffect(() => {
     const checkCurrentUser = async () => {
       const { data: { user } } = await supabase.auth.getUser();
@@ -54,10 +54,10 @@ export default function Approbation() {
           .eq('id', user.id)
           .single();
         
-        if (data?.email === CHRISTOPHE_EMAIL) {
-          setIsChristophe(true);
+        if (data?.email && ADMIN_EMAILS.includes(data.email)) {
+          setIsAdmin(true);
           
-          // Fetch teams for Christophe
+          // Fetch teams for admin users
           const { data: teamsData } = await supabase
             .from('teams')
             .select('id, name')
@@ -87,11 +87,11 @@ export default function Approbation() {
           .eq('id', user.id)
           .single();
         
-        // Different logic for Christophe vs regular managers
+        // Different logic for admins vs regular managers
         let profilesQuery;
         
-        if (currentUserProfile?.email === CHRISTOPHE_EMAIL) {
-          // For Christophe, get all profiles belonging to teams, not just consultants
+        if (ADMIN_EMAILS.includes(currentUserProfile?.email)) {
+          // For admins, get all profiles belonging to teams, not just consultants
           profilesQuery = supabase
             .from('profiles')
             .select('id, full_name, team, departure_date')
@@ -183,7 +183,7 @@ export default function Approbation() {
 
           <div className="flex items-center gap-4">
             {/* Team filter for Christophe */}
-            {isChristophe && (
+            {isAdmin && (
               <Select
                 value={selectedTeam || "all"}
                 onValueChange={(value) => setSelectedTeam(value === "all" ? null : value)}
