@@ -473,7 +473,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
         
         // Calculate inter-contract days
         const intercontractDays = workingDays.map((days, index) => {
-          return Math.max(0, days - totalDaysDeclared[index] - absenceDays[index]);
+          return days - totalDaysDeclared[index] - absenceDays[index];
         });
         
         // Calculate days for staffing rate and billing rate calculation
@@ -606,7 +606,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
         
         // Calculate other metrics based on mission data
         const intercontractDays = workingDays.map((days, index) => {
-          return Math.max(0, days - totalDaysDeclared[index] - absenceDays[index]);
+          return days - totalDaysDeclared[index] - absenceDays[index];
         });
         
         const staffingRate = workingDays.map((days, index) => {
@@ -977,11 +977,35 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                 ))}
               </tr>
               <tr className="border-b hover:bg-gray-50">
-                <td className="py-1.5 px-2.5 font-medium max-w-[220px]">Inter-contrat</td>
+                <td className="py-1.5 px-2.5 font-medium max-w-[220px]">
+                  <div className="flex items-center gap-2">
+                    Inter-contrat
+                    {enableTooltips ? (
+                      <TooltipProvider delayDuration={500}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button type="button" className="cursor-help">
+                              <Info className="h-4 w-4 text-muted-foreground" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            <p>Une valeur négative indique une surcharge de travail (trop de jours planifiés par rapport aux jours ouvrés).</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    ) : (
+                      <button type="button" className="cursor-help">
+                        <Info className="h-4 w-4 text-muted-foreground" />
+                      </button>
+                    )}
+                  </div>
+                </td>
                 <td className="text-right py-1.5 px-2.5">-</td>
                 {metrics.intercontractDays.map((days, i) => (
                   <td key={i} className="text-right py-1 px-2" style={getFutureMonthStyle(i)}>
-                    {days.toFixed(1)}
+                    <span className={days < 0 ? "text-red-600 font-medium bg-red-50 px-1 py-0.5 rounded" : ""}>
+                      {days.toFixed(1)}
+                    </span>
                   </td>
                 ))}
               </tr>
