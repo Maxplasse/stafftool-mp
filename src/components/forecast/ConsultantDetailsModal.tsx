@@ -323,9 +323,13 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
             m.mission.type !== 'billable' && m.mission.type !== 'internal'
           );
           
-          // Group billable missions by client
+          // Further separate billable missions by status
+          const billableSignedMissions = billableMissions.filter(m => m.status !== 'pipeline');
+          const billablePipelineMissions = billableMissions.filter(m => m.status === 'pipeline');
+          
+          // Group billable signed missions by client
           const clientGroups: { [clientName: string]: ExtendedMissionConsultant[] } = {};
-          billableMissions.forEach(mission => {
+          billableSignedMissions.forEach(mission => {
             const clientName = mission.mission.client?.name || 'Sans client';
             if (!clientGroups[clientName]) {
               clientGroups[clientName] = [];
@@ -333,11 +337,26 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
             clientGroups[clientName].push(mission);
           });
           
-          // Flatten grouped billable missions
-          const sortedBillableMissions = Object.keys(clientGroups).sort().flatMap(client => clientGroups[client]);
+          // Group billable pipeline missions by client
+          const pipelineClientGroups: { [clientName: string]: ExtendedMissionConsultant[] } = {};
+          billablePipelineMissions.forEach(mission => {
+            const clientName = mission.mission.client?.name || 'Sans client';
+            if (!pipelineClientGroups[clientName]) {
+              pipelineClientGroups[clientName] = [];
+            }
+            pipelineClientGroups[clientName].push(mission);
+          });
           
-          // Combine all missions in the desired order
-          return [...sortedBillableMissions, ...internalMissions, ...otherMissions];
+          // Flatten grouped billable missions
+          const sortedBillableSignedMissions = Object.keys(clientGroups).sort().flatMap(client => clientGroups[client]);
+          const sortedBillablePipelineMissions = Object.keys(pipelineClientGroups).sort().flatMap(client => pipelineClientGroups[client]);
+          
+          // Combine all missions in the desired order:
+          // 1. Billable signed missions grouped by client
+          // 2. Billable pipeline missions grouped by client
+          // 3. Internal missions
+          // 4. Other missions
+          return [...sortedBillableSignedMissions, ...sortedBillablePipelineMissions, ...internalMissions, ...otherMissions];
         })();
 
         // Get unique missions (already grouped by mission ID in sortedMissions)
@@ -438,79 +457,84 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
           return Math.max(0, days - totalDaysDeclared[index] - absenceDays[index]);
         });
         
-        // Calculate staffing rate (production rate)
-        const staffingRate = workingDays.map((days, index) => {
-          // Adjust working days by subtracting absence days
-          const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+        // Calculate days for staffing rate and billing rate calculation
+        const adjustedTotalDays = workingDays.map((days, index) => {
+          return Math.max(0, days - absenceDays[index]);
+        });
+        
+        // For staffing rate: Use signed missions for past months, include pipeline for future
+        const staffingRate = adjustedTotalDays.map((adjustedDays, index) => {
+          const isPastMonthValue = isPastMonth(index);
+          const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
           
-          // Check if this is the current month or a future month
-          const isCurrentOrFutureMonth = (() => {
-            const currentDate = new Date();
-            return year === currentDate.getFullYear() && index >= currentDate.getMonth() ||
-                  year > currentDate.getFullYear();
-          })();
-
-          // Calculate days to use for the staffing rate
-          let daysToUse = totalDaysDeclared[index];
+          let daysToUse = 0;
           
-          // For current and future months, exclude days from pipeline missions
-          if (isCurrentOrFutureMonth) {
-            const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-            const pipelineDays = uniqueMissions
-              .filter(mission => mission.status === 'pipeline')
+          if (isPastMonthValue && totalDaysDeclaredFromCra[index] > 0) {
+            // For past months with CRA data, use reported days
+            daysToUse = totalDaysDeclaredFromCra[index];
+          } else if (isPastMonthValue) {
+            // For past months without CRA data, use only non-pipeline mission days
+            daysToUse = uniqueMissions
+              .filter(mission => mission.status !== 'pipeline')
               .reduce((total, mission) => {
                 const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
                 return total + days;
               }, 0);
-            
-            daysToUse = Math.max(0, daysToUse - pipelineDays);
+          } else {
+            // For future months, include all missions including pipeline
+            daysToUse = uniqueMissions.reduce((total, mission) => {
+              const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+              return total + days;
+            }, 0);
           }
           
-          return adjustedWorkingDays > 0 ? (daysToUse / adjustedWorkingDays) * 100 : 0;
+          return adjustedDays > 0 ? (daysToUse / adjustedDays) * 100 : 0;
         });
         
-        // Calculate billing rate (excluding pipeline)
-        const billingRateWithoutPipe = workingDays.map((days, index) => {
-          const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+        // For billing rate without pipeline: only use non-pipeline billable missions
+        const billingRateWithoutPipe = adjustedTotalDays.map((adjustedDays, index) => {
+          const isPastMonthValue = isPastMonth(index);
+          const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
           
-          // For past months with CRA data, use billable days from CRA
-          // For future months, use mission allocation data
-          const daysToUse = isPastMonth(index) && billableDaysFromCra[index] > 0 
-            ? billableDaysFromCra[index] 
-            : totalDaysBilled[index];
-            
-          return adjustedWorkingDays > 0 ? (daysToUse / adjustedWorkingDays) * 100 : 0;
-        });
-        
-        // Calculate billing rate (including pipeline but excluding internal pipeline)
-        const billingRateWithPipe = workingDays.map((days, index) => {
-          const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+          let daysToUse = 0;
           
-          // Check if this is the current month or a future month
-          const isCurrentOrFutureMonth = (() => {
-            const currentDate = new Date();
-            return year === currentDate.getFullYear() && index >= currentDate.getMonth() ||
-                  year > currentDate.getFullYear();
-          })();
-          
-          // For past months, use billable days from CRA
-          // For current and future months, use correctly filtered billable mission data
-          let daysToUse;
-          if (isPastMonth(index) && !isCurrentOrFutureMonth) {
-            // For past months, always use the same value as billingRateWithoutPipe
-            daysToUse = billableDaysFromCra[index] > 0 ? billableDaysFromCra[index] : totalDaysBilled[index];
+          if (isPastMonthValue && billableDaysFromCra) {
+            // Use billable days from CRA for past months
+            daysToUse = billableDaysFromCra[index];
           } else {
-            // For current and future months, use billable days including pipeline missions
+            // Otherwise use mission allocation data for billable non-pipeline missions
+            daysToUse = uniqueMissions
+              .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
+              .reduce((total, mission) => {
+                const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+                return total + days;
+              }, 0);
+          }
+          
+          return adjustedDays > 0 ? (daysToUse / adjustedDays) * 100 : 0;
+        });
+        
+        // For billing rate with pipeline: include pipeline for future months only
+        const billingRateWithPipe = adjustedTotalDays.map((adjustedDays, index) => {
+          const isPastMonthValue = isPastMonth(index);
+          const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+          
+          let daysToUse = 0;
+          
+          if (isPastMonthValue && billableDaysFromCra) {
+            // For past months, use reported billable days (no pipeline)
+            daysToUse = billableDaysFromCra[index];
+          } else {
+            // For future months, include all billable missions (both normal and pipeline)
             daysToUse = uniqueMissions
               .filter(mission => mission.mission.type === 'billable')
               .reduce((total, mission) => {
-                const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
                 const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
                 return total + days;
               }, 0);
           }
           
-          return adjustedWorkingDays > 0 ? (daysToUse / adjustedWorkingDays) * 100 : 0;
+          return adjustedDays > 0 ? (daysToUse / adjustedDays) * 100 : 0;
         });
         
         setMetrics({
@@ -644,9 +668,13 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
       m.mission.type !== 'billable' && m.mission.type !== 'internal'
     );
     
-    // Group billable missions by client
+    // Further separate billable missions by status
+    const billableSignedMissions = billableMissions.filter(m => m.status !== 'pipeline');
+    const billablePipelineMissions = billableMissions.filter(m => m.status === 'pipeline');
+    
+    // Group billable signed missions by client
     const clientGroups: { [clientName: string]: ExtendedMissionConsultant[] } = {};
-    billableMissions.forEach(mission => {
+    billableSignedMissions.forEach(mission => {
       const clientName = mission.mission.client?.name || 'Sans client';
       if (!clientGroups[clientName]) {
         clientGroups[clientName] = [];
@@ -654,11 +682,26 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
       clientGroups[clientName].push(mission);
     });
     
-    // Flatten grouped billable missions
-    const sortedBillableMissions = Object.keys(clientGroups).sort().flatMap(client => clientGroups[client]);
+    // Group billable pipeline missions by client
+    const pipelineClientGroups: { [clientName: string]: ExtendedMissionConsultant[] } = {};
+    billablePipelineMissions.forEach(mission => {
+      const clientName = mission.mission.client?.name || 'Sans client';
+      if (!pipelineClientGroups[clientName]) {
+        pipelineClientGroups[clientName] = [];
+      }
+      pipelineClientGroups[clientName].push(mission);
+    });
     
-    // Combine all missions in the desired order
-    return [...sortedBillableMissions, ...internalMissions, ...otherMissions];
+    // Flatten grouped billable missions
+    const sortedBillableSignedMissions = Object.keys(clientGroups).sort().flatMap(client => clientGroups[client]);
+    const sortedBillablePipelineMissions = Object.keys(pipelineClientGroups).sort().flatMap(client => pipelineClientGroups[client]);
+    
+    // Combine all missions in the desired order:
+    // 1. Billable signed missions grouped by client
+    // 2. Billable pipeline missions grouped by client
+    // 3. Internal missions
+    // 4. Other missions
+    return [...sortedBillableSignedMissions, ...sortedBillablePipelineMissions, ...internalMissions, ...otherMissions];
   })();
 
   return (
@@ -668,6 +711,20 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
           <DialogTitle className="text-xl">
             Détails - {consultant.full_name}
           </DialogTitle>
+          <div className="flex flex-wrap gap-3 mt-2 text-xs">
+            <div className="flex items-center gap-1">
+              <span className="w-5 h-5 inline-flex items-center justify-center bg-purple-50 border border-purple-200 rounded-sm text-purple-600 text-[10px]">XX</span>
+              <span>Pipeline</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <span className="w-5 h-5 inline-flex items-center justify-center bg-blue-100 border border-blue-200 rounded-sm text-[10px]">XX</span>
+              <span>Données CRA</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <span className="w-5 h-5 inline-flex items-center justify-center border border-gray-200 rounded-sm text-[10px]">XX</span>
+              <span>Jours prévus</span>
+            </div>
+          </div>
         </DialogHeader>
         
         <div className="mt-4 max-h-[70vh] overflow-x-auto overflow-y-auto">
@@ -692,10 +749,19 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                   </td>
                 ))}
               </tr>
-              {sortedMissions.map((mission: ExtendedMissionConsultant) => (
+              {sortedMissions.map((mission: ExtendedMissionConsultant) => {
+                // Find any pipeline mission that matches this mission's ID
+                const pipelineMission = mission.status !== 'pipeline' 
+                  ? consultant.missions.find(m => 
+                      m.mission.id === mission.mission.id && 
+                      m.status === 'pipeline'
+                    )
+                  : undefined;
+                
+                return (
                 <tr 
                   key={mission.id} 
-                  className={`border-b hover:bg-gray-50 ${mission.status === 'pipeline' ? 'bg-blue-50' : ''}`}
+                  className={`border-b hover:bg-gray-50 ${mission.status === 'pipeline' ? 'bg-purple-50' : ''}`}
                 >
                   <td className="py-1.5 px-2.5 max-w-[220px] break-words">
                     <div className="flex flex-col gap-1">
@@ -703,7 +769,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                         <span className="truncate max-w-[160px]" title={mission.mission.label}>{mission.mission.label}</span>
                         <div className="flex gap-1 whitespace-nowrap">
                           {mission.status === 'pipeline' && (
-                            <span className="px-1.5 py-0.5 text-[10px] font-medium rounded-full bg-blue-100 text-blue-800">
+                            <span className="px-1.5 py-0.5 text-[10px] font-medium rounded-full bg-purple-100 text-purple-800">
                               Pipeline
                             </span>
                           )}
@@ -741,21 +807,39 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                     // Determine if this cell shows CRA data (past month, non-pipeline, has CRA data)
                     const isCraData = isPastMonthValue && hasCraData && mission.status !== 'pipeline';
                     
+                    // Get pipeline days for this mission if it exists
+                    let pipelineDays = 0;
+                    if (pipelineMission) {
+                      pipelineDays = pipelineMission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+                    }
+                    
                     return (
                       <td key={monthStr} className={`text-right py-1 px-2`} style={getFutureMonthStyle(index)}>
-                        {displayDays ? (
-                          <span 
-                            className={isCraData ? "bg-blue-100 px-1 py-0.5 rounded" : ""}
-                            title={isCraData ? "Jours issus du CRA" : undefined}
-                          >
-                            {displayDays}
-                          </span>
+                        {displayDays || pipelineDays ? (
+                          <div className="flex justify-end items-center gap-1">
+                            {displayDays > 0 && (
+                              <span 
+                                className={mission.status === 'pipeline' ? "text-purple-600 bg-purple-50 px-1 py-0.5 rounded" : isCraData ? "bg-blue-100 px-1 py-0.5 rounded" : ""}
+                                title={isCraData ? "Jours issus du CRA" : mission.status === 'pipeline' ? "Pipeline" : undefined}
+                              >
+                                {displayDays}
+                              </span>
+                            )}
+                            {pipelineDays > 0 && (
+                              <span 
+                                className="text-purple-600 bg-purple-50 px-1 py-0.5 rounded"
+                                title="Pipeline"
+                              >
+                                {pipelineDays}
+                              </span>
+                            )}
+                          </div>
                         ) : '-'}
                       </td>
                     );
                   })}
                 </tr>
-              ))}
+              )})}
               
               {/* Metrics section with separator */}
               <tr className="border-b bg-blue-100">

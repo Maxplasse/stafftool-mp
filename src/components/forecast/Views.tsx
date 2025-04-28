@@ -458,17 +458,17 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
         {sortedMissions.map(mission => {
           const isPipeline = mission.status === 'pipeline';
           return (
-            <tr key={mission.id} className={`border-b ${isPipeline ? 'bg-blue-50' : ''}`}>
+            <tr key={mission.id} className={`border-b ${isPipeline ? 'bg-purple-50' : ''}`}>
               <td className="py-1.5 px-2.5 max-w-[220px] break-words">
                 <div className="flex flex-col gap-1">
                   <span>{mission.mission.label}</span>
                   <div className="flex gap-1 mt-0.5">
                     {isPipeline && (
-                      <span className="px-1.5 py-0.5 text-[10px] font-medium rounded-full bg-blue-100 text-blue-800">
+                      <span className="px-2 py-1 text-xs font-medium rounded-md bg-purple-100 text-purple-800">
                         Pipeline
                       </span>
                     )}
-                    <span className={`px-1.5 py-0.5 text-[10px] font-medium rounded-full ${
+                    <span className={`px-2 py-1 text-xs font-medium rounded-md ${
                       mission.mission.type === 'billable' 
                         ? 'bg-green-100 text-green-800' 
                         : 'bg-gray-100 text-gray-800'
@@ -486,9 +486,10 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
                 // Determine if this is a past month (CRA data would be used)
                 const isPastMonthValue = isPastMonth(index);
                 const isCraData = isPastMonthValue && !mission.status?.includes('pipeline');
+                const textColorClass = isPipeline ? 'text-purple-700' : '';
                 
                 return (
-                  <td key={monthStr} className="text-right py-1.5 px-2.5">
+                  <td key={monthStr} className={`text-right py-1.5 px-2.5 ${textColorClass}`}>
                     {days ? (
                       <span 
                         className={isCraData ? 'bg-blue-100 rounded px-1 py-0.5 cursor-help' : ''}
@@ -851,9 +852,13 @@ export function PersonalForecastView({ data, year, isLoading, error }: ForecastV
   const billableMissions = missions.filter(m => m.mission.type === 'billable');
   const internalMissions = missions.filter(m => m.mission.type !== 'billable');
   
-  // Group billable missions by client
+  // Further separate billable missions by status
+  const billableSignedMissions = billableMissions.filter(m => m.status !== 'pipeline');
+  const billablePipelineMissions = billableMissions.filter(m => m.status === 'pipeline');
+  
+  // Group billable signed missions by client
   const clientGroups: Record<string, MissionConsultant[]> = {};
-  billableMissions.forEach(mission => {
+  billableSignedMissions.forEach(mission => {
     const clientName = mission.mission.client?.name || 'Sans client';
     if (!clientGroups[clientName]) {
       clientGroups[clientName] = [];
@@ -861,11 +866,25 @@ export function PersonalForecastView({ data, year, isLoading, error }: ForecastV
     clientGroups[clientName].push(mission);
   });
   
-  // Flatten grouped billable missions
-  const sortedBillableMissions = Object.keys(clientGroups).sort().flatMap(client => clientGroups[client]);
+  // Group billable pipeline missions by client
+  const pipelineClientGroups: Record<string, MissionConsultant[]> = {};
+  billablePipelineMissions.forEach(mission => {
+    const clientName = mission.mission.client?.name || 'Sans client';
+    if (!pipelineClientGroups[clientName]) {
+      pipelineClientGroups[clientName] = [];
+    }
+    pipelineClientGroups[clientName].push(mission);
+  });
   
-  // Combine all missions in the desired order
-  const sortedMissions = [...sortedBillableMissions, ...internalMissions];
+  // Flatten grouped billable missions
+  const sortedBillableSignedMissions = Object.keys(clientGroups).sort().flatMap(client => clientGroups[client]);
+  const sortedBillablePipelineMissions = Object.keys(pipelineClientGroups).sort().flatMap(client => pipelineClientGroups[client]);
+  
+  // Combine all missions in the desired order:
+  // 1. Billable signed missions grouped by client
+  // 2. Billable pipeline missions grouped by client
+  // 3. Internal missions
+  const sortedMissions = [...sortedBillableSignedMissions, ...sortedBillablePipelineMissions, ...internalMissions];
   
   // Enhance missions with CRA data for past months
   const enhancedMissions = sortedMissions.map(mission => {
