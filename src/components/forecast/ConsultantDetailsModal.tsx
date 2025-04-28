@@ -722,7 +722,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
             </div>
             <div className="flex items-center gap-1">
               <span className="w-5 h-5 inline-flex items-center justify-center border border-gray-200 rounded-sm text-[10px]">XX</span>
-              <span>Jours prévus</span>
+              <span>Jours prévus signés</span>
             </div>
           </div>
         </DialogHeader>
@@ -801,8 +801,8 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                     const isPastMonthValue = isPastMonth(index);
                     
                     if (mission.status === 'pipeline' && hasSignedMissionWithSameId) {
-                      // For pipeline missions that have a signed counterpart, don't show them as pipeline
-                      displayDays = 0;
+                      // For pipeline missions that have a signed counterpart, still show pipeline days
+                      displayDays = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
                     } else if (mission.status === 'pipeline') {
                       // For pipeline missions without a signed counterpart, show allocated days
                       displayDays = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
@@ -829,8 +829,8 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                           <div className="flex justify-end items-center gap-1">
                             {displayDays > 0 && (
                               <span 
-                                className={mission.status === 'pipeline' && !hasSignedMissionWithSameId ? "text-purple-600 bg-purple-50 px-1 py-0.5 rounded" : isCraData ? "bg-blue-100 px-1 py-0.5 rounded" : ""}
-                                title={isCraData ? "Jours issus du CRA" : mission.status === 'pipeline' && !hasSignedMissionWithSameId ? "Pipeline" : undefined}
+                                className={mission.status === 'pipeline' ? "text-purple-600 bg-purple-50 px-1 py-0.5 rounded" : isCraData ? "bg-blue-100 px-1 py-0.5 rounded" : ""}
+                                title={isCraData ? "Jours issus du CRA" : mission.status === 'pipeline' ? "Pipeline" : undefined}
                               >
                                 {displayDays}
                               </span>
