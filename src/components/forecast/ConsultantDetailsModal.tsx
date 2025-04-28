@@ -765,17 +765,22 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                     )
                   : undefined;
                 
+                // Don't render pipeline missions that have signed counterparts - instead show pipeline days on the signed mission
+                if (mission.status === 'pipeline' && hasSignedMissionWithSameId) {
+                  return null;
+                }
+                
                 return (
                 <tr 
                   key={mission.id} 
-                  className={`border-b hover:bg-gray-50 ${mission.status === 'pipeline' && !hasSignedMissionWithSameId ? 'bg-purple-50' : ''}`}
+                  className={`border-b hover:bg-gray-50 ${mission.status === 'pipeline' ? 'bg-purple-50' : ''}`}
                 >
                   <td className="py-1.5 px-2.5 max-w-[220px] break-words">
                     <div className="flex flex-col gap-1">
                       <div className="flex items-center gap-1">
                         <span className="truncate max-w-[160px]" title={mission.mission.label}>{mission.mission.label}</span>
                         <div className="flex gap-1 whitespace-nowrap">
-                          {mission.status === 'pipeline' && !hasSignedMissionWithSameId && (
+                          {mission.status === 'pipeline' && (
                             <span className="px-1.5 py-0.5 text-[10px] font-medium rounded-full bg-purple-100 text-purple-800">
                               Pipeline
                             </span>
@@ -800,11 +805,8 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                     const hasCraData = mission.mission?.id && reportedDays[mission.mission.id] && reportedDays[mission.mission.id][index] > 0;
                     const isPastMonthValue = isPastMonth(index);
                     
-                    if (mission.status === 'pipeline' && hasSignedMissionWithSameId) {
-                      // For pipeline missions that have a signed counterpart, still show pipeline days
-                      displayDays = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
-                    } else if (mission.status === 'pipeline') {
-                      // For pipeline missions without a signed counterpart, show allocated days
+                    if (mission.status === 'pipeline') {
+                      // For pipeline missions, show allocated days
                       displayDays = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
                     } else if (isPastMonthValue && hasCraData) {
                       // For past months of non-pipeline missions, use actual reported days from CRA
@@ -825,12 +827,12 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                     
                     return (
                       <td key={monthStr} className={`text-right py-1 px-2`} style={getFutureMonthStyle(index)}>
-                        {displayDays || pipelineDays ? (
+                        {displayDays > 0 || pipelineDays > 0 ? (
                           <div className="flex justify-end items-center gap-1">
                             {displayDays > 0 && (
                               <span 
                                 className={mission.status === 'pipeline' ? "text-purple-600 bg-purple-50 px-1 py-0.5 rounded" : isCraData ? "bg-blue-100 px-1 py-0.5 rounded" : ""}
-                                title={isCraData ? "Jours issus du CRA" : mission.status === 'pipeline' ? "Pipeline" : undefined}
+                                title={isCraData ? "Jours issus du CRA" : mission.status === 'pipeline' ? "Pipeline" : "Jours prévus"}
                               >
                                 {displayDays}
                               </span>
