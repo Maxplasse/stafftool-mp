@@ -1,4 +1,11 @@
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
@@ -8,7 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Info, DollarSign, Users, ChevronDown, ChevronRight, Plus, X, Trash2, TrendingUp, MessageSquare, Star, Loader2, FileIcon, ExternalLink, Paperclip, ChevronsUpDown, CheckIcon, CreditCard } from "lucide-react";
+import { Info, DollarSign, Users, ChevronDown, ChevronRight, Plus, X, Trash2, TrendingUp, MessageSquare, Star, Loader2, FileIcon, ExternalLink, Paperclip, ChevronsUpDown, CheckIcon, CreditCard, Pencil } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -220,9 +227,9 @@ export function MissionDetailsDialog({
   const [openNewCostDialog, setOpenNewCostDialog] = useState(false);
   const [newCost, setNewCost] = useState({
     label: '',
+    type: 'Sous-traitant' as 'Sous-traitant' | 'Licenses' | 'Autre',
     amount: 0,
     amount_refacture: 0,
-    type: 'Sous-traitant' as 'Sous-traitant' | 'Outils' | 'Média / Ads'
   });
   const [openTab, setOpenTab] = useState<string>("info");
   // Add state for confirmation dialogs
@@ -239,6 +246,16 @@ export function MissionDetailsDialog({
   // Add refs for dropdown containers
   const responsableDropdownRef = useRef<HTMLDivElement>(null);
   const managerDropdownRef = useRef<HTMLDivElement>(null);
+
+  // Add state for editing costs
+  const [editCost, setEditCost] = useState({
+    id: '',
+    label: '',
+    type: 'Sous-traitant' as 'Sous-traitant' | 'Licenses' | 'Autre',
+    amount: 0,
+    amount_refacture: 0,
+  });
+  const [openEditCostDialog, setOpenEditCostDialog] = useState(false);
 
   // Add useEffect for click outside handler
   useEffect(() => {
@@ -2719,6 +2736,41 @@ export function MissionDetailsDialog({
     );
   }
 
+  // Function to handle editing a refacturable cost
+  const handleUpdateRefacturableCost = async () => {
+    try {
+      const { error } = await supabase
+        .from('couts_refacturables')
+        .update({
+          label: editCost.label,
+          amount: editCost.amount,
+          amount_refacture: editCost.amount_refacture,
+          type: editCost.type
+        })
+        .eq('id', editCost.id);
+
+      if (error) throw error;
+
+      toast({
+        title: "Coût refacturable modifié",
+        description: "Le coût a été modifié avec succès"
+      });
+
+      // Close dialog
+      setOpenEditCostDialog(false);
+      
+      // Refresh data
+      queryClient.invalidateQueries({ queryKey: ['couts-refacturables', mission.id] });
+    } catch (error) {
+      console.error('Error updating refacturable cost:', error);
+      toast({
+        title: "Erreur",
+        description: "Une erreur est survenue lors de la modification du coût",
+        variant: "destructive"
+      });
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
@@ -3078,14 +3130,33 @@ export function MissionDetailsDialog({
                                   <TableCell className="text-right">{`€${(cost.amount_refacture - cost.amount).toLocaleString()}`}</TableCell>
                                   {canEdit && (
                                     <TableCell>
-                                      <Button 
-                                        variant="ghost" 
-                                        size="icon" 
-                                        className="h-7 w-7"
-                                        onClick={() => handleDeleteRefacturableCost(cost.id)}
-                                      >
-                                        <Trash2 className="h-4 w-4 text-destructive" />
-                                      </Button>
+                                      <div className="flex items-center justify-end space-x-1">
+                                        <Button 
+                                          variant="ghost" 
+                                          size="icon" 
+                                          className="h-7 w-7"
+                                          onClick={() => {
+                                            setEditCost({
+                                              id: cost.id,
+                                              label: cost.label,
+                                              type: cost.type as 'Sous-traitant' | 'Licenses' | 'Autre',
+                                              amount: cost.amount,
+                                              amount_refacture: cost.amount_refacture
+                                            });
+                                            setOpenEditCostDialog(true);
+                                          }}
+                                        >
+                                          <Pencil className="h-4 w-4 text-muted-foreground" />
+                                        </Button>
+                                        <Button 
+                                          variant="ghost" 
+                                          size="icon" 
+                                          className="h-7 w-7"
+                                          onClick={() => handleDeleteRefacturableCost(cost.id)}
+                                        >
+                                          <Trash2 className="h-4 w-4 text-destructive" />
+                                        </Button>
+                                      </div>
                                     </TableCell>
                                   )}
                                 </TableRow>
@@ -3382,7 +3453,7 @@ export function MissionDetailsDialog({
               <Label htmlFor="cost-type">Type</Label>
               <Select
                 value={newCost.type}
-                onValueChange={(value: 'Sous-traitant' | 'Outils' | 'Média / Ads') => 
+                onValueChange={(value: 'Sous-traitant' | 'Licenses' | 'Autre') => 
                   setNewCost(prev => ({ ...prev, type: value }))
                 }
               >
@@ -3391,8 +3462,8 @@ export function MissionDetailsDialog({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Sous-traitant">Sous-traitant</SelectItem>
-                  <SelectItem value="Outils">Outils</SelectItem>
-                  <SelectItem value="Média / Ads">Média / Ads</SelectItem>
+                  <SelectItem value="Licenses">Licenses</SelectItem>
+                  <SelectItem value="Autre">Autre</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -3432,6 +3503,82 @@ export function MissionDetailsDialog({
             </Button>
             <Button onClick={handleCreateRefacturableCost}>
               Créer
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add the edit dialog after the new cost dialog */}
+      <Dialog open={openEditCostDialog} onOpenChange={setOpenEditCostDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Modifier un coût refacturable</DialogTitle>
+            <DialogDescription>
+              Modifiez les détails du coût refacturable.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="edit-cost-label">Libellé</Label>
+              <Input
+                id="edit-cost-label"
+                value={editCost.label}
+                onChange={(e) => setEditCost(prev => ({ ...prev, label: e.target.value }))}
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="edit-cost-type">Type</Label>
+              <Select value={editCost.type} onValueChange={(value: 'Sous-traitant' | 'Licenses' | 'Autre') => {
+                setEditCost(prev => ({ ...prev, type: value }));
+              }}>
+                <SelectTrigger id="edit-cost-type">
+                  <SelectValue placeholder="Sélectionner un type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Sous-traitant">Sous-traitant</SelectItem>
+                  <SelectItem value="Licenses">Licenses</SelectItem>
+                  <SelectItem value="Autre">Autre</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-cost-amount">Montant (€)</Label>
+                <Input
+                  id="edit-cost-amount"
+                  type="number"
+                  value={editCost.amount}
+                  onChange={(e) => setEditCost(prev => ({ 
+                    ...prev, 
+                    amount: parseFloat(e.target.value) || 0 
+                  }))}
+                />
+              </div>
+              
+              <div className="space-y-2">
+                <Label htmlFor="edit-cost-refactured">Montant refacturé (€)</Label>
+                <Input
+                  id="edit-cost-refactured"
+                  type="number"
+                  value={editCost.amount_refacture}
+                  onChange={(e) => setEditCost(prev => ({ 
+                    ...prev, 
+                    amount_refacture: parseFloat(e.target.value) || 0
+                  }))}
+                />
+              </div>
+            </div>
+          </div>
+          
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setOpenEditCostDialog(false)}>
+              Annuler
+            </Button>
+            <Button onClick={handleUpdateRefacturableCost}>
+              Modifier
             </Button>
           </div>
         </DialogContent>
