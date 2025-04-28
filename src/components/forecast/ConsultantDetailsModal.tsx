@@ -10,6 +10,9 @@ import { Info } from "lucide-react";
 // Extended interface to ensure status is one of our specific types
 interface ExtendedMissionConsultant extends Omit<MissionConsultant, 'status'> {
   status?: 'pipeline' | 'signed' | 'completed';
+  // Add properties for storing pipeline information
+  pipelineId?: string;
+  pipelineDays?: { month: string; days: number }[];
 }
 
 interface ConsultantDetailsModalProps {
@@ -299,8 +302,24 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
           const mergedMissions: ExtendedMissionConsultant[] = Object.entries(missionGroups).map(([missionId, missions]) => {
             if (missions.length === 1) return missions[0]; // No need to merge if there's only one
             
-            // Create a copy of the first mission as the base
-            const mergedMission = { ...missions[0] };
+            // Check if we have both signed and pipeline missions for the same mission ID
+            const signedMission = missions.find(m => m.status !== 'pipeline');
+            const pipelineMission = missions.find(m => m.status === 'pipeline');
+            
+            // If we have both, use signed as base and add pipeline data
+            if (signedMission && pipelineMission) {
+              // Create a deep copy of the signed mission
+              const mergedMission = JSON.parse(JSON.stringify(signedMission));
+              
+              // Add pipeline data
+              mergedMission.pipelineId = pipelineMission.id;
+              mergedMission.pipelineDays = JSON.parse(JSON.stringify(pipelineMission.monthly_days));
+              
+              return mergedMission;
+            }
+            
+            // If we have multiple missions but not both types, just merge them
+            const mergedMission = JSON.parse(JSON.stringify(missions[0]));
             
             // Sum the days in monthly_days across all missions with the same mission ID
             mergedMission.monthly_days = missions[0].monthly_days.map(md => {
@@ -644,8 +663,24 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
     const mergedMissions: ExtendedMissionConsultant[] = Object.entries(missionGroups).map(([missionId, missions]) => {
       if (missions.length === 1) return missions[0]; // No need to merge if there's only one
       
-      // Create a copy of the first mission as the base
-      const mergedMission = { ...missions[0] };
+      // Check if we have both signed and pipeline missions for the same mission ID
+      const signedMission = missions.find(m => m.status !== 'pipeline');
+      const pipelineMission = missions.find(m => m.status === 'pipeline');
+      
+      // If we have both, use signed as base and add pipeline data
+      if (signedMission && pipelineMission) {
+        // Create a deep copy of the signed mission
+        const mergedMission = JSON.parse(JSON.stringify(signedMission));
+        
+        // Add pipeline data
+        mergedMission.pipelineId = pipelineMission.id;
+        mergedMission.pipelineDays = JSON.parse(JSON.stringify(pipelineMission.monthly_days));
+        
+        return mergedMission;
+      }
+      
+      // If we have multiple missions but not both types, just merge them
+      const mergedMission = JSON.parse(JSON.stringify(missions[0]));
       
       // Sum the days in monthly_days across all missions with the same mission ID
       mergedMission.monthly_days = missions[0].monthly_days.map(md => {
@@ -799,30 +834,29 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                   <td className="text-right py-1.5 px-2.5">{mission.mission.tjm}€</td>
                   {months.map((_, index) => {
                     const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-                    // For pipeline missions, never use CRA data, always use allocation
-                    // For non-pipeline missions, use reported days for past months if available, otherwise use allocation
-                    let displayDays;
-                    const hasCraData = mission.mission?.id && reportedDays[mission.mission.id] && reportedDays[mission.mission.id][index] > 0;
-                    const isPastMonthValue = isPastMonth(index);
                     
-                    if (mission.status === 'pipeline') {
-                      // For pipeline missions, show allocated days
-                      displayDays = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
-                    } else if (isPastMonthValue && hasCraData) {
-                      // For past months of non-pipeline missions, use actual reported days from CRA
-                      displayDays = reportedDays[mission.mission.id][index];
-                    } else {
-                      // For future months, use mission allocations
-                      displayDays = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+                    // Get allocated days from the mission
+                    const allocatedDays = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+                    
+                    // Get pipeline days if available (from pipelineDays if it's a merged mission)
+                    let pipelineDays = 0;
+                    if (mission.pipelineDays) {
+                      pipelineDays = mission.pipelineDays.find(md => md.month === monthStr)?.days || 0;
                     }
                     
-                    // Determine if this cell shows CRA data (past month, non-pipeline, has CRA data)
+                    // For CRA data display
+                    const hasCraData = mission.mission?.id && reportedDays[mission.mission.id] && reportedDays[mission.mission.id][index] > 0;
+                    const isPastMonthValue = isPastMonth(index);
                     const isCraData = isPastMonthValue && hasCraData && mission.status !== 'pipeline';
                     
-                    // Get pipeline days for this mission if it exists
-                    let pipelineDays = 0;
-                    if (pipelineMission) {
-                      pipelineDays = pipelineMission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+                    // Determine what to display based on mission type and CRA data
+                    let displayDays = allocatedDays;
+                    if (mission.status === 'pipeline') {
+                      // For pipeline missions, always use allocation
+                      displayDays = allocatedDays;
+                    } else if (isPastMonthValue && hasCraData) {
+                      // For past months with CRA data, use reported days
+                      displayDays = reportedDays[mission.mission.id][index];
                     }
                     
                     return (
