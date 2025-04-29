@@ -192,10 +192,20 @@ export function Sidebar() {
                   )}
                 >
                   <item.icon className="h-4 w-4" />
-                  {!isCollapsed && <span>{item.title}</span>}
+                  {!isCollapsed && (
+                    <div className="flex items-center">
+                      <span>{item.title}</span>
+                      {/* Notification Badge */}
+                      {isApprobation && hasNotifications && (
+                        <span className="ml-2 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-[10px] font-medium text-white">
+                          {totalNotifications}
+                        </span>
+                      )}
+                    </div>
+                  )}
                   
-                  {/* Notification Badge */}
-                  {hasNotifications && (
+                  {/* Notification Badge for collapsed sidebar */}
+                  {isCollapsed && hasNotifications && (
                     <span className="absolute top-0 right-0 -mt-1 -mr-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-[10px] font-medium text-white">
                       {totalNotifications}
                     </span>
