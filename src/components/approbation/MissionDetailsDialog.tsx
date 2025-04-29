@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
+import { useNotifications } from "@/contexts/NotificationContext";
 
 interface Mission {
   id: string;
@@ -79,6 +80,7 @@ export function MissionDetailsDialog({
   const [isValidating, setIsValidating] = useState(false);
   const [isRejecting, setIsRejecting] = useState(false);
   const [optimisticStatus, setOptimisticStatus] = useState<string | null>(null);
+  const { refreshNotifications } = useNotifications();
 
   // Add a query to get CRA status
   const { data: craStatus } = useQuery({
@@ -214,6 +216,9 @@ export function MissionDetailsDialog({
       await queryClient.invalidateQueries({ queryKey: ['mission-details'] });
       await queryClient.invalidateQueries({ queryKey: ['managed-consultants'] });
       
+      // Refresh notifications to update the count
+      await refreshNotifications();
+      
       // Call the validation complete callback if provided
       onValidationComplete?.();
       
@@ -323,6 +328,9 @@ export function MissionDetailsDialog({
       await queryClient.invalidateQueries({ queryKey: ['cra-status'] });
       await queryClient.invalidateQueries({ queryKey: ['mission-details'] });
       await queryClient.invalidateQueries({ queryKey: ['managed-consultants'] });
+      
+      // Refresh notifications to update the count
+      await refreshNotifications();
       
       // Call the validation complete callback if provided
       onValidationComplete?.();

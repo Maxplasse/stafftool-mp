@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
+import { useNotifications } from "@/contexts/NotificationContext";
 
 interface CRAApprovalDialogProps {
   open: boolean;
@@ -39,6 +40,7 @@ export function CRAApprovalDialog({
 }: CRAApprovalDialogProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { refreshNotifications } = useNotifications();
 
   // Get profile details
   const { data: profile } = useQuery({
@@ -107,6 +109,8 @@ export function CRAApprovalDialog({
       });
 
       await queryClient.invalidateQueries({ queryKey: ['cras-status'] });
+      // Refresh notification counts
+      await refreshNotifications();
       onOpenChange(false);
     } catch (error) {
       console.error('Error validating CRAs:', error);
@@ -146,6 +150,8 @@ export function CRAApprovalDialog({
       });
 
       await queryClient.invalidateQueries({ queryKey: ['cras-status'] });
+      // Refresh notification counts
+      await refreshNotifications();
       onOpenChange(false);
     } catch (error) {
       console.error('Error rejecting CRAs:', error);

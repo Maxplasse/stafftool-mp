@@ -13,49 +13,60 @@ import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AbsenceType } from "@/lib/types/absence";
+import { useNotifications } from "@/contexts/NotificationContext";
+import { useMemo, useCallback } from "react";
 
 interface AbsenceApprobationProps {
   selectedYear: number;
+  forceRefreshNotifications: () => Promise<void>;
 }
 
-const AbsenceApprobation = ({ selectedYear }: AbsenceApprobationProps) => {
-  console.log("AbsenceApprobation component mounted");
+const AbsenceApprobation = ({ selectedYear, forceRefreshNotifications }: AbsenceApprobationProps) => {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const { refreshNotifications } = useNotifications();
+
+  // Memoize the query function to prevent unnecessary re-renders
+  const fetchAbsences = useCallback(async () => {
+    // First get current user's managed profiles
+    const { data: { user } } = await supabase.auth.getUser();
+    const { data: currentUserProfile } = await supabase
+      .from('profiles')
+      .select('managed')
+      .eq('id', user?.id)
+      .single();
+
+    if (!currentUserProfile?.managed?.length) return [];
+
+    // Get absences for the entire year for managed profiles
+    const startOfYear = `${selectedYear}-01-01`;
+    const endOfYear = `${selectedYear}-12-31`;
+
+    const { data } = await supabase
+      .from('absences')
+      .select(`
+        *,
+        profiles (
+          full_name
+        )
+      `)
+      .in('user_id', currentUserProfile.managed)
+      .gte('start_date', startOfYear)
+      .lte('start_date', endOfYear)
+      .order('start_date', { ascending: false });
+    
+    return data || [];
+  }, [selectedYear]);
+
+  // Use the memoized query function
   const { data: absences, isLoading, error, refetch } = useQuery({
     queryKey: ['absences', selectedYear],
-    queryFn: async () => {
-      // First get current user's managed profiles
-      const { data: { user } } = await supabase.auth.getUser();
-      const { data: currentUserProfile } = await supabase
-        .from('profiles')
-        .select('managed')
-        .eq('id', user?.id)
-        .single();
-
-      if (!currentUserProfile?.managed?.length) return [];
-
-      // Get absences for the entire year for managed profiles
-      const startOfYear = `${selectedYear}-01-01`;
-      const endOfYear = `${selectedYear}-12-31`;
-
-      const { data } = await supabase
-        .from('absences')
-        .select(`
-          *,
-          profiles (
-            full_name
-          )
-        `)
-        .in('user_id', currentUserProfile.managed)
-        .gte('start_date', startOfYear)
-        .lte('start_date', endOfYear)
-        .order('start_date', { ascending: false });
-      
-      return data;
-    }
+    queryFn: fetchAbsences,
+    staleTime: 5 * 60 * 1000, // 5 minutes
+    refetchOnWindowFocus: false,
   });
-  const { toast } = useToast();
 
   const getStatusBadgeColor = (status: string) => {
     switch (status) {
@@ -112,6 +123,7 @@ const AbsenceApprobation = ({ selectedYear }: AbsenceApprobationProps) => {
   };
 
   const handleStatusUpdate = async (absenceId: string, newStatus: 'approved' | 'rejected') => {
+    console.log(`Updating absence ${absenceId} to ${newStatus}`);
     try {
       // If rejecting, first get the absence details to know how to update balances
       if (newStatus === 'rejected') {
@@ -151,8 +163,6 @@ const AbsenceApprobation = ({ selectedYear }: AbsenceApprobationProps) => {
           }
           
           if (balanceColumn) {
-            console.log(`Using column ${balanceColumn} for absence type ${absenceType}`);
-            
             // First get the current balance
             const { data: profileData, error: profileError } = await supabase
               .from('profiles')
@@ -168,8 +178,6 @@ const AbsenceApprobation = ({ selectedYear }: AbsenceApprobationProps) => {
             // Calculate new balance
             const currentBalance = profileData[balanceColumn] || 0;
             const newBalance = currentBalance + absenceData.days_count;
-            
-            console.log(`Updating balance from ${currentBalance} to ${newBalance}`);
             
             // Update the balance
             const { error: updateError } = await supabase
@@ -193,6 +201,16 @@ const AbsenceApprobation = ({ selectedYear }: AbsenceApprobationProps) => {
 
       if (error) throw error;
       
+      // First invalidate all absence queries to ensure data is refreshed
+      queryClient.invalidateQueries({ queryKey: ['absences'] });
+      
+      // Then specifically invalidate the current year's absences
+      queryClient.invalidateQueries({ queryKey: ['absences', selectedYear] });
+      
+      // Finally, force refresh notifications immediately after updating absence status
+      await forceRefreshNotifications();
+      
+      // And refetch data to update UI
       await refetch();
 
       toast({
@@ -225,7 +243,6 @@ const AbsenceApprobation = ({ selectedYear }: AbsenceApprobationProps) => {
   };
 
   if (error) {
-    console.error('AbsenceApprobation error:', error);
     return (
       <div className="text-red-500 p-4">
         Une erreur est survenue lors du chargement des absences

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog } from "@/components/ui/dialog";
@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useQueryClient } from "@tanstack/react-query";
+import { useNotifications } from "@/contexts/NotificationContext";
 
 const months = [
   "Janvier", "Février", "Mars", "Avril", "Mai", "Juin",
@@ -42,6 +43,48 @@ export default function Approbation() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [teams, setTeams] = useState<any[]>([]);
   const queryClient = useQueryClient();
+  const { notifications, refreshNotifications } = useNotifications();
+  const [activeTab, setActiveTab] = useState('cra');
+  const [lastRefreshTimestamp, setLastRefreshTimestamp] = useState(0);
+
+  // Function to force immediate refresh without debounce - for use after approvals
+  const forceRefreshNotifications = useCallback(async () => {
+    await refreshNotifications();
+    setLastRefreshTimestamp(Date.now());
+  }, [refreshNotifications]);
+
+  // Reduce refresh frequency with debounced refresh
+  const debouncedRefresh = useCallback(async () => {
+    const now = Date.now();
+    // Only refresh if it's been at least 10 seconds since the last refresh
+    if (now - lastRefreshTimestamp > 10000) {
+      await refreshNotifications();
+      setLastRefreshTimestamp(now);
+    }
+  }, [refreshNotifications, lastRefreshTimestamp]);
+
+  // Refresh notifications when the component mounts, but only once
+  useEffect(() => {
+    debouncedRefresh();
+    
+    // Set up a refresh interval with lower frequency (60s instead of 30s)
+    const interval = setInterval(debouncedRefresh, 60000);
+    
+    return () => clearInterval(interval);
+  }, [debouncedRefresh]);
+
+  // Refresh notifications when switching tabs, with debounce
+  useEffect(() => {
+    // Invalidate the relevant queries based on active tab
+    if (activeTab === 'cra') {
+      queryClient.invalidateQueries({ queryKey: ["managed-consultants"] });
+    } else if (activeTab === 'absence') {
+      queryClient.invalidateQueries({ queryKey: ["absences"] });
+    }
+    
+    // Use debounced refresh to avoid excessive refreshes
+    debouncedRefresh();
+  }, [activeTab, queryClient, debouncedRefresh]);
 
   // Check if current user is an admin (Christophe or Maxime)
   useEffect(() => {
@@ -73,6 +116,7 @@ export default function Approbation() {
     checkCurrentUser();
   }, []);
 
+  // Optimize the query for managed consultants with proper caching
   const { data: managedConsultants, error } = useQuery({
     queryKey: ["managed-consultants", selectedYear, selectedTeam],
     queryFn: async () => {
@@ -156,11 +200,10 @@ export default function Approbation() {
         console.error('Error:', err);
         throw err;
       }
-    }
+    },
+    staleTime: 60000, // 1 minute cache
+    refetchOnWindowFocus: false,
   });
-
-  // Log query results
-  console.log('Query result:', { data: managedConsultants, error });
 
   return (
     <div className="animate-fade-in space-y-8 p-6">
@@ -168,16 +211,32 @@ export default function Approbation() {
         <h1 className="text-2xl font-bold">Approbation</h1>
       </div>
 
-      <Tabs defaultValue="cra" className="w-full">
+      <Tabs 
+        defaultValue="cra" 
+        className="w-full"
+        onValueChange={(value) => {
+          setActiveTab(value);
+        }}
+      >
         <div className="flex items-center justify-between mb-6 sticky top-0 bg-white z-10">
           <TabsList>
-            <TabsTrigger value="cra" className="flex items-center gap-2">
+            <TabsTrigger value="cra" className="flex items-center gap-2 relative">
               <FileText className="h-4 w-4" />
               CRA
+              {notifications.cra > 0 && (
+                <span className="absolute top-0 right-0 -mt-1 -mr-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-[10px] font-medium text-white z-20">
+                  {notifications.cra}
+                </span>
+              )}
             </TabsTrigger>
-            <TabsTrigger value="absence" className="flex items-center gap-2">
+            <TabsTrigger value="absence" className="flex items-center gap-2 relative">
               <CalendarIcon className="h-4 w-4" />
               Absence
+              {notifications.absence > 0 && (
+                <span className="absolute top-0 right-0 -mt-1 -mr-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-[10px] font-medium text-white z-20">
+                  {notifications.absence}
+                </span>
+              )}
             </TabsTrigger>
           </TabsList>
 
@@ -283,7 +342,10 @@ export default function Approbation() {
 
         <TabsContent value="absence">
           <div className="border rounded-lg">
-            <AbsenceApprobation selectedYear={selectedYear} />
+            <AbsenceApprobation 
+              selectedYear={selectedYear} 
+              forceRefreshNotifications={forceRefreshNotifications}
+            />
           </div>
         </TabsContent>
       </Tabs>
@@ -299,6 +361,8 @@ export default function Approbation() {
         onValidationComplete={() => {
           // Refetch the managed consultants data
           queryClient.invalidateQueries({ queryKey: ["managed-consultants"] });
+          // Refresh notifications after validation
+          debouncedRefresh();
         }}
       />
     </div>
