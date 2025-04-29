@@ -122,9 +122,40 @@ export function MissionConsultants({ form }: Props) {
 
   const addMonthlyDays = (consultantId: string) => {
     const currentDays = consultantDays[consultantId] || [];
+    
+    // If no months exist yet, use the start date
+    if (currentDays.length === 0) {
+      form.setValue(`consultant_days.${consultantId}`, [
+        { month: format(startDate, 'yyyy-MM'), days: 0 }
+      ]);
+      return;
+    }
+    
+    // Find the latest month in the existing allocations
+    const sortedMonths = [...currentDays].sort((a, b) => 
+      new Date(b.month).getTime() - new Date(a.month).getTime()
+    );
+    const latestMonth = sortedMonths[0].month;
+    
+    // Parse the latest month to get the year and month
+    const [latestYear, latestMonthNum] = latestMonth.split('-').map(Number);
+    
+    // Calculate the next month
+    let nextYear = latestYear;
+    let nextMonth = latestMonthNum + 1;
+    
+    // Handle year rollover
+    if (nextMonth > 12) {
+      nextMonth = 1;
+      nextYear++;
+    }
+    
+    // Format the next month as YYYY-MM
+    const nextMonthStr = `${nextYear}-${nextMonth.toString().padStart(2, '0')}`;
+    
     form.setValue(`consultant_days.${consultantId}`, [
       ...currentDays,
-      { month: format(startDate, 'yyyy-MM'), days: 0 }
+      { month: nextMonthStr, days: 0 }
     ]);
   };
 

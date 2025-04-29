@@ -231,7 +231,7 @@ export default function Approbation() {
             </TabsTrigger>
             <TabsTrigger value="absence" className="flex items-center gap-2 relative">
               <CalendarIcon className="h-4 w-4" />
-              Absence
+              Absences
               {notifications.absence > 0 && (
                 <span className="absolute top-0 right-0 -mt-1 -mr-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-[10px] font-medium text-white z-20">
                   {notifications.absence}
