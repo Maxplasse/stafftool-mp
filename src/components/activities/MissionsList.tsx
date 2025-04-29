@@ -52,6 +52,10 @@ export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
     }
   };
 
+  // Calculate totals for the CRA column
+  const totalReportedDays = missions.reduce((sum, mission) => sum + mission.reported_days, 0);
+  const totalMonthlyDays = missions.reduce((sum, mission) => sum + (mission.monthly_days || 0), 0);
+
   return (
     <div className="rounded-lg border bg-card mt-4">
       {!missions || missions.length === 0 ? (
@@ -60,7 +64,7 @@ export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
         <div className="divide-y">
           <div className="grid grid-cols-4 p-2 bg-accent/50 font-medium">
             <div key="header-mission">Mission</div>
-            <div key="header-client">Client</div>
+            <div key="header-client" className="ml-8">Client</div>
             <div key="header-type">Type</div>
             <div key="header-cra">CRA (reportés / prévus)</div>
           </div>
@@ -81,7 +85,7 @@ export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
                 </div>
                 <div className="font-medium">{missionConsultant.mission.label}</div>
               </div>
-              <div className="text-muted-foreground">
+              <div className="text-muted-foreground ml-8">
                 {getClientName(missionConsultant.mission)}
               </div>
               <div>
@@ -94,6 +98,16 @@ export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
               </div>
             </div>
           ))}
+          
+          {/* Total row */}
+          <div className="grid grid-cols-4 py-2 px-4 items-center bg-accent/30 font-medium">
+            <div>Total</div>
+            <div className="ml-8"></div>
+            <div></div>
+            <div>
+              {totalReportedDays} / {totalMonthlyDays}
+            </div>
+          </div>
         </div>
       )}
     </div>

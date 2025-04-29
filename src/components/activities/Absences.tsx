@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
 import { Plus, Palmtree, ChevronRight, InfoIcon } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { AbsenceForm } from './AbsenceForm';
@@ -27,6 +26,7 @@ import { Icons } from '@/components/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import CRACalendar from './CRACalendar';
 
 // Constant for monthly accrual rate
 const MONTHLY_ACCRUAL_RATE = 2.08333;
@@ -540,112 +540,44 @@ export default function Absences({ year, month }: AbsencesProps) {
         </div>
       </div>
 
-      <div className="border rounded-lg p-4">
-        <div className="text-center mb-4 font-medium">
-          {format(selectedMonth, 'MMMM yyyy', { locale: fr })}
-        </div>
-        <Calendar
-          mode="multiple"
-          selected={selectedDates}
-          onSelect={setSelectedDates}
-          className="rounded-md"
-          locale={fr}
-          weekStartsOn={1}
-          month={selectedMonth}
-          defaultMonth={selectedMonth}
-          disabled={(date) => date.getDay() === 0 || date.getDay() === 6}
-          hideCaption
-          components={{
-            IconLeft: () => <></>,
-            IconRight: () => <></>,
-            Day: ({ date, displayMonth, ...props }) => {
-              const dateStr = date.toISOString().split('T')[0];
-              
-              // Format the day to YYYY-MM-DD for absence checking
-              const year = date.getFullYear();
-              const month = date.getMonth();
-              const dayOfMonth = date.getDate();
-              const dateString = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
-              
-              // Find absences for this date
-              let absenceTypeColor = "";
-              let absenceBorderColor = "";
-              let isHalfDayAbsence = false;
-              let absenceTooltip = "";
-              
-              // Find all absences for this specific date
-              const dateAbsences = absences?.flatMap(absence => {
-                if (absence.dates_with_values && Array.isArray(absence.dates_with_values)) {
-                  return absence.dates_with_values
-                    .filter((dv: {date: string, days: number}) => dv.date.split('T')[0] === dateString)
-                    .map((dv: {date: string, days: number}) => ({
-                      type: absence.type,
-                      days: dv.days,
-                      status: absence.status
-                    }));
-                }
-                return [];
-              }) || [];
-              
-              // Determine styling based on the first absence found
-              if (dateAbsences.length > 0) {
-                const firstAbsence = dateAbsences[0];
-                isHalfDayAbsence = firstAbsence.days === 0.5;
-                
-                if (isHalfDayAbsence) {
-                  absenceBorderColor = getAbsenceBorderColor(firstAbsence.type);
-                  absenceTooltip = `Demi-journée: ${getFormattedAbsenceType(firstAbsence.type)}`;
-                } else {
-                  absenceTypeColor = getAbsenceTypeColor(firstAbsence.type);
-                  absenceTooltip = `Absence: ${getFormattedAbsenceType(firstAbsence.type)}`;
-                }
-              }
-              
-              // Check if we have any absence for this date
-              const hasAbsence = dateAbsences.length > 0;
-
-              // Handle day click - open the absence form
-              const handleDayClick = (e: React.MouseEvent) => {
-                // If there's already an absence, don't allow adding another
-                if (hasAbsence) return;
-                
-                e.preventDefault();
-                e.stopPropagation();
-                
-                // Set the clicked date and open the sheet
-                setDate(date);
-                setIsOpen(true);
-              };
-
-              return (
-                <button
-                  type="button"
-                  {...props}
-                  className={cn(
-                    "relative h-9 w-9 p-0 font-normal",
-                    hasAbsence && isHalfDayAbsence && "bg-white border-2 " + absenceBorderColor,
-                    hasAbsence && !isHalfDayAbsence && absenceTypeColor,
-                    !hasAbsence && "hover:bg-primary/10 cursor-pointer",
-                    "hover:bg-accent rounded-md",
-                    "focus:bg-accent focus:text-accent-foreground focus:ring-0"
-                  )}
-                  onClick={handleDayClick}
-                  title={hasAbsence ? absenceTooltip : "Cliquez pour ajouter une absence"}
-                >
-                  {hasAbsence && (
-                    <div className="absolute -top-1 -right-1 z-10">
-                      <Palmtree className="h-3.5 w-3.5 text-slate-700 drop-shadow-sm" />
-                    </div>
-                  )}
-                  <time dateTime={dateStr}>
-                    {date.getDate()}
-                  </time>
-                </button>
+      <CRACalendar 
+        year={year} 
+        month={month}
+        onDayClick={(date) => {
+          // Only handle clicks for days without absences
+          const year = date.getFullYear();
+          const month = date.getMonth();
+          const dayOfMonth = date.getDate();
+          const dateString = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
+          
+          // Find all absences for this specific date
+          const hasAbsence = absences?.some(absence => {
+            if (absence.dates_with_values && Array.isArray(absence.dates_with_values)) {
+              return absence.dates_with_values.some(
+                (dv: {date: string, days: number}) => 
+                  dv.date.split('T')[0] === dateString
               );
-            },
-          }}
-        />
-      </div>
+            }
+            
+            // Fallback to start/end date range check
+            const startDate = new Date(absence.start_date);
+            startDate.setHours(0, 0, 0, 0);
+            
+            const endDate = new Date(absence.end_date);
+            endDate.setHours(23, 59, 59, 999);
+            
+            const checkDate = new Date(date);
+            checkDate.setHours(12, 0, 0, 0);
+            
+            return isWithinInterval(checkDate, { start: startDate, end: endDate });
+          });
+          
+          if (!hasAbsence) {
+            setDate(date);
+            setIsOpen(true);
+          }
+        }}
+      />
     </div>
   );
 } 

@@ -22,6 +22,7 @@ import { useQueryClient, useQuery } from '@tanstack/react-query';
 import { AbsenceForm } from "@/components/activities/AbsenceForm";
 import { useAbsences } from "@/hooks/useAbsences";
 import { CloseMonthDialog } from "@/components/activities/CloseMonthDialog";
+import CRACalendar from "@/components/activities/CRACalendar";
 
 interface Mission {
   id: string;  // mission_consultant id
@@ -222,6 +223,10 @@ export default function Activities() {
 
   const selectedMonthFromFilter = new Date(selectedYear, selectedMonth - 1);
 
+  const handleDateClick = (date: Date) => {
+    setSelectedDate(date);
+    setIsActivityDialogOpen(true);
+  };
 
   return (
     <div className="animate-fade-in space-y-8">
@@ -281,6 +286,13 @@ export default function Activities() {
             onMissionClick={(mission) => setSelectedMission(mission)}
             selectedMonth={selectedMonth}
             selectedYear={selectedYear}
+          />
+          
+          <CRACalendar 
+            year={selectedYear}
+            month={selectedMonth}
+            onDayClick={handleDateClick}
+            isClickable={false}
           />
         </TabsContent>
 

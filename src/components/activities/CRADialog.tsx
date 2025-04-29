@@ -1269,7 +1269,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                                       value === 1 && "text-white",
                                       "group-hover:text-black"
                                     )}>
-                                      {truncateText(cra.missions.label, 10)}
+                                      {truncateText(cra.missions?.label || 'Mission', 10)}
                                     </span>
                                   </div>
                                 </div>
@@ -1425,7 +1425,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                                         value === 1 && "text-white",
                                         "group-hover:text-black"
                                       )}>
-                                        {truncateText(cra.missions.label, 10)}
+                                        {truncateText(cra.missions?.label || 'Mission', 10)}
                                       </span>
                                     </div>
                                   </div>
@@ -1581,7 +1581,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
                                   value === 1 && "text-white",
                                   "group-hover:text-black"
                                 )}>
-                                  {truncateText(cra.missions.label, 10)}
+                                  {truncateText(cra.missions?.label || 'Mission', 10)}
                                 </span>
                               </div>
                             </div>
