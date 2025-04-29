@@ -1,4 +1,3 @@
-
 import {
   FormControl,
   FormField,
@@ -22,12 +21,12 @@ interface Props {
 
 export function MissionTypeStatus({ form }: Props) {
   return (
-    <>
+    <div className="flex gap-4">
       <FormField
         control={form.control}
         name="type"
         render={({ field }) => (
-          <FormItem>
+          <FormItem className="flex-1">
             <FormLabel>Type</FormLabel>
             <Select onValueChange={field.onChange} value={field.value}>
               <FormControl>
@@ -49,7 +48,7 @@ export function MissionTypeStatus({ form }: Props) {
         control={form.control}
         name="status"
         render={({ field }) => (
-          <FormItem>
+          <FormItem className="flex-1">
             <FormLabel>Statut</FormLabel>
             <Select onValueChange={field.onChange} value={field.value}>
               <FormControl>
@@ -67,6 +66,6 @@ export function MissionTypeStatus({ form }: Props) {
           </FormItem>
         )}
       />
-    </>
+    </div>
   );
 }

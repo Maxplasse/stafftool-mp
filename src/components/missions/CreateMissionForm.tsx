@@ -11,7 +11,14 @@ import { MissionDates } from "./MissionDates";
 import { MissionConsultants } from "./MissionConsultants";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/components/ui/use-toast";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { 
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter
+} from "@/components/ui/dialog";
+import { useEffect } from "react";
 
 const monthlyDaysSchema = z.object({
   month: z.string(),
@@ -50,6 +57,7 @@ interface Props {
   onSuccess: (() => void) | null;
   onClose: () => void;
   mission?: any;
+  open: boolean;
 }
 
 interface MissionConsultant {
@@ -102,7 +110,7 @@ function generateMonthOptions() {
   return options;
 }
 
-export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
+export function CreateMissionForm({ onSuccess, onClose, mission, open }: Props) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   
@@ -111,9 +119,9 @@ export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
     defaultValues: {
       label: mission?.label || "",
       type: mission?.type || "billable",
-      client_id: mission?.client_id || "",
+      client_id: mission?.client_id || null,
       manager_id: mission?.manager_id || "",
-      responsable_id: mission?.responsable_id || "",
+      responsable_id: mission?.responsable_id || null,
       status: mission?.status || "pipeline",
       start_date: mission?.start_date || "",
       end_date: mission?.end_date || "",
@@ -131,7 +139,65 @@ export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
         [mc.consultant_id]: mc.daily_rate || 0
       }), {}) || {},
     },
+    mode: "onSubmit", // Only validate on form submission
   });
+
+  // Reset form when dialog is opened with no mission (creation mode)
+  useEffect(() => {
+    if (open && !mission) {
+      form.reset({
+        label: "",
+        type: "billable",
+        client_id: null,
+        manager_id: "",
+        responsable_id: null,
+        status: "pipeline",
+        start_date: "",
+        end_date: "",
+        consultants: [],
+        consultant_days: {},
+        consultant_tjm: {},
+      });
+      form.clearErrors();
+    }
+  }, [open, mission, form]);
+
+  // Watch client_id changes to clear validation errors when a client is selected
+  useEffect(() => {
+    const subscription = form.watch((value, { name }) => {
+      // Clear errors for any field that gets filled
+      if (name && value[name]) {
+        form.clearErrors(name);
+      }
+      
+      // Special case for client_id when type is billable
+      if (name === 'client_id' && value.client_id && value.type === 'billable') {
+        form.clearErrors('client_id');
+      }
+      
+      // For specific fields we know have validation
+      if (name === 'manager_id' && value.manager_id) {
+        form.clearErrors('manager_id');
+      }
+      
+      if (name === 'responsable_id' && value.responsable_id) {
+        form.clearErrors('responsable_id');
+      }
+      
+      if (name === 'start_date' && value.start_date) {
+        form.clearErrors('start_date');
+      }
+      
+      if (name === 'end_date' && value.end_date) {
+        form.clearErrors('end_date');
+      }
+      
+      if (name === 'label' && value.label) {
+        form.clearErrors('label');
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, [form]);
 
   async function onSubmit(values: MissionFormValues) {
     console.log("Form submitted with values:", values);
@@ -304,27 +370,35 @@ export function CreateMissionForm({ onSuccess, onClose, mission }: Props) {
   }
 
   return (
-    <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 px-4 py-4">
-        <MissionBasicInfo form={form} />
-        <MissionTypeStatus form={form} />
-        <MissionClientManager form={form} />
-        <MissionDates form={form} />
+    <Dialog open={open} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{mission ? "Modifier la mission" : "Créer une nouvelle mission"}</DialogTitle>
+        </DialogHeader>
         
-        {/* Only show consultants section if both dates are filled */}
-        {form.watch('start_date') && form.watch('end_date') && (
-          <MissionConsultants form={form} />
-        )}
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+            <MissionBasicInfo form={form} />
+            <MissionTypeStatus form={form} />
+            <MissionClientManager form={form} />
+            <MissionDates form={form} />
+            
+            {/* Only show consultants section if both dates are filled */}
+            {form.watch('start_date') && form.watch('end_date') && (
+              <MissionConsultants form={form} />
+            )}
 
-        <div className="flex justify-end gap-4 pt-4">
-          <Button type="button" variant="outline" onClick={onClose}>
-            Annuler
-          </Button>
-          <Button type="submit">
-            {mission ? "Mettre à jour" : "Créer"} la mission
-          </Button>
-        </div>
-      </form>
-    </Form>
+            <DialogFooter className="pt-4">
+              <Button type="button" variant="outline" onClick={onClose}>
+                Annuler
+              </Button>
+              <Button type="submit">
+                {mission ? "Mettre à jour" : "Créer"} la mission
+              </Button>
+            </DialogFooter>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -1,13 +1,5 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuthCheck } from "@/hooks/useAuthCheck";
@@ -60,7 +52,6 @@ export default function Missions() {
   useAuthCheck();
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear().toString());
   const [searchQuery, setSearchQuery] = useState("");
-  const [createFormOpen, setCreateFormOpen] = useState(false);
   const [page, setPage] = useState(1);
   const itemsPerPage = 10;
   const { toast } = useToast();
@@ -260,13 +251,11 @@ export default function Missions() {
   };
 
   const handleSuccess = () => {
-    setCreateFormOpen(false);
+    setIsDialogOpen(false);
     setSelectedMission(null);
     toast({
-      title: selectedMission ? "Mission mise à jour" : "Mission créée",
-      description: selectedMission 
-        ? "La mission a été mise à jour avec succès"
-        : "La mission a été créée avec succès",
+      title: "Succès",
+      description: "Mission créée avec succès",
     });
   };
 
@@ -434,25 +423,6 @@ export default function Missions() {
           </Button>
         </div>
 
-        <Sheet open={createFormOpen} onOpenChange={setCreateFormOpen}>
-          <SheetTrigger className="hidden" />
-          <SheetContent className="w-[600px] overflow-hidden flex flex-col">
-            <SheetHeader>
-              <SheetTitle>
-                Créer une nouvelle mission
-              </SheetTitle>
-            </SheetHeader>
-            <ScrollArea className="flex-1">
-              <div className="pr-4">
-                <CreateMissionForm 
-                  onSuccess={handleSuccess} 
-                  onClose={() => setCreateFormOpen(false)}
-                />
-              </div>
-            </ScrollArea>
-          </SheetContent>
-        </Sheet>
-
         {selectedMission && (
           <MissionDetailsDialog
             mission={selectedMission}
@@ -465,17 +435,11 @@ export default function Missions() {
           />
         )}
 
-        <Sheet open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-          <SheetContent side="right" className="w-[600px] sm:w-[540px] overflow-y-auto">
-            <SheetHeader>
-              <SheetTitle>Créer une nouvelle mission</SheetTitle>
-            </SheetHeader>
-            <CreateMissionForm
-              onSuccess={() => setIsDialogOpen(false)}
-              onClose={() => setIsDialogOpen(false)}
-            />
-          </SheetContent>
-        </Sheet>
+        <CreateMissionForm
+          onSuccess={() => setIsDialogOpen(false)}
+          onClose={() => setIsDialogOpen(false)}
+          open={isDialogOpen}
+        />
       </div>
     </Layout>
   );

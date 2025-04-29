@@ -12,8 +12,10 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Check, ChevronsUpDown } from "lucide-react";
+import { Check, ChevronsUpDown, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { AddClientDialog } from "./AddClientDialog";
+import { useState, useRef, useEffect, useMemo } from "react";
 
 interface Props {
   form: UseFormReturn<MissionFormValues>;
@@ -24,6 +26,130 @@ interface Profile {
   full_name: string;
 }
 
+interface Client {
+  id: string;
+  name: string;
+}
+
+// New ProfileDropdown component
+interface ProfileDropdownProps {
+  name: string;
+  label: string;
+  value: string | null;
+  profiles: Profile[];
+  onChange: (value: string) => void;
+  placeholder: string;
+  searchPlaceholder: string;
+  emptyMessage: string;
+}
+
+function ProfileDropdown({
+  name,
+  label,
+  value,
+  profiles,
+  onChange,
+  placeholder,
+  searchPlaceholder,
+  emptyMessage,
+}: ProfileDropdownProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [searchValue, setSearchValue] = useState("");
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Handle click outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
+
+  // Filter profiles based on search
+  const filteredProfiles = useMemo(() => {
+    return profiles.filter((profile) =>
+      profile.full_name.toLowerCase().includes(searchValue.toLowerCase())
+    );
+  }, [profiles, searchValue]);
+
+  return (
+    <FormField
+      name={name}
+      render={({ field }) => (
+        <FormItem className="flex flex-col">
+          <FormLabel>{label}</FormLabel>
+          <div className="relative" ref={dropdownRef}>
+            <Button
+              type="button"
+              variant="outline"
+              role="combobox"
+              className="w-full justify-between border-2"
+              onClick={() => setIsOpen(!isOpen)}
+            >
+              {value
+                ? profiles.find((profile) => profile.id === value)?.full_name
+                : placeholder}
+              <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+            </Button>
+            
+            {isOpen && (
+              <div className="absolute z-50 mt-1 w-full rounded-md border border-gray-200 bg-white shadow-lg">
+                <div className="p-2">
+                  <Input
+                    placeholder={searchPlaceholder}
+                    value={searchValue}
+                    onChange={(e) => setSearchValue(e.target.value)}
+                    onClick={(e) => e.stopPropagation()}
+                    className="border-gray-300"
+                  />
+                </div>
+                <div className="max-h-60 overflow-auto p-1">
+                  {filteredProfiles.length === 0 ? (
+                    <div className="py-2 px-2 text-sm text-gray-500">
+                      {emptyMessage}
+                    </div>
+                  ) : (
+                    filteredProfiles.map((profile) => (
+                      <div
+                        key={profile.id}
+                        className={cn(
+                          "flex cursor-pointer items-center rounded-md px-2 py-1.5 text-sm",
+                          "hover:bg-gray-100",
+                          value === profile.id && "bg-gray-100"
+                        )}
+                        onClick={() => {
+                          onChange(profile.id);
+                          setSearchValue("");
+                          setIsOpen(false);
+                        }}
+                      >
+                        <Check
+                          className={cn(
+                            "mr-2 h-4 w-4",
+                            value === profile.id ? "opacity-100" : "opacity-0"
+                          )}
+                        />
+                        {profile.full_name}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  );
+}
+
 export function MissionClientManager({ form }: Props) {
   const missionType = form.watch('type');
   
@@ -31,6 +157,7 @@ export function MissionClientManager({ form }: Props) {
   const [clientOpen, setClientOpen] = React.useState(false);
   const [managerOpen, setManagerOpen] = React.useState(false);
   const [responsableOpen, setResponsableOpen] = React.useState(false);
+  const [addClientOpen, setAddClientOpen] = React.useState(false);
   
   // Search states
   const [clientSearch, setClientSearch] = React.useState("");
@@ -67,6 +194,12 @@ export function MissionClientManager({ form }: Props) {
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, []);
+
+  // Handle new client creation
+  const handleClientCreated = (clientId: string, clientName: string) => {
+    // Set the newly created client as the selected one
+    form.setValue("client_id", clientId);
+  };
 
   // First, fetch all profiles
   const { data: roleUsers = [], isLoading: isRolesLoading } = useQuery({
@@ -134,215 +267,65 @@ export function MissionClientManager({ form }: Props) {
   return (
     <>
       {missionType === 'billable' && (
-        <FormField
-          control={form.control}
-          name="client_id"
-          render={({ field }) => (
-            <FormItem className="flex flex-col">
-              <FormLabel>Client</FormLabel>
-              <div className="relative" ref={clientDropdownRef}>
-                <Button
-                  type="button"
-                  variant="outline"
-                  role="combobox"
-                  className="w-full justify-between"
-                  onClick={() => setClientOpen(!clientOpen)}
-                >
-                  {field.value
-                    ? clients.find((client) => client.id === field.value)?.name
-                    : "Sélectionner un client"}
-                  <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                </Button>
-                
-                {clientOpen && (
-                  <div className="absolute z-50 mt-1 w-full rounded-md border border-gray-200 bg-white shadow-lg">
-                    <div className="p-2">
-                      <Input
-                        placeholder="Rechercher un client..."
-                        value={clientSearch}
-                        onChange={(e) => setClientSearch(e.target.value)}
-                        onClick={(e) => e.stopPropagation()}
-                        className="border-gray-300"
-                      />
-                    </div>
-                    <div className="max-h-60 overflow-auto p-1">
-                      {filteredClients.length === 0 ? (
-                        <div className="py-2 px-2 text-sm text-gray-500">
-                          Aucun client trouvé
-                        </div>
-                      ) : (
-                        filteredClients.map((client) => (
-                          <div
-                            key={client.id}
-                            className={cn(
-                              "flex cursor-pointer items-center rounded-md px-2 py-1.5 text-sm",
-                              "hover:bg-gray-100",
-                              field.value === client.id && "bg-gray-100"
-                            )}
-                            onClick={() => {
-                              form.setValue("client_id", client.id);
-                              setClientSearch("");
-                              setClientOpen(false);
-                            }}
-                          >
-                            <Check
-                              className={cn(
-                                "mr-2 h-4 w-4",
-                                field.value === client.id ? "opacity-100" : "opacity-0"
-                              )}
-                            />
-                            {client.name}
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+        <div className="flex gap-2">
+          <div className="flex-1">
+            <ProfileDropdown
+              name="client_id"
+              label="Client"
+              value={form.watch("client_id")}
+              profiles={clients.map(client => ({ id: client.id, full_name: client.name }))}
+              onChange={(value) => form.setValue("client_id", value)}
+              placeholder="Sélectionner un client..."
+              searchPlaceholder="Rechercher un client..."
+              emptyMessage="Aucun client trouvé"
+            />
+          </div>
+          <div className="flex items-end mb-[2px]">
+            <Button
+              type="button" 
+              variant="outline"
+              className="px-3 h-10"
+              onClick={() => setAddClientOpen(true)}
+            >
+              <Plus className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
       )}
 
-      <FormField
-        control={form.control}
-        name="manager_id"
-        render={({ field }) => (
-          <FormItem className="flex flex-col">
-            <FormLabel>Manager</FormLabel>
-            <div className="relative" ref={managerDropdownRef}>
-              <Button
-                type="button"
-                variant="outline"
-                role="combobox"
-                className="w-full justify-between border-2"
-                onClick={() => setManagerOpen(!managerOpen)}
-              >
-                {field.value
-                  ? profiles.find((profile) => profile.id === field.value)?.full_name
-                  : "Sélectionner un manager..."}
-                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-              </Button>
-              
-              {managerOpen && (
-                <div className="absolute z-50 mt-1 w-full rounded-md border border-gray-200 bg-white shadow-lg">
-                  <div className="p-2">
-                    <Input
-                      placeholder="Rechercher un manager..."
-                      value={managerSearch}
-                      onChange={(e) => setManagerSearch(e.target.value)}
-                      onClick={(e) => e.stopPropagation()}
-                      className="border-gray-300"
-                    />
-                  </div>
-                  <div className="max-h-60 overflow-auto p-1">
-                    {filteredManagers.length === 0 ? (
-                      <div className="py-2 px-2 text-sm text-gray-500">
-                        Aucun manager trouvé
-                      </div>
-                    ) : (
-                      filteredManagers.map((profile) => (
-                        <div
-                          key={profile.id}
-                          className={cn(
-                            "flex cursor-pointer items-center rounded-md px-2 py-1.5 text-sm",
-                            "hover:bg-gray-100",
-                            field.value === profile.id && "bg-gray-100"
-                          )}
-                          onClick={() => {
-                            form.setValue("manager_id", profile.id);
-                            setManagerSearch("");
-                            setManagerOpen(false);
-                          }}
-                        >
-                          <Check
-                            className={cn(
-                              "mr-2 h-4 w-4",
-                              field.value === profile.id ? "opacity-100" : "opacity-0"
-                            )}
-                          />
-                          {profile.full_name}
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-            <FormMessage />
-          </FormItem>
-        )}
-      />
+      <div className="flex gap-4">
+        <div className="flex-1">
+          <ProfileDropdown
+            name="manager_id"
+            label="Manager"
+            value={form.watch("manager_id")}
+            profiles={profiles}
+            onChange={(value) => form.setValue("manager_id", value)}
+            placeholder="Sélectionner un manager..."
+            searchPlaceholder="Rechercher un manager..."
+            emptyMessage="Aucun manager trouvé"
+          />
+        </div>
 
-      <FormField
-        control={form.control}
-        name="responsable_id"
-        render={({ field }) => (
-          <FormItem className="flex flex-col">
-            <FormLabel>Responsable</FormLabel>
-            <div className="relative" ref={responsableDropdownRef}>
-              <Button
-                type="button"
-                variant="outline"
-                role="combobox"
-                className="w-full justify-between border-2"
-                onClick={() => setResponsableOpen(!responsableOpen)}
-              >
-                {field.value
-                  ? profiles.find((profile) => profile.id === field.value)?.full_name
-                  : "Sélectionner un responsable..."}
-                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-              </Button>
-              
-              {responsableOpen && (
-                <div className="absolute z-50 mt-1 w-full rounded-md border border-gray-200 bg-white shadow-lg">
-                  <div className="p-2">
-                    <Input
-                      placeholder="Rechercher un responsable..."
-                      value={responsableSearch}
-                      onChange={(e) => setResponsableSearch(e.target.value)}
-                      onClick={(e) => e.stopPropagation()}
-                      className="border-gray-300"
-                    />
-                  </div>
-                  <div className="max-h-60 overflow-auto p-1">
-                    {filteredResponsables.length === 0 ? (
-                      <div className="py-2 px-2 text-sm text-gray-500">
-                        Aucun responsable trouvé
-                      </div>
-                    ) : (
-                      filteredResponsables.map((profile) => (
-                        <div
-                          key={profile.id}
-                          className={cn(
-                            "flex cursor-pointer items-center rounded-md px-2 py-1.5 text-sm",
-                            "hover:bg-gray-100",
-                            field.value === profile.id && "bg-gray-100"
-                          )}
-                          onClick={() => {
-                            form.setValue("responsable_id", profile.id);
-                            setResponsableSearch("");
-                            setResponsableOpen(false);
-                          }}
-                        >
-                          <Check
-                            className={cn(
-                              "mr-2 h-4 w-4",
-                              field.value === profile.id ? "opacity-100" : "opacity-0"
-                            )}
-                          />
-                          {profile.full_name}
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-            <FormMessage />
-          </FormItem>
-        )}
+        <div className="flex-1">
+          <ProfileDropdown
+            name="responsable_id"
+            label="Responsable"
+            value={form.watch("responsable_id")}
+            profiles={profiles}
+            onChange={(value) => form.setValue("responsable_id", value)}
+            placeholder="Sélectionner un responsable..."
+            searchPlaceholder="Rechercher un responsable..."
+            emptyMessage="Aucun responsable trouvé"
+          />
+        </div>
+      </div>
+
+      {/* AddClientDialog component */}
+      <AddClientDialog 
+        open={addClientOpen} 
+        onOpenChange={setAddClientOpen} 
+        onClientCreated={handleClientCreated}
       />
     </>
   );
