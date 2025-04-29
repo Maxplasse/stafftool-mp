@@ -937,11 +937,29 @@ export function PersonalForecastView({ data, year, isLoading, error }: ForecastV
 
   // Return the MissionTable component with all missions
   // Important: We're passing all missions to ensure pipeline missions are included for billingRateWithPipe calculation
-  return <MissionTable 
-    missions={enhancedMissions} 
-    calculationMissions={missions} 
-    year={year} 
-  />;
+  return (
+    <div>
+      <div className="flex flex-wrap gap-3 mb-4 text-xs mt-4">
+        <div className="flex items-center gap-1">
+          <span className="w-5 h-5 inline-flex items-center justify-center bg-purple-50 border border-purple-200 rounded-sm text-purple-600 text-[10px]">XX</span>
+          <span>Pipeline</span>
+        </div>
+        <div className="flex items-center gap-1">
+          <span className="w-5 h-5 inline-flex items-center justify-center bg-blue-100 border border-blue-200 rounded-sm text-[10px]">XX</span>
+          <span>Données CRA</span>
+        </div>
+        <div className="flex items-center gap-1">
+          <span className="w-5 h-5 inline-flex items-center justify-center border border-gray-200 rounded-sm text-[10px]">XX</span>
+          <span>Jours prévus signés</span>
+        </div>
+      </div>
+      <MissionTable 
+        missions={enhancedMissions} 
+        calculationMissions={missions} 
+        year={year} 
+      />
+    </div>
+  );
 }
 
 export function TeamForecastView({ 
