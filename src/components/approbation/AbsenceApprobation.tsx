@@ -61,12 +61,26 @@ const AbsenceApprobation = ({ selectedYear, forceRefreshNotifications }: Absence
   }, [selectedYear]);
 
   // Use the memoized query function
-  const { data: absences, isLoading, error, refetch } = useQuery({
+  const { data: absences = [], isLoading, error, refetch } = useQuery({
     queryKey: ['absences', selectedYear],
     queryFn: fetchAbsences,
     staleTime: 5 * 60 * 1000, // 5 minutes
     refetchOnWindowFocus: false,
   });
+  
+  // Sort absences to show pending ones first
+  const sortedAbsences = useMemo(() => {
+    if (!absences) return [];
+    
+    return [...absences].sort((a, b) => {
+      // First priority: pending status first
+      if (a.status === 'pending' && b.status !== 'pending') return -1;
+      if (a.status !== 'pending' && b.status === 'pending') return 1;
+      
+      // Second priority: sort by start date (recent first)
+      return new Date(b.start_date).getTime() - new Date(a.start_date).getTime();
+    });
+  }, [absences]);
 
   const getStatusBadgeColor = (status: string) => {
     switch (status) {
@@ -254,7 +268,7 @@ const AbsenceApprobation = ({ selectedYear, forceRefreshNotifications }: Absence
     return <div className="p-4">Chargement des absences...</div>;
   }
 
-  if (!absences?.length) {
+  if (!sortedAbsences.length) {
     return (
       <div className="text-muted-foreground p-4">
         Aucune absence en attente de validation
@@ -276,8 +290,11 @@ const AbsenceApprobation = ({ selectedYear, forceRefreshNotifications }: Absence
           </TableRow>
         </TableHeader>
         <TableBody>
-          {absences.map((absence) => (
-            <TableRow key={absence.id}>
+          {sortedAbsences.map((absence) => (
+            <TableRow 
+              key={absence.id}
+              className={absence.status === 'pending' ? 'bg-yellow-50' : ''}
+            >
               <TableCell>{absence.profiles.full_name}</TableCell>
               <TableCell>
                 {format(new Date(absence.start_date), 'dd/MM/yyyy', { locale: fr })}
