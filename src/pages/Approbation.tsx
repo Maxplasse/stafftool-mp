@@ -32,7 +32,7 @@ const months = [
 ];
 
 // Christophe's email for identification
-const ADMIN_EMAILS = ["christophe.pelletier@digilityx.com", "maxime.plasse@digilityx.com"];
+const ADMIN_EMAILS = ["christophe.pelletier@digilityx.com", "maxime.plasse@digilityx.com", "clement.maria@digilityx.com"];
 
 export default function Approbation() {
   const [selectedConsultant, setSelectedConsultant] = useState<string | null>(null);
