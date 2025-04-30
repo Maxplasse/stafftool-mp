@@ -321,9 +321,16 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
             // If we have multiple missions but not both types, just merge them
             const mergedMission = JSON.parse(JSON.stringify(missions[0]));
             
-            // Sum the days in monthly_days across all missions with the same mission ID
-            mergedMission.monthly_days = missions[0].monthly_days.map(md => {
-              const month = md.month;
+            // Get all unique months across all missions with the same ID
+            const uniqueMonths = new Set<string>();
+            missions.forEach(mission => {
+              mission.monthly_days.forEach(md => {
+                uniqueMonths.add(md.month);
+              });
+            });
+            
+            // Create a monthly_days array with all months and sum up days
+            mergedMission.monthly_days = Array.from(uniqueMonths).map(month => {
               const totalDays = missions.reduce((sum, m) => {
                 const monthData = m.monthly_days.find(monthItem => monthItem.month === month);
                 return sum + (monthData?.days || 0);
@@ -682,9 +689,16 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
       // If we have multiple missions but not both types, just merge them
       const mergedMission = JSON.parse(JSON.stringify(missions[0]));
       
-      // Sum the days in monthly_days across all missions with the same mission ID
-      mergedMission.monthly_days = missions[0].monthly_days.map(md => {
-        const month = md.month;
+      // Get all unique months across all missions with the same ID
+      const uniqueMonths = new Set<string>();
+      missions.forEach(mission => {
+        mission.monthly_days.forEach(md => {
+          uniqueMonths.add(md.month);
+        });
+      });
+      
+      // Create a monthly_days array with all months and sum up days
+      mergedMission.monthly_days = Array.from(uniqueMonths).map(month => {
         const totalDays = missions.reduce((sum, m) => {
           const monthData = m.monthly_days.find(monthItem => monthItem.month === month);
           return sum + (monthData?.days || 0);
