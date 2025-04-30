@@ -1,5 +1,9 @@
-import { Briefcase } from "lucide-react";
+import { Briefcase, Building2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useEffect, useState } from "react";
 
 interface MissionsListProps {
   missions: Array<{
@@ -8,7 +12,10 @@ interface MissionsListProps {
       id: string;
       label: string;
       type: string;
-      client: { name: string }; // Updated to match the actual structure
+      client: { 
+        name: string;
+        logo_url?: string;
+      };
     };
     monthly_days?: number;
     reported_days: number;
@@ -20,6 +27,51 @@ interface MissionsListProps {
 }
 
 export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
+  // Store enhanced mission data with client logos
+  const [enhancedMissions, setEnhancedMissions] = useState(missions);
+  
+  // Fetch clients data to get logos
+  const { data: clientsData } = useQuery({
+    queryKey: ['clients-for-logos'],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("clients")
+        .select("name, logo_url");
+      return data || [];
+    },
+  });
+
+  // When clients data or missions change, enhance the missions with client logos
+  useEffect(() => {
+    if (clientsData && missions) {
+      const clientsMap = new Map(
+        clientsData.map((client: any) => [client.name, client])
+      );
+      
+      const updatedMissions = missions.map(mission => {
+        const clientName = mission.mission.client?.name;
+        if (clientName) {
+          const clientWithLogo = clientsMap.get(clientName);
+          if (clientWithLogo && clientWithLogo.logo_url) {
+            return {
+              ...mission,
+              mission: {
+                ...mission.mission,
+                client: {
+                  ...mission.mission.client,
+                  logo_url: clientWithLogo.logo_url
+                }
+              }
+            };
+          }
+        }
+        return mission;
+      });
+      
+      setEnhancedMissions(updatedMissions);
+    }
+  }, [clientsData, missions]);
+
   const getTypeColor = (type: string) => {
     const colors: Record<string, string> = {
       "internal": "bg-blue-100 text-blue-800",
@@ -53,12 +105,12 @@ export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
   };
 
   // Calculate totals for the CRA column
-  const totalReportedDays = missions.reduce((sum, mission) => sum + mission.reported_days, 0);
-  const totalMonthlyDays = missions.reduce((sum, mission) => sum + (mission.monthly_days || 0), 0);
+  const totalReportedDays = enhancedMissions.reduce((sum, mission) => sum + mission.reported_days, 0);
+  const totalMonthlyDays = enhancedMissions.reduce((sum, mission) => sum + (mission.monthly_days || 0), 0);
 
   return (
     <div className="rounded-lg border bg-card mt-4">
-      {!missions || missions.length === 0 ? (
+      {!enhancedMissions || enhancedMissions.length === 0 ? (
         <div className="p-4 text-muted-foreground">Aucune mission pour le moment.</div>
       ) : (
         <div className="divide-y">
@@ -69,7 +121,7 @@ export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
             <div key="header-cra">CRA (reportés / prévus)</div>
           </div>
           
-          {missions.map((missionConsultant, index) => (
+          {enhancedMissions.map((missionConsultant, index) => (
             <div
               key={`mission-${missionConsultant?.id ?? index}`}
               onClick={() => onMissionClick({ 
@@ -80,9 +132,18 @@ export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
               className="grid grid-cols-4 py-2 px-4 items-center hover:bg-accent/50 transition-colors cursor-pointer"
             >
               <div className="flex items-center space-x-3">
-                <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
-                  <Briefcase className="h-4 w-4 text-primary" />
-                </div>
+                <Avatar className="h-8 w-8">
+                  {missionConsultant.mission.client?.logo_url ? (
+                    <AvatarImage 
+                      src={missionConsultant.mission.client.logo_url} 
+                      alt={missionConsultant.mission.client.name || "Client"} 
+                    />
+                  ) : (
+                    <AvatarFallback className="bg-primary/10">
+                      <Building2 className="h-4 w-4 text-primary" />
+                    </AvatarFallback>
+                  )}
+                </Avatar>
                 <div className="font-medium">{missionConsultant.mission.label}</div>
               </div>
               <div className="text-muted-foreground ml-8">

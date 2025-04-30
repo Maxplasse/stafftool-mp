@@ -330,7 +330,7 @@ export default function CRACalendar({ year, month, onDayClick, isClickable = tru
                       <div 
                         className={cn(
                           "relative flex flex-col items-center justify-between",
-                          "h-16 w-20 p-1",
+                          "h-16 w-24 p-1",
                           "rounded-md",
                           "bg-red-50 border border-red-100 text-red-700 cursor-not-allowed"
                         )}
@@ -362,7 +362,7 @@ export default function CRACalendar({ year, month, onDayClick, isClickable = tru
               <div 
                 className={cn(
                   "relative flex flex-col items-center justify-between",
-                  "h-16 w-20 p-1",
+                  "h-16 w-24 p-1",
                   "rounded-md",
                   isFadedDay && "opacity-30 text-gray-400 cursor-not-allowed",
                   // Different styles for absences
@@ -404,8 +404,8 @@ export default function CRACalendar({ year, month, onDayClick, isClickable = tru
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <div className="flex justify-center items-center w-full">
-                              <span className="text-xs font-medium">
-                                {cra.days}j CRA
+                              <span className="text-[8px] font-medium">
+                                {cra.days}j {truncateText(cra.label, 12)}
                               </span>
                             </div>
                           </TooltipTrigger>
