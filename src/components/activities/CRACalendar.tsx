@@ -400,25 +400,20 @@ export default function CRACalendar({ year, month, onDayClick, isClickable = tru
                 {craEntries.length > 0 && (
                   <div className="leading-tight font-medium w-full h-full flex flex-col justify-center gap-1 px-1">
                     {craEntries.map((cra, index) => (
-                      <div key={index} className="flex flex-col w-full">
-                        <span className="flex justify-center items-center gap-0.5 flex-shrink-0">
-                          <span className="text-[2px]">•</span>
-                          <span className={cn(
-                            "font-medium whitespace-nowrap",
-                            craEntries.length > 1 ? "text-[6px]" : "text-[8px]"
-                          )}>
-                            {cra.days}j
-                          </span>
-                        </span>
-                        <div className="flex flex-col">
-                          <span className={cn(
-                            "block text-center",
-                            craEntries.length > 1 ? "text-[6px]" : "text-[7px]"
-                          )}>
-                            {truncateText(cra.label || 'Mission', 10)}
-                          </span>
-                        </div>
-                      </div>
+                      <TooltipProvider key={index}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <div className="flex justify-center items-center w-full">
+                              <span className="text-xs font-medium">
+                                {cra.days}j CRA
+                              </span>
+                            </div>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            <p>Mission: {cra.label || 'Mission'}</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
                     ))}
                   </div>
                 )}
