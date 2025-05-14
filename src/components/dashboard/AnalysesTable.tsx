@@ -9,7 +9,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Dialog,
   DialogContent,
@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Download } from "lucide-react";
+import { ChevronUp, ChevronDown } from "lucide-react";
 
 interface MissionConsultant {
   consultant: {
@@ -98,6 +99,12 @@ const formatCurrency = (amount: number): string => {
 export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searchQuery }: AnalysesTableProps) {
   const [activeTab, setActiveTab] = useState("rentabilite");
   const [selectedConsultant, setSelectedConsultant] = useState<ConsultantRevenue | null>(null);
+  const [selectedMission, setSelectedMission] = useState<any | null>(null);
+  const [missionConsultants, setMissionConsultants] = useState<any[]>([]);
+  const [isLoadingConsultants, setIsLoadingConsultants] = useState(false);
+  // Add sort state
+  const [sortField, setSortField] = useState<string | null>(null);
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc' | 'none'>('none');
   
   // Get teams data first
   const { data: teams } = useQuery({
@@ -498,6 +505,530 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
     }
   });
 
+  // Add a new query for project budgets data with loading state
+  const { data: missionBudgets, isLoading: isLoadingMissionBudgets } = useQuery({
+    queryKey: ["mission-budgets", selectedYear, selectedMonth, selectedTeam, searchQuery],
+    queryFn: async () => {
+      console.log("Fetching mission budgets data for year:", selectedYear, "month:", selectedMonth);
+      
+      // First fetch missions with their consultants
+      let missionsQuery = supabase
+        .from('missions')
+        .select(`
+          id,
+          label,
+          start_date,
+          total_budget,
+          consultant_cost,
+          client:clients (
+            name
+          ),
+          mission_consultants (
+            consultant:profiles (
+              id,
+              team,
+              cjm,
+              full_name
+            ),
+            monthly_days,
+            status
+          )
+        `)
+        .gte('start_date', `${selectedYear}-01-01`)
+        .lt('start_date', `${selectedYear + 1}-01-01`)
+        .ilike('label', `%${searchQuery}%`)
+        .eq(selectedTeam ? 'mission_consultants.consultant.team' : '', selectedTeamName || '')
+        .order('label');
+      
+      const { data: missionsData, error: missionsError } = await missionsQuery;
+      
+      if (missionsError) {
+        console.error("Error fetching mission budgets data:", missionsError);
+        throw missionsError;
+      }
+
+      // Now fetch CRA data for these missions
+      let craQuery = supabase
+        .from('cra')
+        .select(`
+          id,
+          mission_id,
+          user_id,
+          days_values
+        `)
+        .in('mission_id', missionsData?.map(m => m.id) || []);
+      
+      const { data: craData, error: craError } = await craQuery;
+      
+      if (craError) {
+        console.error("Error fetching CRA data:", craError);
+        throw craError;
+      }
+      
+      // Process and transform the data
+      console.log(`Calculating mission budgets for year=${selectedYear}, month=${selectedMonth}`);
+      return missionsData?.map(mission => {
+        console.log(`Processing mission ${mission.label}, consultants count: ${mission.mission_consultants.length}`);
+        // Calculate totals for consultants
+        let plannedBudget = 0;
+        
+        // Calculate planned days from monthly_days in mission_consultants
+        let plannedDays = 0;
+        
+        mission.mission_consultants.forEach(mc => {
+          // Ensure that consultant is properly accessed using type assertion
+          const consultant = mc.consultant as any || {};
+          const cjm = consultant.cjm || 0;
+          
+          if (mc.monthly_days && Array.isArray(mc.monthly_days)) {
+            // Get the monthly days for the selected period
+            const filteredMonthlyDays = mc.monthly_days.filter(md => {
+              // First check if the year matches
+              const yearMatches = md.month && md.month.startsWith(`${selectedYear}-`);
+              if (!yearMatches) return false;
+              
+              // If no specific month is selected, include all months in the selected year
+              if (selectedMonth === null) {
+                console.log(`Including month ${md.month} (all months for year ${selectedYear})`);
+                return true;
+              }
+              
+              // COMPENSATE FOR THE MONTH OFFSET
+              // When user selects March (3), we need to compare with April (4) to show March data
+              const nextMonth = selectedMonth + 1;
+              const monthStr = nextMonth > 12 
+                ? String(1).padStart(2, '0') // Handle December (wrap to January)
+                : String(nextMonth).padStart(2, '0');
+              const yearToUse = nextMonth > 12 ? selectedYear + 1 : selectedYear;
+              const expectedMonthPattern = `${yearToUse}-${monthStr}`;
+              const monthMatches = md.month === expectedMonthPattern;
+              
+              console.log(`Filtering monthly_days: month=${md.month}, expected=${expectedMonthPattern}, matches=${monthMatches}`);
+              return monthMatches;
+            });
+            
+            console.log(`Filtered monthly days for ${mission.label}:`, filteredMonthlyDays);
+
+            // Calculate planned days and budget directly from monthly_days
+            filteredMonthlyDays.forEach(md => {
+              // Get days value from monthly records
+              if (md.days && typeof md.days === 'number') {
+                plannedDays += md.days;
+                
+                // Use the TJM as is, not falling back to CJM even when TJM is 0
+                // This ensures that both display and calculations use the same TJM value
+                if (md.tjm !== undefined) {
+                  plannedBudget += md.days * md.tjm;
+                  console.log(`Mission ${mission.label}: Using TJM ${md.tjm} for ${md.days} days`);
+                } else {
+                  // Only fall back to CJM if TJM is completely missing
+                  plannedBudget += md.days * cjm;
+                  console.log(`Mission ${mission.label}: Using CJM ${cjm} for ${md.days} days (TJM was undefined)`);
+                }
+              }
+            });
+          }
+        });
+        
+        // Calculate actual days from CRA days_values
+        const missionCraEntries = craData?.filter(cra => cra.mission_id === mission.id) || [];
+        let actualDays = 0;
+        let actualBudget = 0;
+        
+        mission.mission_consultants.forEach(mc => {
+          // Ensure that consultant is properly accessed using type assertion
+          const consultant = mc.consultant as any || {};
+          const cjm = consultant.cjm || 0;
+          
+          // Find CRA entries for this consultant
+          const consultantCraEntries = missionCraEntries.filter(cra => cra.user_id === consultant.id);
+          let consultantActualDays = 0;
+          
+          consultantCraEntries.forEach(cra => {
+            // Add this log to see all the CRA data
+            console.log(`CRA data for consultant ${consultant.id}:`, JSON.stringify(cra.days_values));
+            
+            if (cra.days_values && typeof cra.days_values === 'object') {
+              Object.entries(cra.days_values).forEach(([dateStr, value]) => {
+                if (dateStr.startsWith(`${selectedYear}-`)) {
+                  // Extract month correctly from the date string (e.g., "2025-02-24" → "02" for February)
+                  const dateParts = dateStr.split('-');
+                  if (dateParts.length >= 2) {
+                    const monthFromDate = dateParts[1]; // This is already padded with leading zero if needed
+                    const monthNumber = parseInt(monthFromDate, 10);
+                    
+                    // IMPORTANT DEBUG INFO
+                    console.log(`DEBUG DATE: ${dateStr}, extracted month: ${monthFromDate}, selectedMonth: ${selectedMonth}`);
+                    
+                    // COMPENSATE FOR THE MONTH OFFSET
+                    // When user selects March (3), we need to compare with March (3) + 1 = April (4)
+                    let monthMatches;
+                    
+                    if (selectedMonth === null) {
+                      // Include all months when no month is selected
+                      monthMatches = true;
+                    } else {
+                      // Calculate the next month after the selected month
+                      const nextMonth = selectedMonth + 1 > 12 ? 1 : selectedMonth + 1;
+                      
+                      // Check if date month matches the next month
+                      monthMatches = monthNumber === nextMonth;
+                      
+                      // Handle year boundary for December
+                      if (selectedMonth === 12 && monthNumber === 1) {
+                        // Check if the year is also the next year
+                        const yearFromDate = parseInt(dateParts[0], 10);
+                        monthMatches = yearFromDate === selectedYear + 1;
+                      }
+                    }
+                    
+                    console.log(`Month comparison: Date=${dateStr}, Month=${monthNumber}, Selected=${selectedMonth}, NextMonth=${selectedMonth + 1}, Matches=${monthMatches}`);
+                    
+                    if (monthMatches && typeof value === 'number') {
+                      consultantActualDays += value;
+                      console.log(`✅ ADDING ${value} from date ${dateStr}`);
+                    } else {
+                      console.log(`❌ SKIPPING date ${dateStr} - month doesn't match`);
+                    }
+                  }
+                }
+              });
+            }
+          });
+          
+          // Add to actual days and budget
+          actualDays += consultantActualDays;
+          
+          // Instead of CJM, get the TJM to use for actual budget calculation
+          // Find the monthly record for this month to get the TJM
+          let tjmToUse = cjm; // Default to CJM if no monthly entry is found
+          
+          if (mc.monthly_days && Array.isArray(mc.monthly_days)) {
+            // Use the same filtering logic as for planned days
+            const filteredMonthlyDays = mc.monthly_days.filter(md => {
+              if (!md.month || !md.month.startsWith(`${selectedYear}-`)) return false;
+              
+              if (selectedMonth === null) return true;
+              
+              const nextMonth = selectedMonth + 1;
+              const monthStr = nextMonth > 12 
+                ? String(1).padStart(2, '0')
+                : String(nextMonth).padStart(2, '0');
+              const yearToUse = nextMonth > 12 ? selectedYear + 1 : selectedYear;
+              const expectedMonthPattern = `${yearToUse}-${monthStr}`;
+              return md.month === expectedMonthPattern;
+            });
+            
+            // If we found a monthly entry for this month, use its TJM
+            if (filteredMonthlyDays.length > 0 && 'tjm' in filteredMonthlyDays[0]) {
+              tjmToUse = filteredMonthlyDays[0].tjm;
+            }
+          }
+          
+          // Use consultant's TJM for budget calculation
+          actualBudget += consultantActualDays * tjmToUse;
+          console.log(`Mission ${mission.label}: Actual budget for consultant: ${consultantActualDays} days × ${tjmToUse} = ${consultantActualDays * tjmToUse}`);
+        });
+        
+        // Round to 1 decimal place
+        plannedDays = parseFloat(plannedDays.toFixed(1));
+        actualDays = parseFloat(actualDays.toFixed(1));
+        
+        return {
+          id: mission.id,
+          name: mission.label,
+          budgetConsultantPrev: plannedBudget,
+          budgetConsultantReel: actualBudget,
+          deltaBudget: plannedBudget - actualBudget,
+          joursConsultantPrev: plannedDays,
+          joursConsultantReel: actualDays,
+          deltaJours: parseFloat((plannedDays - actualDays).toFixed(1))
+        };
+      }) || [];
+    }
+  });
+
+  // Update fetchMissionDetails to include loading state
+  const fetchMissionDetails = async (missionId: string) => {
+    console.log(`Fetching mission details for ID: ${missionId}, year=${selectedYear}, month=${selectedMonth}`);
+    setIsLoadingConsultants(true);
+    
+    try {
+      // First, fetch mission data with consultants
+      const { data: missionData, error: missionError } = await supabase
+        .from('missions')
+        .select(`
+          id,
+          label,
+          mission_consultants (
+            id,
+            consultant:profiles (
+              id,
+              full_name,
+              team,
+              cjm
+            ),
+            monthly_days,
+            status
+          )
+        `)
+        .eq('id', missionId)
+        .single();
+      
+      if (missionError) {
+        console.error("Error fetching mission details:", missionError);
+        setIsLoadingConsultants(false);
+        return;
+      }
+      
+      // Then fetch CRA data for this mission
+      const { data: craData, error: craError } = await supabase
+        .from('cra')
+        .select(`
+          id,
+          mission_id,
+          user_id,
+          days_values
+        `)
+        .eq('mission_id', missionId);
+      
+      if (craError) {
+        console.error("Error fetching CRA data:", craError);
+        setIsLoadingConsultants(false);
+        return;
+      }
+      
+      // Process consultant data
+      const consultantData = missionData.mission_consultants.map((mc: any) => {
+        const consultant = mc.consultant;
+        const monthlyDays = mc.monthly_days || [];
+        const cjm = consultant.cjm || 0;
+        
+        console.log(`Processing consultant ${consultant.full_name}, CJM: ${cjm}, monthly_days count: ${monthlyDays.length}`);
+        if (monthlyDays.length > 0) {
+          console.log('Monthly days data:', JSON.stringify(monthlyDays));
+        }
+        
+        // Calculate planned days from monthly_days
+        let plannedDays = 0;
+        let plannedBudget = 0;
+        
+        // Only consider records for the selected year and month if specified
+        const filteredMonthlyDays = monthlyDays.filter((md: any) => {
+          // First check if the year matches
+          const yearMatches = md.month && md.month.startsWith(`${selectedYear}-`);
+          if (!yearMatches) return false;
+          
+          // If no specific month is selected, include all months in the selected year
+          if (selectedMonth === null) {
+            console.log(`Including month ${md.month} (all months for year ${selectedYear})`);
+            return true;
+          }
+          
+          // COMPENSATE FOR THE MONTH OFFSET
+          // When user selects March (3), we need to compare with April (4) to show March data
+          const nextMonth = selectedMonth + 1;
+          const monthStr = nextMonth > 12 
+            ? String(1).padStart(2, '0') // Handle December (wrap to January)
+            : String(nextMonth).padStart(2, '0');
+          const yearToUse = nextMonth > 12 ? selectedYear + 1 : selectedYear;
+          const expectedMonthPattern = `${yearToUse}-${monthStr}`;
+          const monthMatches = md.month === expectedMonthPattern;
+          
+          console.log(`Filtering monthly_days in details: month=${md.month}, expected=${expectedMonthPattern}, matches=${monthMatches}`);
+          return monthMatches;
+        });
+        
+        console.log(`Filtered monthly days for consultant ${consultant.full_name}:`, filteredMonthlyDays);
+        
+        // Get the TJM to display - use the first monthly_days entry's TJM
+        // This will be the TJM in monthly_days even if it's 0
+        let displayTjm = filteredMonthlyDays.length > 0 && 'tjm' in filteredMonthlyDays[0] 
+          ? filteredMonthlyDays[0].tjm 
+          : cjm;
+          
+        console.log(`Display TJM for ${consultant.full_name}: ${displayTjm}`);
+        
+        // Calculate planned days and budget from monthly_days
+        filteredMonthlyDays.forEach((md: any) => {
+          const days = typeof md.days === 'number' ? md.days : 0;
+          plannedDays += days;
+          
+          // Use the TJM as is, not falling back to CJM even when TJM is 0
+          // This ensures that both display and calculations use the same TJM value
+          if (md.tjm !== undefined) {
+            plannedBudget += days * md.tjm;
+            console.log(`Using TJM from monthly_days: ${md.tjm} for ${days} days`);
+          } else {
+            // Only fall back to CJM if TJM is completely missing
+            plannedBudget += days * cjm;
+            console.log(`Using CJM: ${cjm} for ${days} days (TJM was undefined)`);
+          }
+        });
+        
+        // Calculate actual days from CRA data
+        const consultantCraEntries = craData?.filter((cra: any) => cra.user_id === consultant.id) || [];
+        let actualDays = 0;
+        
+        consultantCraEntries.forEach((cra: any) => {
+          // Add this log to see all the CRA data
+          console.log(`CRA data for consultant ${consultant.full_name}:`, JSON.stringify(cra.days_values));
+          
+          if (cra.days_values && typeof cra.days_values === 'object') {
+            Object.entries(cra.days_values).forEach(([dateStr, value]) => {
+              if (dateStr.startsWith(`${selectedYear}-`)) {
+                // Extract month correctly from the date string (e.g., "2025-02-24" → "02" for February)
+                const dateParts = dateStr.split('-');
+                if (dateParts.length >= 2) {
+                  const monthFromDate = dateParts[1]; // This is already padded with leading zero if needed
+                  const monthNumber = parseInt(monthFromDate, 10);
+                  
+                  // IMPORTANT DEBUG INFO
+                  console.log(`DETAIL DEBUG DATE: ${dateStr}, extracted month: ${monthFromDate}, selectedMonth: ${selectedMonth}`);
+                  
+                  // COMPENSATE FOR THE MONTH OFFSET
+                  // When user selects March (3), we need to compare with March (3) + 1 = April (4)
+                  let monthMatches;
+                  
+                  if (selectedMonth === null) {
+                    // Include all months when no month is selected
+                    monthMatches = true;
+                  } else {
+                    // Calculate the next month after the selected month
+                    const nextMonth = selectedMonth + 1 > 12 ? 1 : selectedMonth + 1;
+                    
+                    // Check if date month matches the next month
+                    monthMatches = monthNumber === nextMonth;
+                    
+                    // Handle year boundary for December
+                    if (selectedMonth === 12 && monthNumber === 1) {
+                      // Check if the year is also the next year
+                      const yearFromDate = parseInt(dateParts[0], 10);
+                      monthMatches = yearFromDate === selectedYear + 1;
+                    }
+                  }
+                  
+                  console.log(`Detail month comparison: Date=${dateStr}, Month=${monthNumber}, Selected=${selectedMonth}, NextMonth=${selectedMonth + 1}, Matches=${monthMatches}`);
+                  
+                  if (monthMatches && typeof value === 'number') {
+                    actualDays += value;
+                    console.log(`✅ DETAIL ADDING ${value} from date ${dateStr}`);
+                  } else {
+                    console.log(`❌ DETAIL SKIPPING date ${dateStr} - month doesn't match`);
+                  }
+                }
+              }
+            });
+          }
+        });
+        
+        // Round days to 1 decimal place
+        plannedDays = parseFloat(plannedDays.toFixed(1));
+        actualDays = parseFloat(actualDays.toFixed(1));
+        
+        // Calculate actual budget using the same TJM as display TJM instead of CJM
+        // This ensures consistency between displayed values and calculations
+        const actualBudget = actualDays * displayTjm;
+        console.log(`Actual budget calculation for ${consultant.full_name}: ${actualDays} days × ${displayTjm} = ${actualBudget}`);
+        
+        return {
+          id: consultant.id,
+          name: consultant.full_name || 'Consultant',
+          team: consultant.team || 'N/A',
+          tjm: displayTjm,  // Display the TJM from monthly_days, even if it's 0
+          plannedDays: plannedDays,
+          actualDays: actualDays,
+          plannedBudget: plannedBudget,
+          actualBudget: actualBudget,
+        };
+      });
+      
+      setMissionConsultants(consultantData);
+    } catch (error) {
+      console.error("Error processing mission details:", error);
+    } finally {
+      setIsLoadingConsultants(false);
+    }
+  };
+  
+  // Call fetchMissionDetails when a mission is selected
+  useEffect(() => {
+    if (selectedMission) {
+      fetchMissionDetails(selectedMission.id);
+    } else {
+      setMissionConsultants([]);
+    }
+  }, [selectedMission, selectedYear]);
+
+  // Function to handle column sorting
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      // Cycle through sort states: desc → asc → none
+      if (sortDirection === 'desc') {
+        setSortDirection('asc');
+      } else if (sortDirection === 'asc') {
+        setSortDirection('none');
+        setSortField(null);
+      }
+    } else {
+      // New field, start with descending
+      setSortField(field);
+      setSortDirection('desc');
+    }
+  };
+
+  // Function to get sorted mission budgets
+  const getSortedMissionBudgets = () => {
+    if (!missionBudgets || !sortField || sortDirection === 'none') return missionBudgets;
+    
+    return [...missionBudgets].sort((a, b) => {
+      // Type the comparison based on field
+      let valueA = a[sortField as keyof typeof a];
+      let valueB = b[sortField as keyof typeof b];
+      
+      // Handle string vs number comparison
+      if (typeof valueA === 'string' && typeof valueB === 'string') {
+        return sortDirection === 'asc' 
+          ? valueA.localeCompare(valueB) 
+          : valueB.localeCompare(valueA);
+      } else {
+        // For numbers or other types
+        if (sortDirection === 'asc') {
+          return (valueA < valueB) ? -1 : (valueA > valueB) ? 1 : 0;
+        } else {
+          return (valueA > valueB) ? -1 : (valueA < valueB) ? 1 : 0;
+        }
+      }
+    });
+  };
+
+  // Create a reusable sortable table header component
+  const SortableTableHeader = ({ field, children }: { field: string, children: React.ReactNode }) => {
+    const isActive = sortField === field;
+    return (
+      <TableHead 
+        className={`text-right cursor-pointer ${isActive ? 'text-primary' : ''}`}
+        onClick={() => handleSort(field)}
+      >
+        <div className="flex items-center justify-end gap-1">
+          {children}
+          <div className="flex flex-col">
+            {isActive ? (
+              sortDirection === 'asc' ? 
+                <ChevronUp className="h-4 w-4" /> : 
+                <ChevronDown className="h-4 w-4" />
+            ) : (
+              <>
+                <ChevronUp className="h-2 w-2 -mb-0.5 text-gray-400" />
+                <ChevronDown className="h-2 w-2 text-gray-400" />
+              </>
+            )}
+          </div>
+        </div>
+      </TableHead>
+    );
+  };
+
   const renderTabContent = () => {
     switch (activeTab) {
       case 'rentabilite':
@@ -825,45 +1356,279 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         );
       
       case 'factuprojet':
+        // Function to export mission budgets data to Excel
+        const exportMissionDataToExcel = () => {
+          if (!missionBudgets || missionBudgets.length === 0) return;
+          
+          // Prepare data for export
+          const headers = [
+            "Mission", 
+            "Budget Consultant prev", 
+            "Budget Consultant réel", 
+            "Delta Budget",
+            "Jours Consultant prev",
+            "Jours Consultant réel",
+            "Delta Jours"
+          ];
+          
+          // Create rows with mission data
+          const rows = missionBudgets.map(mission => [
+            mission.name,
+            mission.budgetConsultantPrev.toString(),
+            mission.budgetConsultantReel.toString(),
+            mission.deltaBudget.toString(),
+            mission.joursConsultantPrev.toString(),
+            mission.joursConsultantReel.toString(),
+            mission.deltaJours.toString()
+          ]);
+          
+          // Add a total row
+          const totalRow = [
+            "TOTAL", 
+            missionBudgets.reduce((sum, m) => sum + m.budgetConsultantPrev, 0).toString(),
+            missionBudgets.reduce((sum, m) => sum + m.budgetConsultantReel, 0).toString(),
+            missionBudgets.reduce((sum, m) => sum + m.deltaBudget, 0).toString(),
+            missionBudgets.reduce((sum, m) => sum + m.joursConsultantPrev, 0).toFixed(1),
+            missionBudgets.reduce((sum, m) => sum + m.joursConsultantReel, 0).toFixed(1),
+            missionBudgets.reduce((sum, m) => sum + m.deltaJours, 0).toFixed(1)
+          ];
+          
+          rows.push(totalRow);
+          
+          // Create CSV content
+          let csvContent = headers.join(",") + "\n";
+          rows.forEach(row => {
+            // Properly escape fields that might contain commas or quotes
+            const escapedRow = row.map(field => {
+              // If field contains commas, quotes, or newlines, enclose in quotes
+              if (field && (field.includes(",") || field.includes("\"") || field.includes("\n"))) {
+                return `"${field.replace(/"/g, '""')}"`;
+              }
+              return field;
+            });
+            csvContent += escapedRow.join(",") + "\n";
+          });
+          
+          // Create a blob and download the file
+          const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.setAttribute("href", url);
+          link.setAttribute("download", `Facturation_Projets_${selectedYear}${selectedMonth ? '_M' + selectedMonth : ''}.csv`);
+          link.style.visibility = "hidden";
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+        };
+        
         return (
-          <Table className="text-xs">
-            <TableHeader>
-              <TableRow className="h-8">
-                <TableHead className="w-[180px]">Projet</TableHead>
-                <TableHead className="text-right w-16">Janvier</TableHead>
-                <TableHead className="text-right w-16">Février</TableHead>
-                <TableHead className="text-right w-16">Mars</TableHead>
-                <TableHead className="text-right w-16">Avril</TableHead>
-                <TableHead className="text-right w-16">Mai</TableHead>
-                <TableHead className="text-right w-16">Juin</TableHead>
-                <TableHead className="text-right w-16">Juillet</TableHead>
-                <TableHead className="text-right w-16">Août</TableHead>
-                <TableHead className="text-right w-16">Sept.</TableHead>
-                <TableHead className="text-right w-16">Octobre</TableHead>
-                <TableHead className="text-right w-16">Nov.</TableHead>
-                <TableHead className="text-right w-16">Déc.</TableHead>
-                <TableHead className="text-right w-20">Total</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow className="h-7">
-                <TableCell className="font-medium">À implémenter</TableCell>
-                <TableCell className="text-right">-</TableCell>
-                <TableCell className="text-right">-</TableCell>
-                <TableCell className="text-right">-</TableCell>
-                <TableCell className="text-right">-</TableCell>
-                <TableCell className="text-right">-</TableCell>
-                <TableCell className="text-right">-</TableCell>
-                <TableCell className="text-right">-</TableCell>
-                <TableCell className="text-right">-</TableCell>
-                <TableCell className="text-right">-</TableCell>
-                <TableCell className="text-right">-</TableCell>
-                <TableCell className="text-right">-</TableCell>
-                <TableCell className="text-right">-</TableCell>
-                <TableCell className="text-right font-medium">-</TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
+          <div className="flex flex-col gap-6">
+            {isLoadingMissionBudgets ? (
+              <div className="flex justify-center py-8">
+                <div className="flex flex-col items-center space-y-2">
+                  <div className="h-6 w-6 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent"></div>
+                  <p className="text-sm text-gray-500">Chargement des données...</p>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="flex justify-between items-center">
+                  <h2 className="text-lg font-medium">Facturation Projets {selectedYear}{selectedMonth ? `, Mois ${selectedMonth}` : ''}</h2>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={exportMissionDataToExcel} 
+                    className="flex items-center gap-1"
+                    disabled={!missionBudgets || missionBudgets.length === 0}
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>Exporter</span>
+                  </Button>
+                </div>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Mission</TableHead>
+                      <SortableTableHeader field="budgetConsultantPrev">
+                        Budget Consultant prev
+                      </SortableTableHeader>
+                      <SortableTableHeader field="budgetConsultantReel">
+                        Budget Consultant réel
+                      </SortableTableHeader>
+                      <SortableTableHeader field="deltaBudget">
+                        Delta Budget
+                      </SortableTableHeader>
+                      <SortableTableHeader field="joursConsultantPrev">
+                        Jours Consultant prev
+                      </SortableTableHeader>
+                      <SortableTableHeader field="joursConsultantReel">
+                        Jours Consultant réel
+                      </SortableTableHeader>
+                      <SortableTableHeader field="deltaJours">
+                        Delta Jours
+                      </SortableTableHeader>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {getSortedMissionBudgets()?.map((mission) => (
+                      <TableRow 
+                        key={mission.id} 
+                        className="cursor-pointer hover:bg-gray-50"
+                        onClick={() => setSelectedMission(mission)}
+                      >
+                        <TableCell>{mission.name}</TableCell>
+                        <TableCell className="text-right">{formatCurrency(mission.budgetConsultantPrev)}</TableCell>
+                        <TableCell className="text-right">{formatCurrency(mission.budgetConsultantReel)}</TableCell>
+                        <TableCell className={`text-right font-medium ${mission.deltaBudget > 0 ? 'text-green-600' : mission.deltaBudget < 0 ? 'text-red-600' : ''}`}>
+                          {formatCurrency(mission.deltaBudget)}
+                        </TableCell>
+                        <TableCell className="text-right">{mission.joursConsultantPrev}</TableCell>
+                        <TableCell className="text-right">{mission.joursConsultantReel}</TableCell>
+                        <TableCell className={`text-right font-medium ${mission.deltaJours > 0 ? 'text-green-600' : mission.deltaJours < 0 ? 'text-red-600' : ''}`}>
+                          {mission.deltaJours.toFixed(1)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                    {!missionBudgets?.length && (
+                      <TableRow>
+                        <TableCell colSpan={7} className="text-center py-4 text-muted-foreground">
+                          Aucune donnée disponible
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                  {missionBudgets && missionBudgets.length > 0 && (
+                    <tfoot className="bg-gray-50">
+                      <tr>
+                        <th className="py-3 px-4 text-left text-sm font-semibold text-gray-900">
+                          Total
+                        </th>
+                        <th className="py-3 px-4 text-right text-sm font-semibold text-gray-900">
+                          {formatCurrency(missionBudgets.reduce((sum, mission) => sum + mission.budgetConsultantPrev, 0))}
+                        </th>
+                        <th className="py-3 px-4 text-right text-sm font-semibold text-gray-900">
+                          {formatCurrency(missionBudgets.reduce((sum, mission) => sum + mission.budgetConsultantReel, 0))}
+                        </th>
+                        <th className="py-3 px-4 text-right text-sm font-semibold text-gray-900">
+                          {formatCurrency(missionBudgets.reduce((sum, mission) => sum + mission.deltaBudget, 0))}
+                        </th>
+                        <th className="py-3 px-4 text-right text-sm font-semibold text-gray-900">
+                          {parseFloat(missionBudgets.reduce((sum, mission) => sum + mission.joursConsultantPrev, 0).toFixed(1))}
+                        </th>
+                        <th className="py-3 px-4 text-right text-sm font-semibold text-gray-900">
+                          {parseFloat(missionBudgets.reduce((sum, mission) => sum + mission.joursConsultantReel, 0).toFixed(1))}
+                        </th>
+                        <th className="py-3 px-4 text-right text-sm font-semibold text-gray-900">
+                          {parseFloat(missionBudgets.reduce((sum, mission) => sum + mission.deltaJours, 0).toFixed(1))}
+                        </th>
+                      </tr>
+                    </tfoot>
+                  )}
+                </Table>
+              </>
+            )}
+
+            {/* Mission Details Dialog */}
+            <Dialog open={selectedMission !== null} onOpenChange={(open) => !open && setSelectedMission(null)}>
+              {selectedMission && (
+                <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+                  <DialogHeader>
+                    <DialogTitle className="text-xl">{selectedMission.name}</DialogTitle>
+                    <DialogDescription>
+                      Budget Prévu: <span className="font-bold">{formatCurrency(selectedMission.budgetConsultantPrev)}</span> |
+                      Budget Réel: <span className="font-bold">{formatCurrency(selectedMission.budgetConsultantReel)}</span>
+                    </DialogDescription>
+                  </DialogHeader>
+                  
+                  <div className="mt-2 flex-1 overflow-y-auto pr-2">
+                    <h3 className="text-lg font-medium mb-4">Détail des consultants - {selectedYear}</h3>
+                    
+                    <div className="overflow-hidden shadow ring-1 ring-black ring-opacity-5 rounded-lg">
+                      <table className="min-w-full divide-y divide-gray-300">
+                        <thead className="bg-gray-50 sticky top-0 z-10">
+                          <tr>
+                            <th className="py-3 px-4 text-left text-sm font-semibold text-gray-900">Consultant</th>
+                            <th className="py-3 px-4 text-left text-sm font-semibold text-gray-900">Équipe</th>
+                            <th className="py-3 px-4 text-right text-sm font-semibold text-gray-900">TJM</th>
+                            <th className="py-3 px-4 text-right text-sm font-semibold text-gray-900">Jours Prévus</th>
+                            <th className="py-3 px-4 text-right text-sm font-semibold text-gray-900">Jours Réels</th>
+                            <th className="py-3 px-4 text-right text-sm font-semibold text-gray-900">Budget Prévu</th>
+                            <th className="py-3 px-4 text-right text-sm font-semibold text-gray-900">Budget Réel</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-200 bg-white">
+                          {isLoadingConsultants ? (
+                            <tr>
+                              <td colSpan={7} className="py-8 text-center">
+                                <div className="flex justify-center">
+                                  <div className="flex flex-col items-center space-y-2">
+                                    <div className="h-6 w-6 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent"></div>
+                                    <p className="text-sm text-gray-500">Chargement des détails...</p>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          ) : missionConsultants.length > 0 ? (
+                            missionConsultants.map((consultant) => (
+                              <tr key={consultant.id}>
+                                <td className="py-3 px-4 text-sm text-gray-900">{consultant.name}</td>
+                                <td className="py-3 px-4 text-sm text-gray-500">{consultant.team}</td>
+                                <td className="py-3 px-4 text-sm text-right">{formatCurrency(consultant.tjm)}</td>
+                                <td className="py-3 px-4 text-sm text-right">{consultant.plannedDays.toFixed(1)}</td>
+                                <td className="py-3 px-4 text-sm text-right">{consultant.actualDays.toFixed(1)}</td>
+                                <td className="py-3 px-4 text-sm text-right font-medium">{formatCurrency(consultant.plannedBudget)}</td>
+                                <td className="py-3 px-4 text-sm text-right font-medium">{formatCurrency(consultant.actualBudget)}</td>
+                              </tr>
+                            ))
+                          ) : (
+                            <tr>
+                              <td colSpan={7} className="py-4 text-center text-sm text-gray-500">
+                                Aucun consultant trouvé pour cette mission
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                        <tfoot className="bg-gray-50">
+                          <tr>
+                            <th className="py-3 px-4 text-left text-sm font-semibold text-gray-900" colSpan={3}>
+                              Total
+                            </th>
+                            <th className="py-3 px-4 text-right text-sm font-semibold text-gray-900">
+                              {parseFloat(missionConsultants.reduce((sum, c) => sum + c.plannedDays, 0).toFixed(1))}
+                            </th>
+                            <th className="py-3 px-4 text-right text-sm font-semibold text-gray-900">
+                              {parseFloat(missionConsultants.reduce((sum, c) => sum + c.actualDays, 0).toFixed(1))}
+                            </th>
+                            <th className="py-3 px-4 text-right text-sm font-semibold text-gray-900">
+                              {formatCurrency(missionConsultants.reduce((sum, c) => sum + c.plannedBudget, 0))}
+                            </th>
+                            <th className="py-3 px-4 text-right text-sm font-semibold text-gray-900">
+                              {formatCurrency(missionConsultants.reduce((sum, c) => sum + c.actualBudget, 0))}
+                            </th>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                    
+                    <div className="mt-6 flex justify-end">
+                      <div className="space-y-2">
+                        <div className="text-sm text-gray-500">
+                          Écart Budget: <span className={`font-medium ${selectedMission.deltaBudget >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                            {formatCurrency(selectedMission.deltaBudget)}
+                          </span>
+                        </div>
+                        <div className="text-sm text-gray-500">
+                          Écart Jours: <span className={`font-medium ${selectedMission.deltaJours >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                            {selectedMission.deltaJours.toFixed(1)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </DialogContent>
+              )}
+            </Dialog>
+          </div>
         );
       
       default:
