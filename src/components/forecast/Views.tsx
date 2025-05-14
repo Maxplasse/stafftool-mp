@@ -238,7 +238,7 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
     const currentYear = currentDate.getFullYear();
     const currentMonth = currentDate.getMonth(); // 0-indexed
     
-    return (year < currentYear) || (year === currentYear && monthIndex <= currentMonth);
+    return (year < currentYear) || (year === currentYear && monthIndex < currentMonth);
   };
   
   // Check if this is the current month or a future month
@@ -257,7 +257,7 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
     return missions.reduce((total, mission) => {
       // Get days from either CRA data (already incorporated in missions) or allocation
       const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
-      // For past months, exclude pipeline missions
+      // For past months (not including current month), exclude pipeline missions
       if (isPastMonth(i) && mission.status === 'pipeline') {
         return total;
       }
@@ -281,7 +281,7 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
     const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
     
     if (isPastMonth(index)) {
-      // For past months, use only non-pipeline missions
+      // For past months (excluding current month), use only non-pipeline missions
       return missions
         .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
         .reduce((total, mission) => {
@@ -360,8 +360,8 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
     const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
     let billableDays;
     
-    if (isPastMonth(index) && !isCurrentOrFutureMonth) {
-      // For past months, exclude pipeline missions
+    if (isPastMonth(index)) {
+      // For past months (excluding current month), exclude pipeline missions
       billableDays = missions
         .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
         .reduce((total, mission) => {
@@ -412,8 +412,8 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
     const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
     let billableDays;
     
-    if (isPastMonth(index) && !isCurrentOrFutureMonth) {
-      // For past months, exclude pipeline missions
+    if (isPastMonth(index)) {
+      // For past months (excluding current month), exclude pipeline missions
       billableDays = missions
         .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
         .reduce((total, mission) => {
@@ -964,7 +964,7 @@ export function PersonalForecastView({ data, year, isLoading, error }: ForecastV
     const currentYear = currentDate.getFullYear();
     const currentMonth = currentDate.getMonth(); // 0-indexed
     
-    return (year < currentYear) || (year === currentYear && monthIndex <= currentMonth);
+    return (year < currentYear) || (year === currentYear && monthIndex < currentMonth);
   };
   
   // Check if this is the current month or a future month

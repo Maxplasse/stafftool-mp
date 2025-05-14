@@ -55,7 +55,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
     const currentYear = currentDate.getFullYear();
     const currentMonth = currentDate.getMonth(); // 0-indexed
     
-    return (year < currentYear) || (year === currentYear && monthIndex <= currentMonth);
+    return (year < currentYear) || (year === currentYear && monthIndex < currentMonth);
   };
 
   // State for metrics
@@ -540,7 +540,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
           return adjustedDays > 0 ? (daysToUse / adjustedDays) * 100 : 0;
         });
         
-        // For billing rate with pipeline: include pipeline for future months only
+        // For billing rate with pipeline: include pipeline for current and future months
         const billingRateWithPipe = adjustedTotalDays.map((adjustedDays, index) => {
           const isPastMonthValue = isPastMonth(index);
           const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
@@ -548,10 +548,10 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
           let daysToUse = 0;
           
           if (isPastMonthValue && billableDaysFromCra) {
-            // For past months, use reported billable days (no pipeline)
+            // For past months (not including current month), use reported billable days (no pipeline)
             daysToUse = billableDaysFromCra[index];
           } else {
-            // For future months, include all billable missions (both normal and pipeline)
+            // For current and future months, include all billable missions (both normal and pipeline)
             daysToUse = uniqueMissions
               .filter(mission => mission.mission.type === 'billable')
               .reduce((total, mission) => {
