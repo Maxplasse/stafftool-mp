@@ -575,140 +575,76 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         // Calculate planned days from monthly_days in mission_consultants
         let plannedDays = 0;
         
-        mission.mission_consultants.forEach(mc => {
-          // Ensure that consultant is properly accessed using type assertion
-          const consultant = mc.consultant as any || {};
-          const cjm = consultant.cjm || 0;
+        // Create a map to track consultants and their actual days to avoid duplicates
+        const consultantActualDaysMap = new Map();
+        const consultantPlannedDaysMap = new Map();
+        const consultantTjmMap = new Map();
+        
+        // Process CRA entries first to calculate actual days per consultant
+        const missionCraEntries = craData?.filter(cra => cra.mission_id === mission.id) || [];
+        missionCraEntries.forEach(cra => {
+          const userId = cra.user_id;
           
-          if (mc.monthly_days && Array.isArray(mc.monthly_days)) {
-            // Get the monthly days for the selected period
-            const filteredMonthlyDays = mc.monthly_days.filter(md => {
-              // First check if the year matches
-              const yearMatches = md.month && md.month.startsWith(`${selectedYear}-`);
-              if (!yearMatches) return false;
-              
-              // If no specific month is selected, include all months in the selected year
-              if (selectedMonth === null) {
-                console.log(`Including month ${md.month} (all months for year ${selectedYear})`);
-                return true;
-              }
-              
-              // COMPENSATE FOR THE MONTH OFFSET
-              // When user selects March (3), we need to compare with April (4) to show March data
-              const nextMonth = selectedMonth + 1;
-              const monthStr = nextMonth > 12 
-                ? String(1).padStart(2, '0') // Handle December (wrap to January)
-                : String(nextMonth).padStart(2, '0');
-              const yearToUse = nextMonth > 12 ? selectedYear + 1 : selectedYear;
-              const expectedMonthPattern = `${yearToUse}-${monthStr}`;
-              const monthMatches = md.month === expectedMonthPattern;
-              
-              console.log(`Filtering monthly_days: month=${md.month}, expected=${expectedMonthPattern}, matches=${monthMatches}`);
-              return monthMatches;
-            });
-            
-            console.log(`Filtered monthly days for ${mission.label}:`, filteredMonthlyDays);
-
-            // Calculate planned days and budget directly from monthly_days
-            filteredMonthlyDays.forEach(md => {
-              // Get days value from monthly records
-              if (md.days && typeof md.days === 'number') {
-                plannedDays += md.days;
-                
-                // Use the TJM as is, not falling back to CJM even when TJM is 0
-                // This ensures that both display and calculations use the same TJM value
-                if (md.tjm !== undefined) {
-                  plannedBudget += md.days * md.tjm;
-                  console.log(`Mission ${mission.label}: Using TJM ${md.tjm} for ${md.days} days`);
-                } else {
-                  // Only fall back to CJM if TJM is completely missing
-                  plannedBudget += md.days * cjm;
-                  console.log(`Mission ${mission.label}: Using CJM ${cjm} for ${md.days} days (TJM was undefined)`);
+          if (!consultantActualDaysMap.has(userId)) {
+            consultantActualDaysMap.set(userId, 0);
+          }
+          
+          if (cra.days_values && typeof cra.days_values === 'object') {
+            Object.entries(cra.days_values).forEach(([dateStr, value]) => {
+              if (dateStr.startsWith(`${selectedYear}-`)) {
+                const dateParts = dateStr.split('-');
+                if (dateParts.length >= 2) {
+                  const monthFromDate = dateParts[1];
+                  const monthNumber = parseInt(monthFromDate, 10);
+                  
+                  let monthMatches;
+                  
+                  if (selectedMonth === null) {
+                    monthMatches = true;
+                  } else {
+                    const nextMonth = selectedMonth + 1 > 12 ? 1 : selectedMonth + 1;
+                    monthMatches = monthNumber === nextMonth;
+                    
+                    if (selectedMonth === 12 && monthNumber === 1) {
+                      const yearFromDate = parseInt(dateParts[0], 10);
+                      monthMatches = yearFromDate === selectedYear + 1;
+                    }
+                  }
+                  
+                  if (monthMatches && typeof value === 'number') {
+                    consultantActualDaysMap.set(
+                      userId, 
+                      consultantActualDaysMap.get(userId) + value
+                    );
+                    console.log(`✅ ADDING ${value} from date ${dateStr} for consultant ${userId}`);
+                  }
                 }
               }
             });
           }
         });
         
-        // Calculate actual days from CRA days_values
-        const missionCraEntries = craData?.filter(cra => cra.mission_id === mission.id) || [];
-        let actualDays = 0;
-        let actualBudget = 0;
-        
+        // Now process mission_consultants for planned days
         mission.mission_consultants.forEach(mc => {
-          // Ensure that consultant is properly accessed using type assertion
           const consultant = mc.consultant as any || {};
+          const consultantId = consultant.id;
           const cjm = consultant.cjm || 0;
           
-          // Find CRA entries for this consultant
-          const consultantCraEntries = missionCraEntries.filter(cra => cra.user_id === consultant.id);
-          let consultantActualDays = 0;
-          
-          consultantCraEntries.forEach(cra => {
-            // Add this log to see all the CRA data
-            console.log(`CRA data for consultant ${consultant.id}:`, JSON.stringify(cra.days_values));
-            
-            if (cra.days_values && typeof cra.days_values === 'object') {
-              Object.entries(cra.days_values).forEach(([dateStr, value]) => {
-                if (dateStr.startsWith(`${selectedYear}-`)) {
-                  // Extract month correctly from the date string (e.g., "2025-02-24" → "02" for February)
-                  const dateParts = dateStr.split('-');
-                  if (dateParts.length >= 2) {
-                    const monthFromDate = dateParts[1]; // This is already padded with leading zero if needed
-                    const monthNumber = parseInt(monthFromDate, 10);
-                    
-                    // IMPORTANT DEBUG INFO
-                    console.log(`DEBUG DATE: ${dateStr}, extracted month: ${monthFromDate}, selectedMonth: ${selectedMonth}`);
-                    
-                    // COMPENSATE FOR THE MONTH OFFSET
-                    // When user selects March (3), we need to compare with March (3) + 1 = April (4)
-                    let monthMatches;
-                    
-                    if (selectedMonth === null) {
-                      // Include all months when no month is selected
-                      monthMatches = true;
-                    } else {
-                      // Calculate the next month after the selected month
-                      const nextMonth = selectedMonth + 1 > 12 ? 1 : selectedMonth + 1;
-                      
-                      // Check if date month matches the next month
-                      monthMatches = monthNumber === nextMonth;
-                      
-                      // Handle year boundary for December
-                      if (selectedMonth === 12 && monthNumber === 1) {
-                        // Check if the year is also the next year
-                        const yearFromDate = parseInt(dateParts[0], 10);
-                        monthMatches = yearFromDate === selectedYear + 1;
-                      }
-                    }
-                    
-                    console.log(`Month comparison: Date=${dateStr}, Month=${monthNumber}, Selected=${selectedMonth}, NextMonth=${selectedMonth + 1}, Matches=${monthMatches}`);
-                    
-                    if (monthMatches && typeof value === 'number') {
-                      consultantActualDays += value;
-                      console.log(`✅ ADDING ${value} from date ${dateStr}`);
-                    } else {
-                      console.log(`❌ SKIPPING date ${dateStr} - month doesn't match`);
-                    }
-                  }
-                }
-              });
-            }
-          });
-          
-          // Add to actual days and budget
-          actualDays += consultantActualDays;
-          
-          // Instead of CJM, get the TJM to use for actual budget calculation
-          // Find the monthly record for this month to get the TJM
-          let tjmToUse = cjm; // Default to CJM if no monthly entry is found
+          // Initialize consultant in maps if not already present
+          if (!consultantPlannedDaysMap.has(consultantId)) {
+            consultantPlannedDaysMap.set(consultantId, 0);
+            // Initialize with CJM as default
+            consultantTjmMap.set(consultantId, cjm);
+          }
           
           if (mc.monthly_days && Array.isArray(mc.monthly_days)) {
-            // Use the same filtering logic as for planned days
             const filteredMonthlyDays = mc.monthly_days.filter(md => {
-              if (!md.month || !md.month.startsWith(`${selectedYear}-`)) return false;
+              const yearMatches = md.month && md.month.startsWith(`${selectedYear}-`);
+              if (!yearMatches) return false;
               
-              if (selectedMonth === null) return true;
+              if (selectedMonth === null) {
+                return true;
+              }
               
               const nextMonth = selectedMonth + 1;
               const monthStr = nextMonth > 12 
@@ -719,15 +655,52 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
               return md.month === expectedMonthPattern;
             });
             
-            // If we found a monthly entry for this month, use its TJM
-            if (filteredMonthlyDays.length > 0 && 'tjm' in filteredMonthlyDays[0]) {
-              tjmToUse = filteredMonthlyDays[0].tjm;
-            }
+            // Calculate planned days for this consultant
+            let consultantPlannedDays = 0;
+            
+            filteredMonthlyDays.forEach(md => {
+              if (md.days && typeof md.days === 'number') {
+                consultantPlannedDays += md.days;
+                
+                // Store the TJM for this consultant (will use the last one if multiple)
+                if (md.tjm !== undefined) {
+                  consultantTjmMap.set(consultantId, md.tjm);
+                }
+              }
+            });
+            
+            // Add to the consultant's planned days total
+            consultantPlannedDaysMap.set(
+              consultantId,
+              consultantPlannedDaysMap.get(consultantId) + consultantPlannedDays
+            );
           }
+        });
+        
+        // Now calculate the final totals from our maps
+        let actualDays = 0;
+        let actualBudget = 0;
+        
+        // For each consultant, calculate their contribution to the totals
+        consultantActualDaysMap.forEach((days, consultantId) => {
+          actualDays += days;
           
-          // Use consultant's TJM for budget calculation
-          actualBudget += consultantActualDays * tjmToUse;
-          console.log(`Mission ${mission.label}: Actual budget for consultant: ${consultantActualDays} days × ${tjmToUse} = ${consultantActualDays * tjmToUse}`);
+          // Get TJM for this consultant (fallback to 0 if not found)
+          const tjm = consultantTjmMap.get(consultantId) || 0;
+          actualBudget += days * tjm;
+          
+          console.log(`Mission ${mission.label}: Consultant ${consultantId} contributed ${days} actual days at TJM ${tjm}`);
+        });
+        
+        // For planned days/budget
+        consultantPlannedDaysMap.forEach((days, consultantId) => {
+          plannedDays += days;
+          
+          // Get TJM for this consultant
+          const tjm = consultantTjmMap.get(consultantId) || 0;
+          plannedBudget += days * tjm;
+          
+          console.log(`Mission ${mission.label}: Consultant ${consultantId} has ${days} planned days at TJM ${tjm}`);
         });
         
         // Round to 1 decimal place
@@ -797,12 +770,78 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         setIsLoadingConsultants(false);
         return;
       }
+
+      // Use a map to track actual days by consultant ID and avoid duplicates
+      const consultantActualDaysMap = new Map();
+      
+      // First, calculate actual days for each consultant from CRA
+      craData?.forEach((cra: any) => {
+        const userId = cra.user_id;
+        
+        if (!consultantActualDaysMap.has(userId)) {
+          consultantActualDaysMap.set(userId, 0);
+        }
+        
+        let actualDays = 0;
+        
+        if (cra.days_values && typeof cra.days_values === 'object') {
+          Object.entries(cra.days_values).forEach(([dateStr, value]) => {
+            if (dateStr.startsWith(`${selectedYear}-`)) {
+              // Extract month correctly from the date string (e.g., "2025-02-24" → "02" for February)
+              const dateParts = dateStr.split('-');
+              if (dateParts.length >= 2) {
+                const monthFromDate = dateParts[1]; // This is already padded with leading zero if needed
+                const monthNumber = parseInt(monthFromDate, 10);
+                
+                // IMPORTANT DEBUG INFO
+                console.log(`DETAIL DEBUG DATE: ${dateStr}, extracted month: ${monthFromDate}, selectedMonth: ${selectedMonth}`);
+                
+                // COMPENSATE FOR THE MONTH OFFSET
+                // When user selects March (3), we need to compare with March (3) + 1 = April (4)
+                let monthMatches;
+                
+                if (selectedMonth === null) {
+                  // Include all months when no month is selected
+                  monthMatches = true;
+                } else {
+                  // Calculate the next month after the selected month
+                  const nextMonth = selectedMonth + 1 > 12 ? 1 : selectedMonth + 1;
+                  
+                  // Check if date month matches the next month
+                  monthMatches = monthNumber === nextMonth;
+                  
+                  // Handle year boundary for December
+                  if (selectedMonth === 12 && monthNumber === 1) {
+                    // Check if the year is also the next year
+                    const yearFromDate = parseInt(dateParts[0], 10);
+                    monthMatches = yearFromDate === selectedYear + 1;
+                  }
+                }
+                
+                console.log(`Detail month comparison: Date=${dateStr}, Month=${monthNumber}, Selected=${selectedMonth}, NextMonth=${selectedMonth + 1}, Matches=${monthMatches}`);
+                
+                if (monthMatches && typeof value === 'number') {
+                  actualDays += value;
+                  console.log(`✅ DETAIL ADDING ${value} from date ${dateStr} for consultant ${userId}`);
+                } else {
+                  console.log(`❌ DETAIL SKIPPING date ${dateStr} - month doesn't match`);
+                }
+              }
+            }
+          });
+        }
+        
+        // Add to the consultant's actual days total
+        consultantActualDaysMap.set(userId, consultantActualDaysMap.get(userId) + actualDays);
+        console.log(`Total actual days for consultant ${userId}: ${consultantActualDaysMap.get(userId)}`);
+      });
       
       // Process consultant data
       const consultantData = missionData.mission_consultants.map((mc: any) => {
         const consultant = mc.consultant;
         const monthlyDays = mc.monthly_days || [];
         const cjm = consultant.cjm || 0;
+        const consultantId = consultant.id;
         
         console.log(`Processing consultant ${consultant.full_name}, CJM: ${cjm}, monthly_days count: ${monthlyDays.length}`);
         if (monthlyDays.length > 0) {
@@ -866,84 +905,64 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
           }
         });
         
-        // Calculate actual days from CRA data
-        const consultantCraEntries = craData?.filter((cra: any) => cra.user_id === consultant.id) || [];
-        let actualDays = 0;
-        
-        consultantCraEntries.forEach((cra: any) => {
-          // Add this log to see all the CRA data
-          console.log(`CRA data for consultant ${consultant.full_name}:`, JSON.stringify(cra.days_values));
-          
-          if (cra.days_values && typeof cra.days_values === 'object') {
-            Object.entries(cra.days_values).forEach(([dateStr, value]) => {
-              if (dateStr.startsWith(`${selectedYear}-`)) {
-                // Extract month correctly from the date string (e.g., "2025-02-24" → "02" for February)
-                const dateParts = dateStr.split('-');
-                if (dateParts.length >= 2) {
-                  const monthFromDate = dateParts[1]; // This is already padded with leading zero if needed
-                  const monthNumber = parseInt(monthFromDate, 10);
-                  
-                  // IMPORTANT DEBUG INFO
-                  console.log(`DETAIL DEBUG DATE: ${dateStr}, extracted month: ${monthFromDate}, selectedMonth: ${selectedMonth}`);
-                  
-                  // COMPENSATE FOR THE MONTH OFFSET
-                  // When user selects March (3), we need to compare with March (3) + 1 = April (4)
-                  let monthMatches;
-                  
-                  if (selectedMonth === null) {
-                    // Include all months when no month is selected
-                    monthMatches = true;
-                  } else {
-                    // Calculate the next month after the selected month
-                    const nextMonth = selectedMonth + 1 > 12 ? 1 : selectedMonth + 1;
-                    
-                    // Check if date month matches the next month
-                    monthMatches = monthNumber === nextMonth;
-                    
-                    // Handle year boundary for December
-                    if (selectedMonth === 12 && monthNumber === 1) {
-                      // Check if the year is also the next year
-                      const yearFromDate = parseInt(dateParts[0], 10);
-                      monthMatches = yearFromDate === selectedYear + 1;
-                    }
-                  }
-                  
-                  console.log(`Detail month comparison: Date=${dateStr}, Month=${monthNumber}, Selected=${selectedMonth}, NextMonth=${selectedMonth + 1}, Matches=${monthMatches}`);
-                  
-                  if (monthMatches && typeof value === 'number') {
-                    actualDays += value;
-                    console.log(`✅ DETAIL ADDING ${value} from date ${dateStr}`);
-                  } else {
-                    console.log(`❌ DETAIL SKIPPING date ${dateStr} - month doesn't match`);
-                  }
-                }
-              }
-            });
-          }
-        });
+        // Get actual days from our map instead of recalculating for each consultant instance
+        const actualDays = consultantActualDaysMap.get(consultantId) || 0;
+        console.log(`Using actual days for ${consultant.full_name} (${consultantId}): ${actualDays}`);
         
         // Round days to 1 decimal place
         plannedDays = parseFloat(plannedDays.toFixed(1));
-        actualDays = parseFloat(actualDays.toFixed(1));
+        const roundedActualDays = parseFloat(actualDays.toFixed(1));
         
         // Calculate actual budget using the same TJM as display TJM instead of CJM
         // This ensures consistency between displayed values and calculations
-        const actualBudget = actualDays * displayTjm;
-        console.log(`Actual budget calculation for ${consultant.full_name}: ${actualDays} days × ${displayTjm} = ${actualBudget}`);
+        const actualBudget = roundedActualDays * displayTjm;
+        console.log(`Actual budget calculation for ${consultant.full_name}: ${roundedActualDays} days × ${displayTjm} = ${actualBudget}`);
         
         return {
           id: consultant.id,
+          consultantId: consultantId, // Store the consultant ID explicitly
           name: consultant.full_name || 'Consultant',
           team: consultant.team || 'N/A',
           tjm: displayTjm,  // Display the TJM from monthly_days, even if it's 0
           plannedDays: plannedDays,
-          actualDays: actualDays,
+          actualDays: roundedActualDays,
           plannedBudget: plannedBudget,
           actualBudget: actualBudget,
         };
       });
       
-      setMissionConsultants(consultantData);
+      // In case we have the same consultant multiple times, sum the planned days/budget
+      // but keep actual days as-is since they're already properly distributed
+      const uniqueConsultants = new Map();
+      
+      consultantData.forEach((consultant: any) => {
+        const id = consultant.consultantId;
+        
+        if (!uniqueConsultants.has(id)) {
+          uniqueConsultants.set(id, consultant);
+        } else {
+          // For duplicates, properly sum up planned days and budgets
+          const existing = uniqueConsultants.get(id);
+          
+          // Always add planned days and budget from all entries
+          existing.plannedDays += consultant.plannedDays;
+          existing.plannedBudget += consultant.plannedBudget;
+          
+          // For TJM conflicts, log a warning but prioritize non-zero values
+          if (existing.tjm !== consultant.tjm) {
+            console.warn(`Different TJMs found for consultant ${id}: ${existing.tjm} and ${consultant.tjm}`);
+            
+            // If the existing TJM is 0 and the new one is not, use the new one
+            if (existing.tjm === 0 && consultant.tjm > 0) {
+              existing.tjm = consultant.tjm;
+              // Recalculate actual budget with the new TJM
+              existing.actualBudget = existing.actualDays * consultant.tjm;
+            }
+          }
+        }
+      });
+      
+      setMissionConsultants(Array.from(uniqueConsultants.values()));
     } catch (error) {
       console.error("Error processing mission details:", error);
     } finally {
@@ -1433,7 +1452,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
             ) : (
               <>
                 <div className="flex justify-between items-center">
-                  <h2 className="text-lg font-medium">Facturation Projets {selectedYear}{selectedMonth ? `, Mois ${selectedMonth}` : ''}</h2>
+                  <h2 className="text-lg font-medium">Facturation Projets {selectedYear}</h2>
                   <Button 
                     variant="outline" 
                     size="sm" 
