@@ -577,7 +577,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         
         // Create a map to track consultants and their actual days to avoid duplicates
         const consultantActualDaysMap = new Map();
-        const consultantPlannedDaysMap = new Map();
         const consultantTjmMap = new Map();
         
         // Process CRA entries first to calculate actual days per consultant
@@ -631,9 +630,12 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
           const cjm = consultant.cjm || 0;
           
           // Initialize consultant in maps if not already present
-          if (!consultantPlannedDaysMap.has(consultantId)) {
-            consultantPlannedDaysMap.set(consultantId, 0);
-            // Initialize with CJM as default
+          if (!consultantActualDaysMap.has(consultantId)) {
+            consultantActualDaysMap.set(consultantId, 0);
+          }
+          
+          // Initialize or update TJM in the map (still useful for actual budget calculation)
+          if (!consultantTjmMap.has(consultantId)) {
             consultantTjmMap.set(consultantId, cjm);
           }
           
@@ -652,28 +654,31 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
                 : String(nextMonth).padStart(2, '0');
               const yearToUse = nextMonth > 12 ? selectedYear + 1 : selectedYear;
               const expectedMonthPattern = `${yearToUse}-${monthStr}`;
+              
+              console.log(`Filtering monthly_days: month=${md.month}, expected=${expectedMonthPattern}, matches=${md.month === expectedMonthPattern}`);
               return md.month === expectedMonthPattern;
             });
             
-            // Calculate planned days for this consultant
-            let consultantPlannedDays = 0;
-            
+            // Process each monthly_days entry directly to calculate planned days and budget
             filteredMonthlyDays.forEach(md => {
               if (md.days && typeof md.days === 'number') {
-                consultantPlannedDays += md.days;
+                // For each entry, calculate its contribution to planned days
+                const entryDays = md.days;
+                plannedDays += entryDays;
                 
-                // Store the TJM for this consultant (will use the last one if multiple)
-                if (md.tjm !== undefined) {
-                  consultantTjmMap.set(consultantId, md.tjm);
-                }
+                // Get TJM to use for this entry - prefer entry TJM, fall back to consultant CJM
+                const tjmToUse = md.tjm !== undefined ? md.tjm : cjm;
+                
+                // Calculate budget directly for this entry
+                const entryBudget = entryDays * tjmToUse;
+                plannedBudget += entryBudget;
+                
+                // Save this TJM for use in actual budget calculation
+                consultantTjmMap.set(consultantId, tjmToUse);
+                
+                console.log(`Mission ${mission.label}: Consultant ${consultantId} entry contributes ${entryDays} planned days at TJM ${tjmToUse}, budget: ${entryBudget}`);
               }
             });
-            
-            // Add to the consultant's planned days total
-            consultantPlannedDaysMap.set(
-              consultantId,
-              consultantPlannedDaysMap.get(consultantId) + consultantPlannedDays
-            );
           }
         });
         
@@ -690,17 +695,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
           actualBudget += days * tjm;
           
           console.log(`Mission ${mission.label}: Consultant ${consultantId} contributed ${days} actual days at TJM ${tjm}`);
-        });
-        
-        // For planned days/budget
-        consultantPlannedDaysMap.forEach((days, consultantId) => {
-          plannedDays += days;
-          
-          // Get TJM for this consultant
-          const tjm = consultantTjmMap.get(consultantId) || 0;
-          plannedBudget += days * tjm;
-          
-          console.log(`Mission ${mission.label}: Consultant ${consultantId} has ${days} planned days at TJM ${tjm}`);
         });
         
         // Round to 1 decimal place
