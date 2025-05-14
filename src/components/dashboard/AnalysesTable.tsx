@@ -625,6 +625,12 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         
         // Now process mission_consultants for planned days
         mission.mission_consultants.forEach(mc => {
+          // Skip pipeline mission consultants - they should not be included in the actual budget
+          if (mc.status === 'pipeline') {
+            console.log(`Skipping pipeline consultant for mission ${mission.label}`);
+            return;
+          }
+          
           const consultant = mc.consultant as any || {};
           const consultantId = consultant.id;
           const cjm = consultant.cjm || 0;
@@ -831,94 +837,97 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
       });
       
       // Process consultant data
-      const consultantData = missionData.mission_consultants.map((mc: any) => {
-        const consultant = mc.consultant;
-        const monthlyDays = mc.monthly_days || [];
-        const cjm = consultant.cjm || 0;
-        const consultantId = consultant.id;
-        
-        console.log(`Processing consultant ${consultant.full_name}, CJM: ${cjm}, monthly_days count: ${monthlyDays.length}`);
-        if (monthlyDays.length > 0) {
-          console.log('Monthly days data:', JSON.stringify(monthlyDays));
-        }
-        
-        // Calculate planned days from monthly_days
-        let plannedDays = 0;
-        let plannedBudget = 0;
-        
-        // Only consider records for the selected year and month if specified
-        const filteredMonthlyDays = monthlyDays.filter((md: any) => {
-          // First check if the year matches
-          const yearMatches = md.month && md.month.startsWith(`${selectedYear}-`);
-          if (!yearMatches) return false;
+      const consultantData = missionData.mission_consultants
+        // Filter out pipeline consultants 
+        .filter((mc: any) => mc.status !== 'pipeline')
+        .map((mc: any) => {
+          const consultant = mc.consultant;
+          const monthlyDays = mc.monthly_days || [];
+          const cjm = consultant.cjm || 0;
+          const consultantId = consultant.id;
           
-          // If no specific month is selected, include all months in the selected year
-          if (selectedMonth === null) {
-            console.log(`Including month ${md.month} (all months for year ${selectedYear})`);
-            return true;
+          console.log(`Processing consultant ${consultant.full_name}, CJM: ${cjm}, monthly_days count: ${monthlyDays.length}`);
+          if (monthlyDays.length > 0) {
+            console.log('Monthly days data:', JSON.stringify(monthlyDays));
           }
           
-          // COMPENSATE FOR THE MONTH OFFSET
-          // When user selects March (3), we need to compare with April (4) to show March data
-          const nextMonth = selectedMonth + 1;
-          const monthStr = nextMonth > 12 
-            ? String(1).padStart(2, '0') // Handle December (wrap to January)
-            : String(nextMonth).padStart(2, '0');
-          const yearToUse = nextMonth > 12 ? selectedYear + 1 : selectedYear;
-          const expectedMonthPattern = `${yearToUse}-${monthStr}`;
-          const monthMatches = md.month === expectedMonthPattern;
+          // Calculate planned days from monthly_days
+          let plannedDays = 0;
+          let plannedBudget = 0;
           
-          console.log(`Filtering monthly_days in details: month=${md.month}, expected=${expectedMonthPattern}, matches=${monthMatches}`);
-          return monthMatches;
+          // Only consider records for the selected year and month if specified
+          const filteredMonthlyDays = monthlyDays.filter((md: any) => {
+            // First check if the year matches
+            const yearMatches = md.month && md.month.startsWith(`${selectedYear}-`);
+            if (!yearMatches) return false;
+            
+            // If no specific month is selected, include all months in the selected year
+            if (selectedMonth === null) {
+              console.log(`Including month ${md.month} (all months for year ${selectedYear})`);
+              return true;
+            }
+            
+            // COMPENSATE FOR THE MONTH OFFSET
+            // When user selects March (3), we need to compare with April (4) to show March data
+            const nextMonth = selectedMonth + 1;
+            const monthStr = nextMonth > 12 
+              ? String(1).padStart(2, '0') // Handle December (wrap to January)
+              : String(nextMonth).padStart(2, '0');
+            const yearToUse = nextMonth > 12 ? selectedYear + 1 : selectedYear;
+            const expectedMonthPattern = `${yearToUse}-${monthStr}`;
+            const monthMatches = md.month === expectedMonthPattern;
+            
+            console.log(`Filtering monthly_days in details: month=${md.month}, expected=${expectedMonthPattern}, matches=${monthMatches}`);
+            return monthMatches;
+          });
+          
+          console.log(`Filtered monthly days for consultant ${consultant.full_name}:`, filteredMonthlyDays);
+          
+          // Get the TJM to display - ALWAYS use the monthly_days entry's TJM, even if it's 0
+          // Only fall back to CJM if the TJM is completely undefined (not 0)
+          let displayTjm = filteredMonthlyDays.length > 0 
+            ? (filteredMonthlyDays[0].tjm !== undefined ? filteredMonthlyDays[0].tjm : 0)
+            : cjm;
+            
+          console.log(`Display TJM for ${consultant.full_name}: ${displayTjm} (using TJM from monthly_days, not CJM)`);
+          
+          // Calculate planned days and budget from monthly_days
+          filteredMonthlyDays.forEach((md: any) => {
+            const days = typeof md.days === 'number' ? md.days : 0;
+            plannedDays += days;
+            
+            // Always use the TJM from monthly_days, even if it's 0
+            // This ensures consistent TJM display and calculations
+            const entryTjm = md.tjm !== undefined ? md.tjm : 0;
+            plannedBudget += days * entryTjm;
+            console.log(`Using TJM from monthly_days: ${entryTjm} for ${days} days (original TJM: ${md.tjm})`);
+          });
+          
+          // Get actual days from our map instead of recalculating for each consultant instance
+          const actualDays = consultantActualDaysMap.get(consultantId) || 0;
+          console.log(`Using actual days for ${consultant.full_name} (${consultantId}): ${actualDays}`);
+          
+          // Round days to 1 decimal place
+          plannedDays = parseFloat(plannedDays.toFixed(1));
+          const roundedActualDays = parseFloat(actualDays.toFixed(1));
+          
+          // Calculate actual budget using the same TJM as display TJM instead of CJM
+          // This ensures consistency between displayed values and calculations
+          const actualBudget = roundedActualDays * displayTjm;
+          console.log(`Actual budget calculation for ${consultant.full_name}: ${roundedActualDays} days × ${displayTjm} = ${actualBudget}`);
+          
+          return {
+            id: consultant.id,
+            consultantId: consultantId, // Store the consultant ID explicitly
+            name: consultant.full_name || 'Consultant',
+            team: consultant.team || 'N/A',
+            tjm: displayTjm,  // Display the TJM from monthly_days, even if it's 0
+            plannedDays: plannedDays,
+            actualDays: roundedActualDays,
+            plannedBudget: plannedBudget,
+            actualBudget: actualBudget,
+          };
         });
-        
-        console.log(`Filtered monthly days for consultant ${consultant.full_name}:`, filteredMonthlyDays);
-        
-        // Get the TJM to display - ALWAYS use the monthly_days entry's TJM, even if it's 0
-        // Only fall back to CJM if the TJM is completely undefined (not 0)
-        let displayTjm = filteredMonthlyDays.length > 0 
-          ? (filteredMonthlyDays[0].tjm !== undefined ? filteredMonthlyDays[0].tjm : 0)
-          : cjm;
-          
-        console.log(`Display TJM for ${consultant.full_name}: ${displayTjm} (using TJM from monthly_days, not CJM)`);
-        
-        // Calculate planned days and budget from monthly_days
-        filteredMonthlyDays.forEach((md: any) => {
-          const days = typeof md.days === 'number' ? md.days : 0;
-          plannedDays += days;
-          
-          // Always use the TJM from monthly_days, even if it's 0
-          // This ensures consistent TJM display and calculations
-          const entryTjm = md.tjm !== undefined ? md.tjm : 0;
-          plannedBudget += days * entryTjm;
-          console.log(`Using TJM from monthly_days: ${entryTjm} for ${days} days (original TJM: ${md.tjm})`);
-        });
-        
-        // Get actual days from our map instead of recalculating for each consultant instance
-        const actualDays = consultantActualDaysMap.get(consultantId) || 0;
-        console.log(`Using actual days for ${consultant.full_name} (${consultantId}): ${actualDays}`);
-        
-        // Round days to 1 decimal place
-        plannedDays = parseFloat(plannedDays.toFixed(1));
-        const roundedActualDays = parseFloat(actualDays.toFixed(1));
-        
-        // Calculate actual budget using the same TJM as display TJM instead of CJM
-        // This ensures consistency between displayed values and calculations
-        const actualBudget = roundedActualDays * displayTjm;
-        console.log(`Actual budget calculation for ${consultant.full_name}: ${roundedActualDays} days × ${displayTjm} = ${actualBudget}`);
-        
-        return {
-          id: consultant.id,
-          consultantId: consultantId, // Store the consultant ID explicitly
-          name: consultant.full_name || 'Consultant',
-          team: consultant.team || 'N/A',
-          tjm: displayTjm,  // Display the TJM from monthly_days, even if it's 0
-          plannedDays: plannedDays,
-          actualDays: roundedActualDays,
-          plannedBudget: plannedBudget,
-          actualBudget: actualBudget,
-        };
-      });
       
       // In case we have the same consultant multiple times, sum the planned days/budget
       // but keep actual days as-is since they're already properly distributed
