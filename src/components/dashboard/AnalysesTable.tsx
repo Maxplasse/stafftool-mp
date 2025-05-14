@@ -666,8 +666,8 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
                 const entryDays = md.days;
                 plannedDays += entryDays;
                 
-                // Get TJM to use for this entry - prefer entry TJM, fall back to consultant CJM
-                const tjmToUse = md.tjm !== undefined ? md.tjm : cjm;
+                // ALWAYS use the entry TJM, even if it's 0 - never fall back to consultant CJM
+                const tjmToUse = md.tjm !== undefined ? md.tjm : 0;
                 
                 // Calculate budget directly for this entry
                 const entryBudget = entryDays * tjmToUse;
@@ -676,7 +676,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
                 // Save this TJM for use in actual budget calculation
                 consultantTjmMap.set(consultantId, tjmToUse);
                 
-                console.log(`Mission ${mission.label}: Consultant ${consultantId} entry contributes ${entryDays} planned days at TJM ${tjmToUse}, budget: ${entryBudget}`);
+                console.log(`Mission ${mission.label}: Consultant ${consultantId} entry contributes ${entryDays} planned days at TJM ${tjmToUse} (original TJM: ${md.tjm}), budget: ${entryBudget}`);
               }
             });
           }
@@ -874,29 +874,24 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         
         console.log(`Filtered monthly days for consultant ${consultant.full_name}:`, filteredMonthlyDays);
         
-        // Get the TJM to display - use the first monthly_days entry's TJM
-        // This will be the TJM in monthly_days even if it's 0
-        let displayTjm = filteredMonthlyDays.length > 0 && 'tjm' in filteredMonthlyDays[0] 
-          ? filteredMonthlyDays[0].tjm 
+        // Get the TJM to display - ALWAYS use the monthly_days entry's TJM, even if it's 0
+        // Only fall back to CJM if the TJM is completely undefined (not 0)
+        let displayTjm = filteredMonthlyDays.length > 0 
+          ? (filteredMonthlyDays[0].tjm !== undefined ? filteredMonthlyDays[0].tjm : 0)
           : cjm;
           
-        console.log(`Display TJM for ${consultant.full_name}: ${displayTjm}`);
+        console.log(`Display TJM for ${consultant.full_name}: ${displayTjm} (using TJM from monthly_days, not CJM)`);
         
         // Calculate planned days and budget from monthly_days
         filteredMonthlyDays.forEach((md: any) => {
           const days = typeof md.days === 'number' ? md.days : 0;
           plannedDays += days;
           
-          // Use the TJM as is, not falling back to CJM even when TJM is 0
-          // This ensures that both display and calculations use the same TJM value
-          if (md.tjm !== undefined) {
-            plannedBudget += days * md.tjm;
-            console.log(`Using TJM from monthly_days: ${md.tjm} for ${days} days`);
-          } else {
-            // Only fall back to CJM if TJM is completely missing
-            plannedBudget += days * cjm;
-            console.log(`Using CJM: ${cjm} for ${days} days (TJM was undefined)`);
-          }
+          // Always use the TJM from monthly_days, even if it's 0
+          // This ensures consistent TJM display and calculations
+          const entryTjm = md.tjm !== undefined ? md.tjm : 0;
+          plannedBudget += days * entryTjm;
+          console.log(`Using TJM from monthly_days: ${entryTjm} for ${days} days (original TJM: ${md.tjm})`);
         });
         
         // Get actual days from our map instead of recalculating for each consultant instance
@@ -942,16 +937,11 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
           existing.plannedDays += consultant.plannedDays;
           existing.plannedBudget += consultant.plannedBudget;
           
-          // For TJM conflicts, log a warning but prioritize non-zero values
+          // For TJM conflicts, log the values but DO NOT change the TJM 
+          // We want to keep the TJM that came from monthly_days, even if it's 0
           if (existing.tjm !== consultant.tjm) {
             console.warn(`Different TJMs found for consultant ${id}: ${existing.tjm} and ${consultant.tjm}`);
-            
-            // If the existing TJM is 0 and the new one is not, use the new one
-            if (existing.tjm === 0 && consultant.tjm > 0) {
-              existing.tjm = consultant.tjm;
-              // Recalculate actual budget with the new TJM
-              existing.actualBudget = existing.actualDays * consultant.tjm;
-            }
+            console.warn(`Keeping original TJM: ${existing.tjm} for actual budget calculations`);
           }
         }
       });
