@@ -53,8 +53,7 @@ export function useActivitiesData(year: number, month: number): UseActivitiesDat
             )
           )
         `)
-        .eq('consultant_id', session.user.id)
-        .neq('status', 'pipeline');
+        .eq('consultant_id', session.user.id);
 
       if (missionsError) {
         console.error('Error fetching missions:', missionsError);
@@ -83,48 +82,79 @@ export function useActivitiesData(year: number, month: number): UseActivitiesDat
 
       if (crasError) throw crasError;
 
-      // Transform the data
-      return missionsData
-        ?.map(item => {
-          const monthlyDaysEntry = item.monthly_days?.find(
-            (m: { month: string; days: number }) => m.month === monthStr
-          );
-          
-          // Skip if no monthly days entry or days is 0
-          if (!monthlyDaysEntry || monthlyDaysEntry.days === 0) return null;
+      // Group missions by mission_id to handle duplicates (signed & pipeline)
+      const missionGroups: Record<string, any[]> = {};
+      missionsData?.forEach(item => {
+        const missionId = (item.mission as any).id;
+        if (!missionGroups[missionId]) {
+          missionGroups[missionId] = [];
+        }
+        missionGroups[missionId].push(item);
+      });
 
-          // Find CRAs for this mission_consultant_id in the selected month
-          const craForMission = crasData?.filter(cra => 
-            cra.mission_consultant_id === item.id
-          );
+      // Process groups to prioritize signed/completed over pipeline
+      const processedMissions = Object.values(missionGroups).map(missions => {
+        // Sort by status priority: completed > signed > pipeline
+        const sortedMissions = [...missions].sort((a, b) => {
+          const statusPriority = { 'completed': 3, 'signed': 2, 'pipeline': 1 };
+          return (statusPriority[b.status as keyof typeof statusPriority] || 0) - 
+                 (statusPriority[a.status as keyof typeof statusPriority] || 0);
+        });
 
-          // Sum up all days_count for this mission_consultant in the month
-          const totalDays = craForMission?.reduce((sum, cra) => sum + (cra.days_count || 0), 0) || 0;
+        // Take the highest priority mission (the first after sorting)
+        const primaryMission = sortedMissions[0];
+        
+        // Find CRAs across all mission_consultants for this mission
+        const allMissionConsultantIds = sortedMissions.map(m => m.id);
+        const craForMission = crasData?.filter(cra => 
+          allMissionConsultantIds.includes(cra.mission_consultant_id)
+        );
 
-          console.log('Mission mapping:', {
-            missionId: (item.mission as any).id,
-            missionConsultantId: item.id,
-            missionLabel: (item.mission as any).label,
-            monthlyDays: monthlyDaysEntry.days,
-            clientName: (item.mission as any).client?.name,
-            craFound: craForMission,
-            totalDaysReported: totalDays
-          });
+        // Calculate total reported days
+        const totalDays = craForMission?.reduce((sum, cra) => 
+          sum + (cra.days_count || 0), 0) || 0;
 
-          return {
-            id: item.id,  // mission_consultant id
-            mission: {
-              id: (item.mission as any).id,
-              label: (item.mission as any).label,
-              type: (item.mission as any).type,
-              client: (item.mission as any).client
-            },
-            monthly_days: monthlyDaysEntry.days,
-            reported_days: totalDays,
-            status: item.status
-          } as MissionConsultant;
-        })
-        .filter((mission): mission is MissionConsultant => mission !== null);
+        const monthlyDaysEntry = primaryMission.monthly_days?.find(
+          (m: { month: string; days: number }) => m.month === monthStr
+        );
+
+        console.log('Mission mapping:', {
+          missionId: (primaryMission.mission as any).id,
+          allMissionConsultantIds,
+          missionConsultantId: primaryMission.id,
+          missionLabel: (primaryMission.mission as any).label,
+          monthlyDays: monthlyDaysEntry?.days || 0,
+          clientName: (primaryMission.mission as any).client?.name,
+          craFound: craForMission,
+          totalDaysReported: totalDays,
+          status: primaryMission.status
+        });
+
+        return {
+          id: primaryMission.id,  // mission_consultant id
+          mission: {
+            id: (primaryMission.mission as any).id,
+            label: (primaryMission.mission as any).label,
+            type: (primaryMission.mission as any).type,
+            client: (primaryMission.mission as any).client
+          },
+          monthly_days: monthlyDaysEntry?.days || 0,
+          reported_days: totalDays,
+          status: primaryMission.status
+        } as MissionConsultant;
+      }).filter(mission => {
+        // Filter out missions with no monthly days or if a pipeline with no days
+        if (!mission.monthly_days) return false;
+        if (mission.status === 'pipeline' && mission.monthly_days <= 0) return false;
+        return true;
+      });
+
+      // Final filter to remove pipeline missions if we have signed missions for same timeframe
+      return processedMissions.filter((mission) => 
+        mission.status !== 'pipeline' || !processedMissions.some(m => 
+          m.mission.id === mission.mission.id && m.status !== 'pipeline'
+        )
+      );
     }
   });
 
