@@ -50,6 +50,7 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
   const [forecasts, setForecasts] = useState<{[key: string]: number}>({});
+  const [insufficientBalanceError, setInsufficientBalanceError] = useState<string | null>(null);
 
   // Fetch existing absences when the month changes
   useEffect(() => {
@@ -619,6 +620,39 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
     return datesWithValues;
   };
 
+  // Check balance using forecasted values when available
+  const checkBalance = useCallback(() => {
+    if (!type) {
+      setInsufficientBalanceError(null);
+      return true;
+    }
+
+    const daysCount = calculateDaysCount();
+    
+    // Only check balance for types that have balance
+    const selectedBalance = balances.find(b => b.type === type);
+    
+    // Use forecasted balance if available, otherwise use current balance
+    const availableBalance = 
+      (selectedBalance?.type === 'holidays_current_year' || selectedBalance?.type === 'holidays_previous_year') && 
+      forecasts[selectedBalance.type] !== undefined
+        ? forecasts[selectedBalance.type]
+        : selectedBalance?.balance;
+        
+    if (selectedBalance?.has_balance && (availableBalance === undefined || availableBalance < daysCount)) {
+      setInsufficientBalanceError(`Vous n'avez pas assez de jours disponibles pour ce type d'absence (${availableBalance === undefined ? 0 : availableBalance.toFixed(2)} jour${availableBalance !== 1 ? 's' : ''} disponible${availableBalance !== 1 ? 's' : ''}, ${daysCount} jour${daysCount !== 1 ? 's' : ''} requis).`);
+      return false;
+    }
+    
+    setInsufficientBalanceError(null);
+    return true;
+  }, [type, balances, forecasts, calculateDaysCount]);
+
+  // Check balance whenever relevant values change
+  useEffect(() => {
+    checkBalance();
+  }, [type, date, dateRange, selectedDates, durationType, halfDayPeriod, checkBalance]);
+
   const handleSubmit = async () => {
     try {
       console.log('Submit clicked, values:', { 
@@ -673,26 +707,14 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
       console.log('Days count:', daysCount);
       
       // Check balance using forecasted values when available
-      if (type !== 'holidays_current_year') {
-        // Only check balance for types that have balance
-        const selectedBalance = balances.find(b => b.type === type);
-        
-        // Use forecasted balance if available, otherwise use current balance
-        const availableBalance = 
-          (selectedBalance?.type === 'holidays_current_year' || selectedBalance?.type === 'holidays_previous_year') && 
-          forecasts[selectedBalance.type] !== undefined
-            ? forecasts[selectedBalance.type]
-            : selectedBalance?.balance;
-            
-        if (selectedBalance?.has_balance && (availableBalance === undefined || availableBalance < daysCount)) {
-          toast({
-            title: "Solde insuffisant",
-            description: `Vous n'avez pas assez de jours disponibles pour ce type d'absence.`,
-            variant: "destructive",
-            duration: 1500
-          });
-          return;
-        }
+      if (!checkBalance()) {
+        toast({
+          title: "Solde insuffisant",
+          description: `Vous n'avez pas assez de jours disponibles pour ce type d'absence.`,
+          variant: "destructive",
+          duration: 1500
+        });
+        return;
       }
 
       const autoApprovedEmails = [
@@ -1218,6 +1240,13 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
             </div>
           </div>
         </div>
+        
+        {insufficientBalanceError && (
+          <div className="mt-2 p-3 text-sm font-medium border border-red-300 bg-red-50 text-red-600 rounded-md flex items-start gap-2">
+            <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+            <span>{insufficientBalanceError}</span>
+          </div>
+        )}
       </div>
     );
   };

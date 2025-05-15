@@ -320,8 +320,8 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         console.log("Filtering by team:", selectedTeam, "Team name:", selectedTeamName);
       }
       
-      // Fetch all mission consultants with related mission and client data
-      const { data: missionConsultantsData, error } = await supabase
+      // Build query
+      let query = supabase
         .from('mission_consultants')
         .select(`
           id,
@@ -333,7 +333,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
           ),
           monthly_days,
           status,
-          mission:missions (
+          mission:missions!inner (
             id,
             label,
             start_date,
@@ -342,35 +342,35 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
               sector
             )
           )
-        `)
-        .eq('status', 'signed')
-        .order('id');
+        `);
+        
+      // Apply team filter if selected
+      if (selectedTeam && selectedTeamName) {
+        query = query.eq('consultant.team', selectedTeamName);
+      }
+      
+      // Apply year filter to missions via the relationship
+      query = query
+        .gte('mission.start_date', `${selectedYear}-01-01`)
+        .lt('mission.start_date', `${selectedYear + 1}-01-01`);
+        
+      // Apply search filter if provided
+      if (searchQuery) {
+        query = query.ilike('mission.label', `%${searchQuery}%`);
+      }
+      
+      // Exclude missions with type "internal"
+      query = query.not('mission.type', 'eq', 'internal');
+      
+      // Execute query
+      const { data: missionConsultantsData, error } = await query.order('id');
       
       if (error) {
         console.error("Error fetching consultant revenue data:", error);
         throw error;
       }
       
-      // Filter for missions from the selected year after fetching
-      const filteredData = missionConsultantsData?.filter(item => {
-        // Handle missing mission data
-        if (!item.mission) return false;
-        
-        // Since item.mission might be an array (due to Supabase query structure),
-        // we need to check if it's an array or a single object
-        const mission = Array.isArray(item.mission) ? item.mission[0] : item.mission;
-        
-        // Skip if no start_date
-        if (!mission?.start_date) return false;
-        
-        // Extract year from start_date
-        const startYear = new Date(mission.start_date).getFullYear();
-        return startYear === selectedYear;
-      });
-      
-      // Debug - log the raw data
-      console.log("Filtered mission consultant entries:", filteredData);
-      console.log(`Fetched ${missionConsultantsData?.length || 0} mission consultant entries, filtered to ${filteredData?.length || 0}`);
+      console.log(`Fetched ${missionConsultantsData?.length || 0} mission consultant entries for year ${selectedYear}`);
       
       // Group by consultant
       const consultantMap = new Map<string, ConsultantRevenue>();
@@ -379,8 +379,8 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
       let entriesWithMatchingYear = 0;
       let entriesWithRevenue = 0;
       
-      // Use a type assertion to help TypeScript understand the structure
-      filteredData?.forEach((mcData: any) => {
+      // Process each mission consultant
+      missionConsultantsData?.forEach((mcData: any) => {
         entriesProcessed++;
         
         const consultant = mcData.consultant;
@@ -393,22 +393,21 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
           return;
         }
         
+        // Skip pipeline mission consultants
+        if (status === 'pipeline') {
+          return;
+        }
+        
         // Only process entries for the selected year
         const yearMonthDays = monthly_days.filter((md: any) => {
-          const isMatchingYear = md.month && md.month.startsWith(`${selectedYear}-`);
-          if (isMatchingYear) {
-            console.log(`Matching month entry for ${consultant.full_name}:`, md);
-          }
-          return isMatchingYear;
+          return md.month && md.month.startsWith(`${selectedYear}-`);
         });
         
         if (yearMonthDays.length === 0) {
-          console.log(`Skipping consultant ${consultant.full_name} - no entries for selected year ${selectedYear}`);
           return;
         }
         
         entriesWithMatchingYear++;
-        console.log(`Found ${yearMonthDays.length} entries for year ${selectedYear} for consultant ${consultant.full_name}`);
         
         const consultantId = consultant.id;
         const consultantName = consultant.full_name || 'Unknown';
@@ -417,29 +416,11 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         const revenue = yearMonthDays.reduce((sum: number, md: any) => {
           const days = typeof md.days === 'number' ? md.days : 0;
           const tjm = typeof md.tjm === 'number' ? md.tjm : 0;
-          
-          if (days <= 0) {
-            console.log(`Invalid days value for ${consultantName}:`, md.days);
-          }
-          
-          if (tjm <= 0) {
-            console.log(`Invalid tjm value for ${consultantName}:`, md.tjm);
-          }
-          
           const entryRevenue = days * tjm;
-          console.log(`Revenue calculation: ${days} days × ${tjm}€ = ${entryRevenue}€`);
-          
           return sum + entryRevenue;
         }, 0);
         
-        console.log(`Calculated revenue for ${consultantName} on mission ${mission.label}: ${revenue}`);
-        
-        // Skip if no revenue
-        if (revenue <= 0) {
-          console.log(`Skipping - zero or negative revenue for ${consultantName}`);
-          return;
-        }
-        
+        // Include missions even with zero revenue
         entriesWithRevenue++;
         
         if (!consultantMap.has(consultantId)) {
