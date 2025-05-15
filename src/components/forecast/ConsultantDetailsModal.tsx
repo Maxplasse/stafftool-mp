@@ -753,6 +753,110 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
     return [...sortedBillableSignedMissions, ...sortedBillablePipelineMissions, ...internalMissions, ...otherMissions];
   })();
 
+  // Format absence dates for tooltip display
+  const formatAbsenceDates = (absences: any[] | undefined, monthIndex: number) => {
+    if (!absences || absences.length === 0) return "";
+    
+    const monthStr = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
+    const monthAbsences = absences.filter(absence => {
+      // Generate dates list between start and end date
+      const dates = [];
+      const currentDate = new Date(absence.start_date);
+      const endDate = new Date(absence.end_date);
+      
+      while (currentDate <= endDate) {
+        dates.push(currentDate.toISOString().split('T')[0]);
+        currentDate.setDate(currentDate.getDate() + 1);
+      }
+      
+      // Check if any dates fall in the specified month
+      return dates.some(date => date.startsWith(monthStr));
+    });
+    
+    if (monthAbsences.length === 0) return "";
+    
+    // Get month name in French
+    const monthNames = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+    const monthName = monthNames[monthIndex];
+    
+    return monthAbsences.map(absence => {
+      // Replace holidays terminology with CP
+      let absenceType = absence.type;
+      if (absenceType === 'holidays_current_year' || absenceType === 'holidays_previous_year') {
+        absenceType = 'CP' as any; // Type assertion to avoid type error
+      }
+      
+      // Generate dates list between start and end date that fall in this month
+      const dates = [];
+      const currentDate = new Date(absence.start_date);
+      const endDate = new Date(absence.end_date);
+      
+      while (currentDate <= endDate) {
+        const dateStr = currentDate.toISOString().split('T')[0];
+        if (dateStr.startsWith(monthStr)) {
+          dates.push(dateStr);
+        }
+        currentDate.setDate(currentDate.getDate() + 1);
+      }
+      
+      if (dates.length === 0) return "";
+      
+      // Extract day numbers and sort them
+      const dayNumbers = dates.map(date => new Date(date).getDate()).sort((a, b) => a - b);
+      
+      // Check if this is a half day and get the indicator
+      const halfDayInfo = absence.half_day ? (absence.half_day === 'morning' ? ' (matin)' : ' (après-midi)') : '';
+      
+      // For single-day absences with half-day info, display it differently
+      if (dates.length === 1 && absence.half_day) {
+        return `${absenceType}: ${dayNumbers[0]} ${monthName}${halfDayInfo}`;
+      }
+      
+      // Find consecutive ranges in the sorted day numbers
+      const ranges: [number, number][] = [];
+      let rangeStart = dayNumbers[0];
+      let rangeEnd = dayNumbers[0];
+      
+      for (let i = 1; i < dayNumbers.length; i++) {
+        const current = dayNumbers[i];
+        const previous = dayNumbers[i - 1];
+        
+        if (current === previous + 1) {
+          // Continue the current range
+          rangeEnd = current;
+        } else {
+          // End the current range and start a new one
+          ranges.push([rangeStart, rangeEnd]);
+          rangeStart = current;
+          rangeEnd = current;
+        }
+      }
+      
+      // Add the last range
+      ranges.push([rangeStart, rangeEnd]);
+      
+      // Format the ranges
+      const formattedRanges = ranges.map(([start, end]) => {
+        if (start === end) {
+          return `${start} ${monthName}`;
+        } else {
+          return `Du ${start} au ${end} ${monthName}`;
+        }
+      });
+      
+      // Add half-day information only if it's a single day or the last day of the absence
+      const lastDayOfAbsence = new Date(absence.end_date).getDate();
+      const isLastDayInThisMonth = dayNumbers.includes(lastDayOfAbsence);
+      
+      // If the last day of the absence is in this month and it's a half day, mention it
+      if (isLastDayInThisMonth && absence.half_day) {
+        return `${absenceType}: ${formattedRanges.join(', ')}${halfDayInfo}`;
+      }
+      
+      return `${absenceType}: ${formattedRanges.join(', ')}`;
+    }).join('\n');
+  };
+
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="max-w-[95vw] md:max-w-[90vw] lg:max-w-[85vw] w-full">
@@ -788,15 +892,31 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
               </tr>
             </thead>
             <tbody>
-              {/* Add Absences row */}
+              {/* Add Absences row with tooltips */}
               <tr className="border-b bg-gray-50">
                 <td className="py-1.5 px-2.5 font-medium max-w-[220px]">Absences</td>
                 <td className="text-right py-1.5 px-2.5">-</td>
-                {absenceDays.map((days, index) => (
-                  <td key={index} className="text-right py-1 px-2" style={getFutureMonthStyle(index)}>
-                    {days > 0 ? days : '-'}
-                  </td>
-                ))}
+                {absenceDays.map((days, index) => {
+                  const absencesTooltip = formatAbsenceDates(absences, index);
+                  return (
+                    <td key={index} className="text-right py-1 px-2" style={getFutureMonthStyle(index)}>
+                      {days > 0 ? (
+                        <TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span className="cursor-help">{days}</span>
+                            </TooltipTrigger>
+                            {absencesTooltip && (
+                              <TooltipContent className="max-w-sm whitespace-pre-line">
+                                {absencesTooltip}
+                              </TooltipContent>
+                            )}
+                          </Tooltip>
+                        </TooltipProvider>
+                      ) : '-'}
+                    </td>
+                  );
+                })}
               </tr>
               {sortedMissions.map((mission: ExtendedMissionConsultant) => {
                 // Find any signed mission that matches this mission's ID
@@ -984,11 +1104,27 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
               <tr className="border-b hover:bg-gray-50">
                 <td className="py-1.5 px-2.5 font-medium max-w-[220px]">Absences</td>
                 <td className="text-right py-1.5 px-2.5">-</td>
-                {metrics.absenceDays.map((days, i) => (
-                  <td key={i} className="text-right py-1 px-2" style={getFutureMonthStyle(i)}>
-                    {days > 0 ? days.toFixed(1) : '-'}
-                  </td>
-                ))}
+                {metrics.absenceDays.map((days, i) => {
+                  const absencesTooltip = formatAbsenceDates(absences, i);
+                  return (
+                    <td key={i} className="text-right py-1 px-2" style={getFutureMonthStyle(i)}>
+                      {days > 0 ? (
+                        <TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span className="cursor-help">{days.toFixed(1)}</span>
+                            </TooltipTrigger>
+                            {absencesTooltip && (
+                              <TooltipContent className="max-w-sm whitespace-pre-line">
+                                {absencesTooltip}
+                              </TooltipContent>
+                            )}
+                          </Tooltip>
+                        </TooltipProvider>
+                      ) : '-'}
+                    </td>
+                  );
+                })}
               </tr>
               <tr className="border-b hover:bg-gray-50">
                 <td className="py-1.5 px-2.5 font-medium max-w-[220px]">

@@ -1,6 +1,6 @@
 import { ForecastData, ConsultantWithMissions } from "@/lib/forecast";
 import { EmptyState } from "./EmptyState";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import TableSkeleton from "./TableSkeleton";
 import React from "react";
 import { useAbsences } from "@/hooks/useAbsences";
@@ -93,6 +93,90 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
 
   // Get user_id from the consultant data
   const { data: absences } = useAbsences(year, undefined, undefined, "approved");
+
+  // Format absence dates for tooltips
+  const formatAbsenceDates = (absences: any[] | undefined, monthIndex: number) => {
+    if (!absences || absences.length === 0) return "";
+    
+    const monthStr = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
+    const monthAbsences = absences.filter(absence => {
+      // Check if any of the dates fall in the specified month
+      const datesInMonth = absence.dates_list ? absence.dates_list.filter(date => date.startsWith(monthStr)) : [];
+      return datesInMonth.length > 0;
+    });
+    
+    if (monthAbsences.length === 0) return "";
+    
+    // Get month name in French
+    const monthNames = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+    const monthName = monthNames[monthIndex];
+    
+    return monthAbsences.map(absence => {
+      // Replace holidays terminology with CP
+      let absenceType = absence.type;
+      if (absenceType === 'holidays_current_year' || absenceType === 'holidays_previous_year') {
+        absenceType = 'CP' as any; // Type assertion to avoid type error
+      }
+      
+      // Get dates in the month
+      const datesInMonth = absence.dates_list ? absence.dates_list.filter(date => date.startsWith(monthStr)) : [];
+      if (datesInMonth.length === 0) return "";
+      
+      // Extract day numbers and sort them
+      const dayNumbers = datesInMonth.map(date => new Date(date).getDate()).sort((a, b) => a - b);
+      
+      // Check if this is a half day and get the indicator
+      const halfDayInfo = absence.half_day ? (absence.half_day === 'morning' ? ' (matin)' : ' (après-midi)') : '';
+      
+      // For single-day absences with half-day info, display it differently
+      if (datesInMonth.length === 1 && absence.half_day) {
+        return `${absenceType}: ${dayNumbers[0]} ${monthName}${halfDayInfo}`;
+      }
+      
+      // Find consecutive ranges in the sorted day numbers
+      const ranges: [number, number][] = [];
+      let rangeStart = dayNumbers[0];
+      let rangeEnd = dayNumbers[0];
+      
+      for (let i = 1; i < dayNumbers.length; i++) {
+        const current = dayNumbers[i];
+        const previous = dayNumbers[i - 1];
+        
+        if (current === previous + 1) {
+          // Continue the current range
+          rangeEnd = current;
+        } else {
+          // End the current range and start a new one
+          ranges.push([rangeStart, rangeEnd]);
+          rangeStart = current;
+          rangeEnd = current;
+        }
+      }
+      
+      // Add the last range
+      ranges.push([rangeStart, rangeEnd]);
+      
+      // Format the ranges
+      const formattedRanges = ranges.map(([start, end]) => {
+        if (start === end) {
+          return `${start} ${monthName}`;
+        } else {
+          return `Du ${start} au ${end} ${monthName}`;
+        }
+      });
+      
+      // Add half-day information only if it's a single day or the last day of the absence
+      const lastDayOfAbsence = new Date(absence.end_date).getDate();
+      const isLastDayInThisMonth = dayNumbers.includes(lastDayOfAbsence);
+      
+      // If the last day of the absence is in this month and it's a half day, mention it
+      if (isLastDayInThisMonth && absence.half_day) {
+        return `${absenceType}: ${formattedRanges.join(', ')}${halfDayInfo}`;
+      }
+      
+      return `${absenceType}: ${formattedRanges.join(', ')}`;
+    }).join('\n');
+  };
 
   // Use calculationMissions for metrics if provided, otherwise use all missions
   const missionsForCalculations = calculationMissions || missions;
@@ -462,7 +546,20 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
           <td className="text-right py-1.5 px-2.5">-</td>
           {absenceDays.map((days, index) => (
             <td key={index} className="text-right py-1.5 px-2.5">
-              {days > 0 ? days : '-'}
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className={days > 0 ? "cursor-help" : ""}>
+                      {days > 0 ? days : '-'}
+                    </span>
+                  </TooltipTrigger>
+                  {days > 0 && (
+                    <TooltipContent className="max-w-sm whitespace-pre-line">
+                      {formatAbsenceDates(absences, index)}
+                    </TooltipContent>
+                  )}
+                </Tooltip>
+              </TooltipProvider>
             </td>
           ))}
         </tr>
@@ -577,7 +674,22 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
           <td className="py-1.5 px-2.5 font-medium">Absences</td>
           <td className="text-right py-1.5 px-2.5">-</td>
           {absenceDays.map((days, i) => (
-            <td key={i} className="text-right py-1.5 px-2.5">{days > 0 ? days.toFixed(1) : '-'}</td>
+            <td key={i} className="text-right py-1.5 px-2.5">
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className={days > 0 ? "cursor-help" : ""}>
+                      {days > 0 ? days.toFixed(1) : '-'}
+                    </span>
+                  </TooltipTrigger>
+                  {days > 0 && (
+                    <TooltipContent className="max-w-sm whitespace-pre-line">
+                      {formatAbsenceDates(absences, i)}
+                    </TooltipContent>
+                  )}
+                </Tooltip>
+              </TooltipProvider>
+            </td>
           ))}
         </tr>
         <tr className="border-b hover:bg-gray-50">
@@ -1110,6 +1222,47 @@ export function TeamForecastView({
   const [isAllTeams, setIsAllTeams] = useState(false);
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc' | null>(null);
   const [sortColumn, setSortColumn] = useState<'production' | 'invoicing' | 'invoicingPipe' | null>(null);
+  
+  // Get all absences for tooltips - moved to top level to follow React hooks rules
+  const { data: allAbsences } = useAbsences(year, undefined, undefined, "approved");
+
+  // Format absence dates for tooltips
+  const getAbsencesTooltip = useCallback((consultantId: string) => {
+    if (!allAbsences || allAbsences.length === 0) return "";
+    
+    // Filter absences for this consultant
+    const consultantAbsences = allAbsences.filter(absence => absence.user_id === consultantId);
+    if (consultantAbsences.length === 0) return "";
+    
+    // Filter by selected month if needed
+    const filteredAbsences = selectedMonth > 0 
+      ? consultantAbsences.filter(absence => {
+          const monthStr = `${year}-${String(selectedMonth).padStart(2, '0')}`;
+          return absence.dates_list ? absence.dates_list.some(date => date.startsWith(monthStr)) : false;
+        })
+      : consultantAbsences;
+    
+    if (filteredAbsences.length === 0) return "";
+    
+    // Format the absences for display
+    return filteredAbsences.map(absence => {
+      // Replace holidays terminology with CP
+      let absenceType = absence.type;
+      if (absenceType === 'holidays_current_year' || absenceType === 'holidays_previous_year') {
+        absenceType = 'CP' as any; // Type assertion to avoid type error
+      }
+      
+      const absenceStartDate = new Date(absence.start_date);
+      const absenceEndDate = new Date(absence.end_date);
+      
+      // Format as "Du dd/mm au dd/mm" (French format)
+      const formatDate = (date: Date) => {
+        return `${date.getDate().toString().padStart(2, '0')}/${(date.getMonth() + 1).toString().padStart(2, '0')}`;
+      };
+      
+      return `${absenceType}: Du ${formatDate(absenceStartDate)} au ${formatDate(absenceEndDate)} (${absence.days_count} jours)`;
+    }).join('\n');
+  }, [allAbsences, selectedMonth, year]);
   
   // Fetch current user's managed consultants
   useEffect(() => {
@@ -2099,6 +2252,7 @@ export function TeamForecastView({
                   const missionsCount = missionsCountMap[consultantStringId] || 0;
                   // Get absences data
                   const absenceDays = absenceDaysMap[consultantStringId] || 0;
+                  const absencesTooltip = getAbsencesTooltip(consultantStringId);
                   
                   return (
                     <tr 
@@ -2115,7 +2269,22 @@ export function TeamForecastView({
                         {consultant.team || 'Sans équipe'}
                       </td>
                       <td className="text-right py-1.5 px-2.5">{missionsCount}</td>
-                      <td className="text-right py-1.5 px-2.5">{(absenceDays).toFixed(1)}</td>
+                      <td className="text-right py-1.5 px-2.5">
+                        <TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span className={absenceDays > 0 ? "cursor-help" : ""}>
+                                {(absenceDays).toFixed(1)}
+                              </span>
+                            </TooltipTrigger>
+                            {absenceDays > 0 && absencesTooltip && (
+                              <TooltipContent className="max-w-sm whitespace-pre-line">
+                                {absencesTooltip}
+                              </TooltipContent>
+                            )}
+                          </Tooltip>
+                        </TooltipProvider>
+                      </td>
                       <td className="text-right py-1.5 px-2.5">{(productionRates[consultantStringId] || 0).toFixed(1)}%</td>
                       <td className="text-right py-1.5 px-2.5">{(invoicingRatesExclPipe[consultantStringId] || 0).toFixed(1)}%</td>
                       <td className="text-right py-1.5 px-2.5">{(invoicingRatesInclPipe[consultantStringId] || 0).toFixed(1)}%</td>
@@ -2201,6 +2370,7 @@ export function TeamForecastView({
                       const missionsCount = missionsCountMap[consultantStringId] || 0;
                       // Get absences data
                       const absenceDays = absenceDaysMap[consultantStringId] || 0;
+                      const absencesTooltip = getAbsencesTooltip(consultantStringId);
                       
                       return (
                         <tr 
@@ -2214,7 +2384,22 @@ export function TeamForecastView({
                             </div>
                           </td>
                           <td className="text-right py-1.5 px-2.5">{missionsCount}</td>
-                          <td className="text-right py-1.5 px-2.5">{(absenceDays).toFixed(1)}</td>
+                          <td className="text-right py-1.5 px-2.5">
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <span className={absenceDays > 0 ? "cursor-help" : ""}>
+                                    {(absenceDays).toFixed(1)}
+                                  </span>
+                                </TooltipTrigger>
+                                {absenceDays > 0 && absencesTooltip && (
+                                  <TooltipContent className="max-w-sm whitespace-pre-line">
+                                    {absencesTooltip}
+                                  </TooltipContent>
+                                )}
+                              </Tooltip>
+                            </TooltipProvider>
+                          </td>
                           <td className="text-right py-1.5 px-2.5">{(productionRates[consultantStringId] || 0).toFixed(1)}%</td>
                           <td className="text-right py-1.5 px-2.5">{(invoicingRatesExclPipe[consultantStringId] || 0).toFixed(1)}%</td>
                           <td className="text-right py-1.5 px-2.5">{(invoicingRatesInclPipe[consultantStringId] || 0).toFixed(1)}%</td>
