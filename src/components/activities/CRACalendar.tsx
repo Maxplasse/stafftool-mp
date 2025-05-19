@@ -175,7 +175,7 @@ export default function CRACalendar({ year, month, onDayClick, isClickable = tru
     
     // Find any absences that include this date
     for (const absence of absences) {
-      // First check the dates_with_values for specific date entries
+      // Check the dates_with_values for specific date entries
       if (absence.dates_with_values) {
         try {
           // Handle the case where dates_with_values is an object (key-value pairs)
@@ -194,7 +194,7 @@ export default function CRACalendar({ year, month, onDayClick, isClickable = tru
                 isPending: absence.status === 'pending' 
               };
             }
-          } 
+          }
           // Handle the case where dates_with_values is an array of objects with date and days properties
           else if (Array.isArray(absence.dates_with_values)) {
             const matchingDay = absence.dates_with_values.find((dv: any) => 
@@ -224,23 +224,8 @@ export default function CRACalendar({ year, month, onDayClick, isClickable = tru
         }
       }
       
-      // Fallback: Check if date is within start_date and end_date range
-      const startDate = new Date(absence.start_date);
-      const endDate = new Date(absence.end_date);
-      
-      // Reset times to compare dates only
-      startDate.setHours(0, 0, 0, 0);
-      endDate.setHours(0, 0, 0, 0);
-      const checkDate = new Date(date);
-      checkDate.setHours(0, 0, 0, 0);
-      
-      if (checkDate >= startDate && checkDate <= endDate) {
-        return {
-          isFullDay: !absence.half_day,
-          isHalfDay: Boolean(absence.half_day),
-          isPending: absence.status === 'pending'
-        };
-      }
+      // REMOVED: The fallback check for date range between start_date and end_date
+      // We now only consider specific days in the dates_with_values array
     }
     
     return { isFullDay: false, isHalfDay: false, isPending: false };

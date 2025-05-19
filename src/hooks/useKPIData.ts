@@ -53,9 +53,14 @@ const getAbsenceDaysForMonth = (absence: {
   status: string;
   type?: string;
 }, monthIndex: number): number => {
-  if (!absence.dates_with_values || 
-     (Array.isArray(absence.dates_with_values) && absence.dates_with_values.length === 0) || 
-     (typeof absence.dates_with_values === 'string' && absence.dates_with_values === '[]')) {
+  // Check if dates_with_values exists and has data
+  const hasDatesWithValues = absence.dates_with_values && 
+    !(Array.isArray(absence.dates_with_values) && absence.dates_with_values.length === 0) && 
+    !(typeof absence.dates_with_values === 'string' && (absence.dates_with_values === '[]' || absence.dates_with_values === ''));
+  
+  if (!hasDatesWithValues) {
+    // If no dates_with_values, we can optionally fall back to date range calculation
+    // For now, return 0 to be consistent with the fix in other components
     return 0;
   }
   
@@ -769,8 +774,7 @@ export function useKPIData(teamId: string | null, year: number) {
               // Query to get CRA entries with date in this month
               const { data: craData, error } = await supabase
                 .from('cra')
-                .select(`
-                  days_values, 
+                .select(`                  days_values, 
                   mission_id,
                   missions!inner (
                     type

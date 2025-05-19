@@ -511,7 +511,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
     
     // Find any absences that include this date
     for (const absence of absences) {
-      // First check the dates_with_values for specific date entries
+      // Check the dates_with_values for specific date entries
       if (absence.dates_with_values) {
         try {
           // Handle the case where dates_with_values is an object (key-value pairs)
@@ -564,24 +564,8 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
         }
       }
       
-      // Fallback: Check if date is within start_date and end_date range
-      const startDate = new Date(absence.start_date);
-      const endDate = new Date(absence.end_date);
-      
-      // Reset times to compare dates only
-      startDate.setHours(0, 0, 0, 0);
-      endDate.setHours(0, 0, 0, 0);
-      const checkDate = new Date(date);
-      checkDate.setHours(0, 0, 0, 0);
-      
-      if (checkDate >= startDate && checkDate <= endDate) {
-        if (date.getDate() === 1) console.log(`Found holiday for ${dateStr} using date range fallback, status: ${absence.status}`);
-        return {
-          isFullDay: !absence.half_day,
-          isHalfDay: Boolean(absence.half_day),
-          isPending: absence.status === 'pending'
-        };
-      }
+      // REMOVED: The fallback check for date range between start_date and end_date
+      // We now only consider specific days in the dates_with_values array
     }
     
     return { isFullDay: false, isHalfDay: false, isPending: false };

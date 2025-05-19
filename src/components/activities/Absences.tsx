@@ -434,11 +434,49 @@ export default function Absences({ year, month }: AbsencesProps) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {absences?.map((absence) => {
+              {absences?.filter(absence => {
+                // Filter absences to only show those with dates in the current month
+                const currentMonthStart = new Date(year, month - 1, 1); // Start of selected month
+                const currentMonthEnd = new Date(year, month, 0); // End of selected month
+                
+                // Check if any date in dates_with_values falls within the current month
+                if (absence.dates_with_values) {
+                  if (Array.isArray(absence.dates_with_values)) {
+                    return absence.dates_with_values.some((dv: any) => {
+                      const absenceDate = new Date(dv.date);
+                      return absenceDate >= currentMonthStart && absenceDate <= currentMonthEnd;
+                    });
+                  } else if (typeof absence.dates_with_values === 'object') {
+                    // If dates_with_values is an object with date keys
+                    return Object.keys(absence.dates_with_values).some(dateStr => {
+                      const absenceDate = new Date(dateStr);
+                      return absenceDate >= currentMonthStart && absenceDate <= currentMonthEnd;
+                    });
+                  }
+                }
+                
+                // If no specific dates are found, fallback to checking if start/end date overlaps with current month
+                const startDate = new Date(absence.start_date);
+                const endDate = new Date(absence.end_date);
+                
+                return (
+                  // Check if date range overlaps with current month
+                  (startDate <= currentMonthEnd && endDate >= currentMonthStart)
+                );
+              }).map((absence) => {
                 // Group dates by consecutive ranges
                 if (absence.dates_with_values && absence.dates_with_values.length > 0) {
+                  // Filter dates to only include those in the current month
+                  const currentMonthStart = new Date(year, month - 1, 1);
+                  const currentMonthEnd = new Date(year, month, 0);
+                  
+                  const filteredDates = absence.dates_with_values.filter((dv: any) => {
+                    const absenceDate = new Date(dv.date);
+                    return absenceDate >= currentMonthStart && absenceDate <= currentMonthEnd;
+                  });
+                  
                   // Sort dates chronologically
-                  const sortedDates = [...absence.dates_with_values].sort((a, b) => 
+                  const sortedDates = [...filteredDates].sort((a, b) => 
                     new Date(a.date).getTime() - new Date(b.date).getTime()
                   );
                   
@@ -511,6 +549,30 @@ export default function Absences({ year, month }: AbsencesProps) {
                   ));
                 } else {
                   // Fallback to start/end dates if dates_with_values is not available
+                  // Filter to show only if dates overlap with current month
+                  const startDate = new Date(absence.start_date);
+                  const endDate = new Date(absence.end_date);
+                  const currentMonthStart = new Date(year, month - 1, 1);
+                  const currentMonthEnd = new Date(year, month, 0);
+                  
+                  // Calculate days in current month for this absence
+                  let daysInMonth = absence.days_count;
+                  
+                  // If the absence spans multiple months, calculate only days in current month
+                  if (startDate < currentMonthStart || endDate > currentMonthEnd) {
+                    const startForCalc = startDate < currentMonthStart ? currentMonthStart : startDate;
+                    const endForCalc = endDate > currentMonthEnd ? currentMonthEnd : endDate;
+                    
+                    // Simple approximation - would need more complex logic for a precise count
+                    const millisInDay = 24 * 60 * 60 * 1000;
+                    const absenceDuration = endDate.getTime() - startDate.getTime();
+                    const monthDuration = endForCalc.getTime() - startForCalc.getTime();
+                    
+                    if (absenceDuration > 0) {
+                      daysInMonth = Math.ceil(absence.days_count * (monthDuration / absenceDuration));
+                    }
+                  }
+                  
                   return (
                     <TableRow key={absence.id}>
                       <TableCell>
@@ -523,7 +585,7 @@ export default function Absences({ year, month }: AbsencesProps) {
                         {getFormattedAbsenceType(absence.type)}
                       </TableCell>
                       <TableCell>
-                        {absence.days_count}
+                        {daysInMonth}
                       </TableCell>
                       <TableCell>
                         <span className={`px-2 py-1 rounded-full text-xs ${getStatusBadgeColor(absence.status)}`}>
@@ -550,26 +612,24 @@ export default function Absences({ year, month }: AbsencesProps) {
           const dayOfMonth = date.getDate();
           const dateString = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
           
-          // Find all absences for this specific date
+          // Find all absences for this specific date - only check dates_with_values
           const hasAbsence = absences?.some(absence => {
-            if (absence.dates_with_values && Array.isArray(absence.dates_with_values)) {
-              return absence.dates_with_values.some(
-                (dv: {date: string, days: number}) => 
-                  dv.date.split('T')[0] === dateString
-              );
+            // Check if the date appears in dates_with_values
+            if (absence.dates_with_values) {
+              if (Array.isArray(absence.dates_with_values)) {
+                return absence.dates_with_values.some(
+                  (dv: {date: string, days: number}) => 
+                    (dv.date && dv.date.split('T')[0] === dateString) ||
+                    (typeof dv === 'object' && dv.date === dateString)
+                );
+              } else if (typeof absence.dates_with_values === 'object') {
+                // If dates_with_values is an object with date keys
+                return !!absence.dates_with_values[dateString];
+              }
             }
             
-            // Fallback to start/end date range check
-            const startDate = new Date(absence.start_date);
-            startDate.setHours(0, 0, 0, 0);
-            
-            const endDate = new Date(absence.end_date);
-            endDate.setHours(23, 59, 59, 999);
-            
-            const checkDate = new Date(date);
-            checkDate.setHours(12, 0, 0, 0);
-            
-            return isWithinInterval(checkDate, { start: startDate, end: endDate });
+            // No fallback to start/end date range - we only check specific dates
+            return false;
           });
           
           if (!hasAbsence) {
