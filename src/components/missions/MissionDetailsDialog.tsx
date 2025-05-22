@@ -231,7 +231,7 @@ export function MissionDetailsDialog({
   const [openNewCostDialog, setOpenNewCostDialog] = useState(false);
   const [newCost, setNewCost] = useState({
     label: '',
-    type: 'Sous-traitant' as 'Sous-traitant' | 'Licenses' | 'Autre',
+    type: 'Sous-traitant' as 'Sous-traitant' | 'Licences' | 'Autre',
     amount: 0,
     amount_refacture: 0,
   });
@@ -255,7 +255,7 @@ export function MissionDetailsDialog({
   const [editCost, setEditCost] = useState({
     id: '',
     label: '',
-    type: 'Sous-traitant' as 'Sous-traitant' | 'Licenses' | 'Autre',
+    type: 'Sous-traitant' as 'Sous-traitant' | 'Licences' | 'Autre',
     amount: 0,
     amount_refacture: 0,
   });
@@ -3179,7 +3179,7 @@ export function MissionDetailsDialog({
                                             setEditCost({
                                               id: cost.id,
                                               label: cost.label,
-                                              type: cost.type as 'Sous-traitant' | 'Licenses' | 'Autre',
+                                              type: cost.type as 'Sous-traitant' | 'Licences' | 'Autre',
                                               amount: cost.amount,
                                               amount_refacture: cost.amount_refacture
                                             });
@@ -3493,7 +3493,7 @@ export function MissionDetailsDialog({
               <Label htmlFor="cost-type">Type</Label>
               <Select
                 value={newCost.type}
-                onValueChange={(value: 'Sous-traitant' | 'Licenses' | 'Autre') => 
+                onValueChange={(value: 'Sous-traitant' | 'Licences' | 'Autre') => 
                   setNewCost(prev => ({ ...prev, type: value }))
                 }
               >
@@ -3502,7 +3502,7 @@ export function MissionDetailsDialog({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Sous-traitant">Sous-traitant</SelectItem>
-                  <SelectItem value="Licenses">Licenses</SelectItem>
+                  <SelectItem value="Licences">Licences</SelectItem>
                   <SelectItem value="Autre">Autre</SelectItem>
                 </SelectContent>
               </Select>
@@ -3570,7 +3570,7 @@ export function MissionDetailsDialog({
             
             <div className="space-y-2">
               <Label htmlFor="edit-cost-type">Type</Label>
-              <Select value={editCost.type} onValueChange={(value: 'Sous-traitant' | 'Licenses' | 'Autre') => {
+              <Select value={editCost.type} onValueChange={(value: 'Sous-traitant' | 'Licences' | 'Autre') => {
                 setEditCost(prev => ({ ...prev, type: value }));
               }}>
                 <SelectTrigger id="edit-cost-type">
@@ -3578,7 +3578,7 @@ export function MissionDetailsDialog({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Sous-traitant">Sous-traitant</SelectItem>
-                  <SelectItem value="Licenses">Licenses</SelectItem>
+                  <SelectItem value="Licences">Licences</SelectItem>
                   <SelectItem value="Autre">Autre</SelectItem>
                 </SelectContent>
               </Select>
