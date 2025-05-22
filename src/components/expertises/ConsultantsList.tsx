@@ -344,6 +344,7 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
     // Use a copy to avoid mutating the original data
     // IMPORTANT: We use the profile's expertise data as the source of truth
     const sortedExpertises = [...consultantExpertises.expertises]
+      .filter(exp => exp.grade >= 3) // Only show expertise with grade 3 or higher
       .sort((a, b) => b.grade - a.grade)
       .slice(0, 3);
     

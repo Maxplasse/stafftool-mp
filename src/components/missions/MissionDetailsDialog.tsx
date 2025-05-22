@@ -68,6 +68,8 @@ interface MissionDetailsDialogProps {
     consultants?: MissionConsultant[];
     responsable_id?: string;
     manager_id?: string;
+    start_date?: string;  // Add start_date
+    end_date?: string;    // Add end_date
   };
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -204,6 +206,8 @@ export function MissionDetailsDialog({
     total_budget: mission.total_budget,
     responsable_id: mission.responsable_id || '',
     manager_id: mission.manager_id || '',
+    start_date: mission.start_date || '',  // Add start_date
+    end_date: mission.end_date || '',      // Add end_date
   });
   // Add state for REX feedback
   const [feedbackContent, setFeedbackContent] = useState("");
@@ -319,6 +323,8 @@ export function MissionDetailsDialog({
       total_budget: mission.total_budget,
       responsable_id: mission.responsable_id || '',
       manager_id: mission.manager_id || '',
+      start_date: mission.start_date || '',  // Add start_date
+      end_date: mission.end_date || '',      // Add end_date
     });
   }, [mission]);
 
@@ -407,6 +413,8 @@ export function MissionDetailsDialog({
           margin_revenue: parseFloat((formData.margin_revenue || 0).toString()),
           responsable_id: formData.responsable_id || null,
           manager_id: formData.manager_id || null,
+          start_date: formData.start_date || null,  // Add start_date
+          end_date: formData.end_date || null,      // Add end_date
         })
         .eq('id', mission.id);
 
@@ -2849,180 +2857,212 @@ export function MissionDetailsDialog({
                       </Select>
                     </div>
 
-                    <div className="space-y-2">
-                      <Label>Responsable</Label>
-                      <div className="relative" ref={responsableDropdownRef}>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="w-full justify-between"
-                          onClick={() => setResponsableOpen(!responsableOpen)}
-                          disabled={!canEdit}
-                        >
-                          {formData.responsable_id
-                            ? users.find((user) => user.id === formData.responsable_id)?.full_name
-                            : "Sélectionner un responsable"}
-                          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                        </Button>
-                        
-                        {responsableOpen && (
-                          <div className="absolute z-50 mt-1 w-full rounded-md border border-gray-200 bg-white shadow-lg">
-                            <div className="p-2">
-                              <Input
-                                placeholder="Rechercher un responsable..."
-                                value={responsableSearch}
-                                onChange={(e) => setResponsableSearch(e.target.value)}
-                                onClick={(e) => e.stopPropagation()}
-                                className="border-gray-300"
-                              />
-                            </div>
-                            <div className="max-h-60 overflow-auto p-1">
-                              {filteredResponsables.length === 0 ? (
-                                <div className="py-2 px-2 text-sm text-gray-500">
-                                  Aucun utilisateur trouvé
-                                </div>
-                              ) : (
-                                filteredResponsables.map((user) => (
-                                  <div
-                                    key={user.id}
-                                    className={cn(
-                                      "flex cursor-pointer items-center rounded-md px-2 py-1.5 text-sm",
-                                      "hover:bg-gray-100",
-                                      formData.responsable_id === user.id && "bg-gray-100"
-                                    )}
-                                    onClick={() => {
-                                      setFormData(prev => ({
-                                        ...prev,
-                                        responsable_id: user.id === formData.responsable_id ? '' : user.id
-                                      }));
-                                      setResponsableSearch("");
-                                      setResponsableOpen(false);
-                                    }}
-                                  >
-                                    <CheckIcon
-                                      className={cn(
-                                        "mr-2 h-4 w-4",
-                                        formData.responsable_id === user.id ? "opacity-100" : "opacity-0"
-                                      )}
-                                    />
-                                    {user.full_name}
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label>Responsable</Label>
+                        <div className="relative" ref={responsableDropdownRef}>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="w-full justify-between"
+                            onClick={() => setResponsableOpen(!responsableOpen)}
+                            disabled={!canEdit}
+                          >
+                            {formData.responsable_id
+                              ? users.find((user) => user.id === formData.responsable_id)?.full_name
+                              : "Sélectionner un responsable"}
+                            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                          </Button>
+                          
+                          {responsableOpen && (
+                            <div className="absolute z-50 mt-1 w-full rounded-md border border-gray-200 bg-white shadow-lg">
+                              <div className="p-2">
+                                <Input
+                                  placeholder="Rechercher un responsable..."
+                                  value={responsableSearch}
+                                  onChange={(e) => setResponsableSearch(e.target.value)}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="border-gray-300"
+                                />
+                              </div>
+                              <div className="max-h-60 overflow-auto p-1">
+                                {filteredResponsables.length === 0 ? (
+                                  <div className="py-2 px-2 text-sm text-gray-500">
+                                    Aucun utilisateur trouvé
                                   </div>
-                                ))
-                              )}
+                                ) : (
+                                  filteredResponsables.map((user) => (
+                                    <div
+                                      key={user.id}
+                                      className={cn(
+                                        "flex cursor-pointer items-center rounded-md px-2 py-1.5 text-sm",
+                                        "hover:bg-gray-100",
+                                        formData.responsable_id === user.id && "bg-gray-100"
+                                      )}
+                                      onClick={() => {
+                                        setFormData(prev => ({
+                                          ...prev,
+                                          responsable_id: user.id === formData.responsable_id ? '' : user.id
+                                        }));
+                                        setResponsableSearch("");
+                                        setResponsableOpen(false);
+                                      }}
+                                    >
+                                      <CheckIcon
+                                        className={cn(
+                                          "mr-2 h-4 w-4",
+                                          formData.responsable_id === user.id ? "opacity-100" : "opacity-0"
+                                        )}
+                                      />
+                                      {user.full_name}
+                                    </div>
+                                  ))
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        )}
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label>Manager</Label>
+                        <div className="relative" ref={managerDropdownRef}>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="w-full justify-between"
+                            onClick={() => setManagerOpen(!managerOpen)}
+                            disabled={!canEdit}
+                          >
+                            {formData.manager_id
+                              ? users.find((user) => user.id === formData.manager_id)?.full_name
+                              : "Sélectionner un manager"}
+                            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                          </Button>
+                          
+                          {managerOpen && (
+                            <div className="absolute z-50 mt-1 w-full rounded-md border border-gray-200 bg-white shadow-lg">
+                              <div className="p-2">
+                                <Input
+                                  placeholder="Rechercher un manager..."
+                                  value={managerSearch}
+                                  onChange={(e) => setManagerSearch(e.target.value)}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="border-gray-300"
+                                />
+                              </div>
+                              <div className="max-h-60 overflow-auto p-1">
+                                {filteredManagers.length === 0 ? (
+                                  <div className="py-2 px-2 text-sm text-gray-500">
+                                    Aucun utilisateur trouvé
+                                  </div>
+                                ) : (
+                                  filteredManagers.map((user) => (
+                                    <div
+                                      key={user.id}
+                                      className={cn(
+                                        "flex cursor-pointer items-center rounded-md px-2 py-1.5 text-sm",
+                                        "hover:bg-gray-100",
+                                        formData.manager_id === user.id && "bg-gray-100"
+                                      )}
+                                      onClick={() => {
+                                        setFormData(prev => ({
+                                          ...prev,
+                                          manager_id: user.id === formData.manager_id ? '' : user.id
+                                        }));
+                                        setManagerSearch("");
+                                        setManagerOpen(false);
+                                      }}
+                                    >
+                                      <CheckIcon
+                                        className={cn(
+                                          "mr-2 h-4 w-4",
+                                          formData.manager_id === user.id ? "opacity-100" : "opacity-0"
+                                        )}
+                                      />
+                                      {user.full_name}
+                                    </div>
+                                  ))
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
 
-                    <div className="space-y-2">
-                      <Label>Manager</Label>
-                      <div className="relative" ref={managerDropdownRef}>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="w-full justify-between"
-                          onClick={() => setManagerOpen(!managerOpen)}
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label>Type</Label>
+                        <Select
                           disabled={!canEdit}
+                          value={formData.type}
+                          onValueChange={(value) => setFormData(prev => ({
+                            ...prev,
+                            type: value as "billable" | "internal"
+                          }))}
                         >
-                          {formData.manager_id
-                            ? users.find((user) => user.id === formData.manager_id)?.full_name
-                            : "Sélectionner un manager"}
-                          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                        </Button>
-                        
-                        {managerOpen && (
-                          <div className="absolute z-50 mt-1 w-full rounded-md border border-gray-200 bg-white shadow-lg">
-                            <div className="p-2">
-                              <Input
-                                placeholder="Rechercher un manager..."
-                                value={managerSearch}
-                                onChange={(e) => setManagerSearch(e.target.value)}
-                                onClick={(e) => e.stopPropagation()}
-                                className="border-gray-300"
-                              />
-                            </div>
-                            <div className="max-h-60 overflow-auto p-1">
-                              {filteredManagers.length === 0 ? (
-                                <div className="py-2 px-2 text-sm text-gray-500">
-                                  Aucun utilisateur trouvé
-                                </div>
-                              ) : (
-                                filteredManagers.map((user) => (
-                                  <div
-                                    key={user.id}
-                                    className={cn(
-                                      "flex cursor-pointer items-center rounded-md px-2 py-1.5 text-sm",
-                                      "hover:bg-gray-100",
-                                      formData.manager_id === user.id && "bg-gray-100"
-                                    )}
-                                    onClick={() => {
-                                      setFormData(prev => ({
-                                        ...prev,
-                                        manager_id: user.id === formData.manager_id ? '' : user.id
-                                      }));
-                                      setManagerSearch("");
-                                      setManagerOpen(false);
-                                    }}
-                                  >
-                                    <CheckIcon
-                                      className={cn(
-                                        "mr-2 h-4 w-4",
-                                        formData.manager_id === user.id ? "opacity-100" : "opacity-0"
-                                      )}
-                                    />
-                                    {user.full_name}
-                                  </div>
-                                ))
-                              )}
-                            </div>
-                          </div>
-                        )}
+                          <SelectTrigger>
+                            <SelectValue placeholder="Sélectionner un type" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {MISSION_TYPES.map((type) => (
+                              <SelectItem key={type.value} value={type.value}>
+                                {type.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label>Statut</Label>
+                        <Select
+                          disabled={!canEdit}
+                          value={formData.status}
+                          onValueChange={(value: MissionStatus) => setFormData(prev => ({
+                            ...prev,
+                            status: value
+                          }))}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Sélectionner un statut" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="pipeline">Pipeline</SelectItem>
+                            <SelectItem value="signed">Signé</SelectItem>
+                            <SelectItem value="completed">Terminé</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
                     </div>
 
-                    <div className="space-y-2">
-                      <Label>Type</Label>
-                      <Select
-                        disabled={!canEdit}
-                        value={formData.type}
-                        onValueChange={(value) => setFormData(prev => ({
-                          ...prev,
-                          type: value as "billable" | "internal"
-                        }))}
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder="Sélectionner un type" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {MISSION_TYPES.map((type) => (
-                            <SelectItem key={type.value} value={type.value}>
-                              {type.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label>Date de début</Label>
+                        <Input
+                          type="date"
+                          disabled={!canEdit}
+                          value={formData.start_date}
+                          onChange={(e) => setFormData((prev) => ({
+                            ...prev,
+                            start_date: e.target.value
+                          }))}
+                        />
+                      </div>
 
-                    <div className="space-y-2">
-                      <Label>Statut</Label>
-                      <Select
-                        disabled={!canEdit}
-                        value={formData.status}
-                        onValueChange={(value: MissionStatus) => setFormData(prev => ({
-                          ...prev,
-                          status: value
-                        }))}
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder="Sélectionner un statut" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="pipeline">Pipeline</SelectItem>
-                          <SelectItem value="signed">Signé</SelectItem>
-                          <SelectItem value="completed">Terminé</SelectItem>
-                        </SelectContent>
-                      </Select>
+                      <div className="space-y-2">
+                        <Label>Date de fin</Label>
+                        <Input
+                          type="date"
+                          disabled={!canEdit}
+                          value={formData.end_date}
+                          onChange={(e) => setFormData((prev) => ({
+                            ...prev,
+                            end_date: e.target.value
+                          }))}
+                        />
+                      </div>
                     </div>
                   </div>
 

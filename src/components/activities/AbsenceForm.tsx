@@ -80,7 +80,8 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
           .from('absences')
           .select('*, dates_with_values')
           .eq('user_id', user.id)
-          .or(`and(start_date.gte.${startMonthStr},start_date.lt.${nextMonthStr}),and(end_date.gte.${startMonthStr},end_date.lt.${nextMonthStr}),and(start_date.lte.${startMonthStr},end_date.gte.${nextMonthStr})`);
+          .or(`and(start_date.gte.${startMonthStr},start_date.lt.${nextMonthStr}),and(end_date.gte.${startMonthStr},end_date.lt.${nextMonthStr}),and(start_date.lte.${startMonthStr},end_date.gte.${nextMonthStr})`)
+          .neq('status', 'rejected');
           
         if (absencesError) {
           console.error('Error fetching absences:', absencesError);
@@ -94,6 +95,9 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
         const formattedData: ExistingAbsence[] = [];
         
         absencesData?.forEach(absence => {
+          // Skip rejected absences (as a safety check in case the filter above doesn't work)
+          if (absence.status === 'rejected') return;
+          
           // Use dates_with_values if available
           if (absence.dates_with_values && Array.isArray(absence.dates_with_values)) {
             absence.dates_with_values.forEach((dateValue: { date: string, days: number }) => {

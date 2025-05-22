@@ -83,6 +83,9 @@ export function ProfileShow({ profile, onBack }: ProfileShowProps) {
       const details = expertiseDetails[exp.id];
       if (!details) return acc;
 
+      // Only include expertises with grade 3 or higher
+      if (exp.grade < 3) return acc;
+
       const category = details.category || 'Uncategorized';
       
       if (!acc[category]) {
