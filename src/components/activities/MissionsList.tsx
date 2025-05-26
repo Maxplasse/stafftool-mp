@@ -1,9 +1,15 @@
-import { Briefcase, Building2 } from "lucide-react";
+import { Briefcase, Building2, Calendar } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+
+interface MonthlyDayEntry {
+  tjm: number;
+  days: number;
+  month: string;
+}
 
 interface MissionsListProps {
   missions: Array<{
@@ -17,7 +23,8 @@ interface MissionsListProps {
         logo_url?: string;
       };
     };
-    monthly_days?: number;
+    monthly_days: MonthlyDayEntry[];
+    current_month_days: number;
     reported_days: number;
     status?: 'pipeline' | 'signed' | 'completed';
   }>;
@@ -26,7 +33,7 @@ interface MissionsListProps {
   selectedYear?: number;
 }
 
-export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
+export function MissionsList({ missions, onMissionClick, selectedMonth, selectedYear }: MissionsListProps) {
   // Store enhanced mission data with client logos
   const [enhancedMissions, setEnhancedMissions] = useState(missions);
   
@@ -41,6 +48,32 @@ export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
     },
   });
 
+  // Format month/year for display
+  const formatPeriodRange = (monthlyDays: MonthlyDayEntry[]) => {
+    if (!monthlyDays || monthlyDays.length === 0) return "";
+    
+    // Sort the months
+    const sortedMonths = [...monthlyDays]
+      .filter(m => m.days > 0)
+      .map(m => m.month)
+      .sort();
+    
+    if (sortedMonths.length === 0) return "";
+    
+    // Format each month for display
+    const formattedMonths = sortedMonths.map(monthStr => {
+      const [year, month] = monthStr.split('-');
+      const date = new Date(parseInt(year), parseInt(month) - 1);
+      return date.toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' });
+    });
+    
+    // If there's just one month, return it
+    if (formattedMonths.length === 1) return formattedMonths[0];
+    
+    // Otherwise return first and last month as a range
+    return `${formattedMonths[0]} - ${formattedMonths[formattedMonths.length - 1]}`;
+  };
+  
   // When clients data or missions change, enhance the missions with client logos
   useEffect(() => {
     if (clientsData && missions) {
@@ -72,27 +105,18 @@ export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
     }
   }, [clientsData, missions]);
 
+  // Helper function to check if there are duplicate missions (same mission ID)
+  const hasDuplicateMissions = useMemo(() => {
+    const missionIds = enhancedMissions.map(m => m.mission.id);
+    return missionIds.length !== new Set(missionIds).size;
+  }, [enhancedMissions]);
+
   const getTypeColor = (type: string) => {
     const colors: Record<string, string> = {
       "internal": "bg-blue-100 text-blue-800",
       "billable": "bg-green-100 text-green-800",
     };
     return colors[type] || "bg-gray-100 text-gray-800";
-  };
-
-  const getReportedDays = (cra?: Array<{ days_count: number; date: string }>) => {
-    if (!cra) return 0;
-    
-    const currentMonth = new Date().getMonth();
-    const currentYear = new Date().getFullYear();
-    
-    return cra
-      .filter(entry => {
-        const entryDate = new Date(entry.date);
-        return entryDate.getMonth() === currentMonth && 
-               entryDate.getFullYear() === currentYear;
-      })
-      .reduce((sum, entry) => sum + entry.days_count, 0);
   };
 
   // Helper function to get client name from mission data
@@ -106,7 +130,7 @@ export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
 
   // Calculate totals for the CRA column
   const totalReportedDays = enhancedMissions.reduce((sum, mission) => sum + mission.reported_days, 0);
-  const totalMonthlyDays = enhancedMissions.reduce((sum, mission) => sum + (mission.monthly_days || 0), 0);
+  const totalMonthlyDays = enhancedMissions.reduce((sum, mission) => sum + mission.current_month_days, 0);
 
   return (
     <div className="rounded-lg border bg-card mt-4">
@@ -144,7 +168,15 @@ export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
                     </AvatarFallback>
                   )}
                 </Avatar>
-                <div className="font-medium">{missionConsultant.mission.label}</div>
+                <div className="font-medium flex flex-col">
+                  <div>{missionConsultant.mission.label}</div>
+                  {hasDuplicateMissions && missionConsultant.monthly_days?.length > 0 && (
+                    <div className="text-xs text-muted-foreground flex items-center">
+                      <Calendar className="h-3 w-3 mr-1" />
+                      {formatPeriodRange(missionConsultant.monthly_days)}
+                    </div>
+                  )}
+                </div>
               </div>
               <div className="text-muted-foreground ml-8">
                 {getClientName(missionConsultant.mission)}
@@ -155,7 +187,7 @@ export function MissionsList({ missions, onMissionClick }: MissionsListProps) {
                 </Badge>
               </div>
               <div>
-                {missionConsultant.reported_days} / {missionConsultant.monthly_days || 0}
+                {missionConsultant.reported_days} / {missionConsultant.current_month_days}
               </div>
             </div>
           ))}
