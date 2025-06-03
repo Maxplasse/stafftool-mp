@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
-import { Plus, Palmtree, ChevronRight, InfoIcon } from 'lucide-react';
+import { Plus, Palmtree, ChevronRight, InfoIcon, ArrowLeft } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AbsenceForm } from './AbsenceForm';
 import { useAbsences } from '@/hooks/useAbsences';
 import { fr } from 'date-fns/locale';
@@ -43,10 +44,23 @@ interface AbsencesProps {
 export default function Absences({ year, month }: AbsencesProps) {
   const [isOpen, setIsOpen] = useState(false);
   const { data: absences, balances, isLoading } = useAbsences(year, month);
-  const [date, setDate] = useState<Date>(new Date());
+  const [date, setDate] = useState<Date | undefined>();
   const [selectedDates, setSelectedDates] = useState<Date[]>([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const queryClient = useQueryClient();
+  const [currentStep, setCurrentStep] = useState<1 | 2>(1);
+  const [visibleStep, setVisibleStep] = useState<1 | 2>(1);
+  const [selectedAbsenceType, setSelectedAbsenceType] = useState<string | null>(null);
+  
+  // Mettre à jour visibleStep avec un léger délai pour permettre une transition fluide
+  useEffect(() => {
+    if (currentStep !== visibleStep) {
+      const timer = setTimeout(() => {
+        setVisibleStep(currentStep);
+      }, 50);
+      return () => clearTimeout(timer);
+    }
+  }, [currentStep, visibleStep]);
 
   // Function to calculate forecasted balance based on current date and target date
   const calculateForecastedBalance = (currentBalance: number, targetDate: Date, type: string): number => {
@@ -109,18 +123,21 @@ export default function Absences({ year, month }: AbsencesProps) {
         return currentBalance;
       }
       
-      // If target date is June exactly, explicitly calculate one month of accumulation
-      if (targetMonth === 5 && targetDate.getFullYear() === accumulationStartDate.getFullYear()) {
+      // If target date is June, show exactly one month of accrual
+      if (targetMonth === 5) {
+        console.log('June selected, setting one month of accrual for CP 2025');
         return parseFloat((currentBalance + MONTHLY_ACCRUAL_RATE).toFixed(2));
       }
       
       // For months after June, calculate based on months since June
-      if (targetMonth > 5 && targetDate.getFullYear() === accumulationStartDate.getFullYear()) {
-        const monthsSinceJune = targetMonth - 5; // 5 is June
+      if (targetMonth > 5) {
+        // Calculate months since June for the selected date
+        const monthsSinceJune = targetMonth - 5; // 5 is June (0-based index)
+        console.log(`Month after June: ${targetMonth}, months since June: ${monthsSinceJune}`);
         return parseFloat((currentBalance + ((monthsSinceJune + 1) * MONTHLY_ACCRUAL_RATE)).toFixed(2));
       }
       
-      // Default case - calculate normally
+      // For all other cases, calculate normally (this should not happen with the above conditions)
       const monthsAhead = differenceInMonths(targetDate, today);
       if (monthsAhead <= 0) return currentBalance; // Current or past month
       return parseFloat((currentBalance + (monthsAhead * MONTHLY_ACCRUAL_RATE)).toFixed(2));
@@ -233,6 +250,7 @@ export default function Absences({ year, month }: AbsencesProps) {
 
   const handleAbsenceSuccess = () => {
     setIsOpen(false);
+    setCurrentStep(1);
     queryClient.invalidateQueries({ queryKey: ['absences'] });
     queryClient.invalidateQueries({ queryKey: ['absence-balances'] });
   };
@@ -402,25 +420,74 @@ export default function Absences({ year, month }: AbsencesProps) {
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">Mes demandes</h2>
-          <Sheet open={isOpen} onOpenChange={setIsOpen}>
-            <SheetTrigger asChild>
+          <Dialog open={isOpen} onOpenChange={(open) => {
+            setIsOpen(open);
+            if (!open) {
+              // Réinitialiser l'étape à 1 et nettoyer localStorage lors de la fermeture du dialogue
+              console.log("Dialog fermé, réinitialisation à l'étape 1");
+              setCurrentStep(1);
+              setVisibleStep(1);
+              setSelectedAbsenceType(null);
+              
+              // Nettoyer les données persistantes dans localStorage
+              if (typeof window !== 'undefined') {
+                localStorage.removeItem('absenceType');
+              }
+            }
+          }}>
+            <DialogTrigger asChild>
               <Button>
                 <Plus className="mr-2 h-4 w-4" />
                 Ajouter une absence
               </Button>
-            </SheetTrigger>
-            <SheetContent className="w-[400px] overflow-y-auto">
-              <SheetHeader>
-                <SheetTitle>Nouvelle absence</SheetTitle>
-              </SheetHeader>
+            </DialogTrigger>
+            <DialogContent 
+              className={cn(
+                "max-h-[90vh] overflow-y-auto transition-all duration-300 ease-in-out transform",
+                visibleStep === 1 
+                  ? "sm:max-w-[400px]"
+                  : "sm:max-w-[800px]"
+              )}
+            >
+              <DialogHeader>
+                <div className="flex items-center gap-2">
+                  {currentStep === 2 && (
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      onClick={() => {
+                        console.log("Bouton retour cliqué, étape actuelle:", currentStep);
+                        setCurrentStep(1);
+                        console.log("Après setCurrentStep, nouvelle étape:", 1);
+                      }} 
+                      className="p-0 h-8"
+                    >
+                      <ArrowLeft className="h-4 w-4 mr-1" />
+                    </Button>
+                  )}
+                  <DialogTitle>
+                    Nouvelle absence
+                  </DialogTitle>
+                </div>
+              </DialogHeader>
               <AbsenceForm 
+                key={`absence-form-${isOpen}-step-${currentStep}`}
                 onSuccess={handleAbsenceSuccess} 
                 balances={balances || []} 
                 selectedMonth={new Date(year, month - 1)}
                 preSelectedDate={date}
+                onStepChange={(step) => {
+                  console.log("Changement d'étape demandé:", step);
+                  setCurrentStep(step);
+                }}
+                onTypeChange={(type) => {
+                  console.log("Type d'absence sélectionné:", type);
+                  setSelectedAbsenceType(type);
+                }}
+                currentStep={currentStep}
               />
-            </SheetContent>
-          </Sheet>
+            </DialogContent>
+          </Dialog>
         </div>
 
         <div className="border rounded-lg">

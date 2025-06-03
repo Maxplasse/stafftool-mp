@@ -9,7 +9,7 @@ import { AbsenceBalance, AbsenceType } from '@/lib/types/absence';
 import { differenceInBusinessDays, format, addMonths, subMonths, startOfMonth, endOfMonth } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
-import { CalendarIcon, ChevronLeft, ChevronRight } from 'lucide-react';
+import { CalendarIcon, ChevronLeft, ChevronRight, ArrowLeft } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fr } from 'date-fns/locale';
 import { DayPicker, DateRange } from "react-day-picker";
@@ -27,6 +27,9 @@ interface AbsenceFormProps {
   balances: AbsenceBalance[];
   selectedMonth?: Date;
   preSelectedDate?: Date;
+  onStepChange?: (step: 1 | 2) => void;
+  onTypeChange?: (type: string) => void;
+  currentStep?: 1 | 2;
 }
 
 interface ExistingAbsence {
@@ -38,8 +41,18 @@ interface ExistingAbsence {
 // Monthly accrual rate for CP
 const MONTHLY_ACCRUAL_RATE = 2.08333;
 
-export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDate }: AbsenceFormProps) {
-  const [type, setType] = useState<AbsenceType>();
+export function AbsenceForm({ 
+  onSuccess, 
+  balances, 
+  selectedMonth, 
+  preSelectedDate, 
+  onStepChange,
+  onTypeChange,
+  currentStep: externalStep
+}: AbsenceFormProps) {
+  // Récupérer le type d'absence depuis localStorage s'il existe
+  const savedTypeFromStorage = typeof window !== 'undefined' ? localStorage.getItem('absenceType') : null;
+  const [type, setType] = useState<AbsenceType>(savedTypeFromStorage as AbsenceType || undefined);
   const [durationType, setDurationType] = useState<DurationType>('full_day');
   const [date, setDate] = useState<Date | undefined>(preSelectedDate);
   const [dateRange, setDateRange] = useState<DateRange | undefined>(preSelectedDate ? { from: preSelectedDate, to: preSelectedDate } : undefined);
@@ -51,6 +64,20 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
   const { toast } = useToast();
   const [forecasts, setForecasts] = useState<{[key: string]: number}>({});
   const [insufficientBalanceError, setInsufficientBalanceError] = useState<string | null>(null);
+  
+  // Nouvel état pour gérer les étapes
+  const [internalStep, setInternalStep] = useState<1 | 2>(externalStep || 1);
+  
+  // Utiliser l'étape fournie par les props si disponible, sinon l'étape interne
+  const currentStep = externalStep !== undefined ? externalStep : internalStep;
+
+  // Mettre à jour l'étape interne si l'étape externe change
+  useEffect(() => {
+    if (externalStep !== undefined && externalStep !== internalStep) {
+      console.log("AbsenceForm: Mise à jour de l'étape interne:", externalStep);
+      setInternalStep(externalStep);
+    }
+  }, [externalStep, internalStep]);
 
   // Fetch existing absences when the month changes
   useEffect(() => {
@@ -291,14 +318,19 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
           
           console.log(`Previous year accumulation period: ${format(accumulationStartDate, 'dd MMM yyyy')} to ${format(accumulationEndDate, 'dd MMM yyyy')}`);
           
-          // Only calculate accrual if we're within the accumulation period
-          if (today >= accumulationStartDate && today <= accumulationEndDate &&
-              selectedDate >= today && selectedDate <= accumulationEndDate) {
+          // Only calculate accrual if today is before the end of the accumulation period
+          if (today <= accumulationEndDate && 
+              selectedDate >= today && 
+              selectedDate <= accumulationEndDate) {
             
             monthsToAccrue = (selectedDate.getFullYear() - today.getFullYear()) * 12 + 
                            (selectedDate.getMonth() - today.getMonth());
             
-            console.log(`Within previous year accumulation period. Will accrue ${monthsToAccrue} months.`);
+            console.log(`Within previous year accumulation period and today before end. Will accrue ${monthsToAccrue} months.`);
+          } else if (today > accumulationEndDate) {
+            // Si on est après mai, utiliser le solde complet accumulé jusqu'à mai (pas d'accumulation supplémentaire)
+            console.log(`Today is after accumulation end date. No more accrual for previous year CP.`);
+            monthsToAccrue = 0;
           } else {
             console.log(`Outside previous year accumulation period. No accrual.`);
             monthsToAccrue = 0;
@@ -396,21 +428,29 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
           const mayAccumulationEndDate = new Date(selectedDate.getFullYear(), 4, 31); // May 31st
           
           // If today is before the end of May, calculate projected accumulation through May
-          // Otherwise, use the full accumulated amount (12 months)
+          // Otherwise, use the accumulated amount until May
           const mayMonthsAccrued = today <= mayAccumulationEndDate ?
             // From today until May 31st
             (mayAccumulationEndDate.getFullYear() - today.getFullYear()) * 12 + 
             (mayAccumulationEndDate.getMonth() - today.getMonth()) :
-            // Full accumulation (12 months)
-            12;
+            // No additional accrual after May
+            0;
             
-          const mayForecasted = parseFloat((balance.balance + (Math.max(0, mayMonthsAccrued) * MONTHLY_ACCRUAL_RATE)).toFixed(2));
+          // Si on est avant le 31 mai, on peut encore accumuler jusqu'à fin mai
+          // Sinon, on utilise juste le solde actuel car l'accumulation est terminée
+          const mayForecasted = today <= mayAccumulationEndDate ?
+            parseFloat((balance.balance + (Math.max(0, mayMonthsAccrued) * MONTHLY_ACCRUAL_RATE)).toFixed(2)) :
+            balance.balance;
+            
           forecastMap[balance.type] = mayForecasted;
           
-          console.log(`Preserved May value for CP 2024 in ${format(selectedDate, 'MMMM')}:`, {
+          console.log(`Adjusted previous year CP for month after May:`, {
             originalValue: forecasted,
+            today: format(today, 'dd MMM yyyy'),
+            mayEndDate: format(mayAccumulationEndDate, 'dd MMM yyyy'),
+            todayBeforeMayEnd: today <= mayAccumulationEndDate,
             mayMonthsAccrued,
-            preservedValue: mayForecasted
+            adjustedValue: mayForecasted
           });
         }
         
@@ -431,6 +471,57 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
   useEffect(() => {
     calculateForecasts();
   }, [balances, currentMonth, calculateForecasts]);
+
+  // Mettre à jour le parent lorsque le type change
+  useEffect(() => {
+    if (type) {
+      // Stocker le type dans localStorage pour éviter sa perte entre les étapes
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('absenceType', type);
+      }
+      
+      if (onTypeChange) {
+        console.log("AbsenceForm: Notification au parent du type d'absence:", type);
+        onTypeChange(type);
+      }
+    }
+  }, [type, onTypeChange]);
+
+  // Fonction pour passer à l'étape suivante
+  const goToNextStep = () => {
+    if (!type) {
+      toast({
+        title: "Erreur",
+        description: "Veuillez sélectionner un type d'absence",
+        variant: "destructive",
+        duration: 1500
+      });
+      return;
+    }
+    
+    console.log("Passage à l'étape 2 avec le type:", type);
+    
+    // Si on contrôle l'étape depuis l'extérieur, informer le parent d'abord
+    if (onStepChange) {
+      console.log("AbsenceForm: Notification au parent de passer à l'étape 2");
+      onStepChange(2);
+    } 
+    // Toujours mettre à jour l'étape interne en cas de besoin
+    setInternalStep(2);
+  };
+
+  // Fonction pour revenir à l'étape précédente
+  const goToPreviousStep = () => {
+    console.log("Retour à l'étape 1 avec le type:", type);
+    
+    // Si on contrôle l'étape depuis l'extérieur, informer le parent d'abord
+    if (onStepChange) {
+      console.log("AbsenceForm: Notification au parent de revenir à l'étape 1");
+      onStepChange(1);
+    }
+    // Toujours mettre à jour l'étape interne en cas de besoin
+    setInternalStep(1);
+  };
 
   // Direct handlers with explicit inline rendering
   const handleDateClick = useCallback((selectedDate: Date) => {
@@ -657,8 +748,32 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
     checkBalance();
   }, [type, date, dateRange, selectedDates, durationType, halfDayPeriod, checkBalance]);
 
+  // Fonction pour mettre à jour le type
+  const handleTypeChange = (newType: AbsenceType) => {
+    console.log("handleTypeChange:", newType);
+    setType(newType);
+    // La notification au parent se fait via l'effet useEffect ci-dessus
+    // Le stockage dans localStorage se fait également via cet effet
+  };
+
+  // Nettoyer localStorage à la soumission réussie
+  const handleFormSuccess = () => {
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('absenceType');
+    }
+    onSuccess();
+  };
+
+  // Modified submit function to handle the two-step process
   const handleSubmit = async () => {
     try {
+      // First check if we're in step 1
+      if (internalStep === 1) {
+        goToNextStep();
+        return;
+      }
+      
+      // Continue with the existing submit logic for step 2
       console.log('Submit clicked, values:', { 
         type, 
         durationType, 
@@ -944,7 +1059,9 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
             "Absence enregistrée en attente de validation",
           duration: 1500
         });
-        onSuccess();
+        
+        // Call success handler with cleanup
+        handleFormSuccess();
       } catch (error) {
         console.error('Error during absence creation:', error);
         toast({
@@ -996,8 +1113,8 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
     }
     
     return (
-      <div className="border rounded-md p-3">
-        <div className="flex justify-between items-center mb-4">
+      <div className="border rounded-md p-2">
+        <div className="flex justify-between items-center mb-2">
           <button 
             type="button" 
             onClick={handlePreviousMonth}
@@ -1005,7 +1122,7 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <div className="font-medium">
+          <div className="font-medium text-base">
             {new Date(year, month).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}
           </div>
           <button 
@@ -1017,9 +1134,9 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
           </button>
         </div>
         
-        <div className="grid grid-cols-7 gap-1 mb-2">
+        <div className="grid grid-cols-7 gap-1 mb-1">
           {weekDays.map((day, index) => (
-            <div key={index} className="text-center text-sm text-gray-500 font-medium">
+            <div key={index} className="text-center text-xs text-gray-500 font-medium">
               {day}
             </div>
           ))}
@@ -1028,7 +1145,7 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
         <div className="grid grid-cols-7 gap-1">
           {days.map((day, index) => {
             if (!day) {
-              return <div key={`empty-${index}`} className="h-8 w-8" />;
+              return <div key={`empty-${index}`} className="p-1" />;
             }
             
             const isToday = 
@@ -1153,7 +1270,7 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
             }
             
             const buttonClasses = cn(
-              "h-8 w-8 rounded-full flex items-center justify-center text-sm",
+              "h-8 w-8 rounded-full flex items-center justify-center text-xs",
               // Apply styles in order of priority
               hasExistingAbsence && !isHalfDayAbsence ? absenceTypeColor : "", // Full-day: solid background
               hasExistingAbsence && isHalfDayAbsence ? "bg-white border-2 " + absenceBorderColor : "", // Half-day: white background with border
@@ -1179,7 +1296,7 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
                         {day.getDate()}
                       </button>
                     </TooltipTrigger>
-                    <TooltipContent>
+                    <TooltipContent side="bottom" className="max-w-[300px]">
                       <p>{`${balances.find(b => b.type === existingAbsence?.type)?.label || 'Absence'} - Demi-journée`}</p>
                     </TooltipContent>
                   </Tooltip>
@@ -1200,54 +1317,40 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
           })}
         </div>
         
-        {/* Show legend for absence types */}
-        <div className="mt-4 text-xs space-y-1">
-          <div className="font-medium">Légende:</div>
-          <div className="flex flex-wrap gap-2">
-            <div className="flex items-center space-x-1">
-              <div className="w-3 h-3 rounded-full bg-green-200"></div>
-              <span>Congés payés (année courante/précédente)</span>
+        {/* Légende plus compacte */}
+        <div className="mt-2 text-xs space-y-0">
+          <div className="font-medium text-xs">Légende:</div>
+          <div className="grid grid-cols-2 gap-x-2 gap-y-0">
+            <div className="flex items-center">
+              <div className="w-2 h-2 rounded-full bg-green-200 mr-1"></div>
+              <span className="text-xs">Congés payés</span>
             </div>
-            <div className="flex items-center space-x-1">
-              <div className="w-3 h-3 rounded-full bg-green-300"></div>
-              <span>Congés payés (N-2)</span>
+            <div className="flex items-center">
+              <div className="w-2 h-2 rounded-full bg-orange-200 mr-1"></div>
+              <span className="text-xs">Congés sans solde</span>
             </div>
-            <div className="flex items-center space-x-1">
-              <div className="w-3 h-3 rounded-full bg-orange-200"></div>
-              <span>Congés sans solde</span>
+            <div className="flex items-center">
+              <div className="w-2 h-2 rounded-full bg-red-200 mr-1"></div>
+              <span className="text-xs">Maladie</span>
             </div>
-            <div className="flex items-center space-x-1">
-              <div className="w-3 h-3 rounded-full bg-red-200"></div>
-              <span>Maladie</span>
+            <div className="flex items-center">
+              <div className="w-2 h-2 rounded-full bg-purple-200 mr-1"></div>
+              <span className="text-xs">RTT</span>
             </div>
-            <div className="flex items-center space-x-1">
-              <div className="w-3 h-3 rounded-full bg-purple-200"></div>
-              <span>RTT</span>
+            <div className="flex items-center">
+              <div className="w-2 h-2 rounded-full bg-yellow-200 mr-1"></div>
+              <span className="text-xs">Congé exceptionnel</span>
             </div>
-            <div className="flex items-center space-x-1">
-              <div className="w-3 h-3 rounded-full bg-yellow-200"></div>
-              <span>Congé exceptionnel</span>
-            </div>
-            <div className="flex items-center space-x-1">
-              <div className="w-3 h-3 rounded-full bg-white border-2 border-green-200"></div>
-              <span>Demi-journée</span>
-              <TooltipProvider>
-                <Tooltip>
-                  <TooltipTrigger>
-                    <InfoIcon className="h-3 w-3 text-muted-foreground" />
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p>Une absence sur une demi-journée (matin ou après-midi)</p>
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
+            <div className="flex items-center">
+              <div className="w-2 h-2 rounded-full bg-white border border-green-200 mr-1"></div>
+              <span className="text-xs">Demi-journée</span>
             </div>
           </div>
         </div>
         
         {insufficientBalanceError && (
-          <div className="mt-2 p-3 text-sm font-medium border border-red-300 bg-red-50 text-red-600 rounded-md flex items-start gap-2">
-            <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+          <div className="mt-2 p-2 text-xs font-medium border border-red-300 bg-red-50 text-red-600 rounded-md flex items-start gap-2">
+            <AlertCircle className="h-3 w-3 mt-0.5 shrink-0" />
             <span>{insufficientBalanceError}</span>
           </div>
         )}
@@ -1284,137 +1387,178 @@ export function AbsenceForm({ onSuccess, balances, selectedMonth, preSelectedDat
   }, []);
 
   return (
-    <div className="space-y-6 pt-6">
-      <div className="space-y-4">
-        <Label>Type d'absence</Label>
-        <RadioGroup value={type} onValueChange={(v) => setType(v as AbsenceType)}>
-          {balances.map((balance) => (
-            <div key={balance.type} className="flex items-center space-x-2">
-              <RadioGroupItem value={balance.type} id={balance.type} />
-              <Label htmlFor={balance.type}>
-                {balance.label}
-                {balance.has_balance && (
-                  <>
-                    {' '}(
-                    {(balance.type === 'holidays_current_year' || balance.type === 'holidays_previous_year') && forecasts[balance.type] !== undefined ? (
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span className="font-medium text-blue-600">
-                              {forecasts[balance.type].toFixed(2)} jours
-                              <AlertCircle className="inline-block ml-1 h-3 w-3 text-blue-600" />
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent className="max-w-[300px]">
-                            <div>
-                              <p className="font-medium">Solde prévisionnel pour {format(currentMonth, 'MMMM yyyy', { locale: fr })}</p>
-                              <p className="mt-1">Acquisition de {MONTHLY_ACCRUAL_RATE.toFixed(2)} jours par mois</p>
-                              <p className="mt-1">Solde actuel: {typeof balance.balance === 'number' ? balance.balance.toFixed(2) : balance.balance} jours</p>
-                              {balance.type === 'holidays_current_year' ? (
-                                <p className="mt-1">
-                                  <span className="font-medium">Période d'accumulation:</span>{' '}
-                                  {currentMonth.getMonth() < 5 ? (
-                                    // Before June, show previous year's cycle
-                                    <>Juin {currentMonth.getFullYear() - 1} à Mai {currentMonth.getFullYear()}</>
+    <div className="w-full">
+      {internalStep === 1 ? (
+        // Étape 1: Sélection du type d'absence
+        <div className="space-y-3 pt-1">
+          <div className="space-y-1">
+            <Label className="text-sm">Type d'absence</Label>
+            <RadioGroup value={type} onValueChange={(v) => handleTypeChange(v as AbsenceType)} className="space-y-1">
+              {balances.map((balance) => (
+                <div key={balance.type} className="flex items-center space-x-3">
+                  <RadioGroupItem value={balance.type} id={balance.type} />
+                  <Label htmlFor={balance.type} className="text-sm">
+                    {balance.label}
+                    {balance.has_balance && (
+                      <>
+                        {' '}(
+                        {(balance.type === 'holidays_current_year' || balance.type === 'holidays_previous_year') && forecasts[balance.type] !== undefined ? (
+                          <TooltipProvider>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span className="font-medium text-blue-600 text-sm">
+                                  {forecasts[balance.type].toFixed(2)} jours
+                                  <AlertCircle className="inline-block ml-1 h-3 w-3 text-blue-600" />
+                                </span>
+                              </TooltipTrigger>
+                              <TooltipContent side="bottom" className="max-w-[300px]">
+                                <div>
+                                  <p className="font-medium">Solde prévisionnel pour {format(currentMonth, 'MMMM yyyy', { locale: fr })}</p>
+                                  <p className="mt-1">Acquisition de {MONTHLY_ACCRUAL_RATE.toFixed(2)} jours par mois</p>
+                                  <p className="mt-1">Solde actuel: {typeof balance.balance === 'number' ? balance.balance.toFixed(2) : balance.balance} jours</p>
+                                  {balance.type === 'holidays_current_year' ? (
+                                    <p className="mt-1">
+                                      <span className="font-medium">Période d'accumulation:</span>{' '}
+                                      {currentMonth.getMonth() < 5 ? (
+                                        <>Juin {currentMonth.getFullYear() - 1} à Mai {currentMonth.getFullYear()}</>
+                                      ) : (
+                                        <>Juin {currentMonth.getFullYear()} à Mai {currentMonth.getFullYear() + 1}</>
+                                      )}
+                                    </p>
                                   ) : (
-                                    // June or later, show current year's cycle
-                                    <>Juin {currentMonth.getFullYear()} à Mai {currentMonth.getFullYear() + 1}</>
+                                    <p className="mt-1">
+                                      <span className="font-medium">Période d'accumulation:</span> Juin {currentMonth.getFullYear() - 1} à Mai {currentMonth.getFullYear()}
+                                    </p>
                                   )}
-                                </p>
-                              ) : (
-                                <p className="mt-1">
-                                  <span className="font-medium">Période d'accumulation:</span> Juin {currentMonth.getFullYear() - 1} à Mai {currentMonth.getFullYear()}
-                                </p>
-                              )}
-                            </div>
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    ) : (
-                      <span>{typeof balance.balance === 'number' ? balance.balance.toFixed(2) : balance.balance} jours</span>
+                                </div>
+                              </TooltipContent>
+                            </Tooltip>
+                          </TooltipProvider>
+                        ) : (
+                          <span>{typeof balance.balance === 'number' ? balance.balance.toFixed(2) : balance.balance} jours</span>
+                        )}
+                        )
+                      </>
                     )}
-                    )
-                  </>
-                )}
-              </Label>
-            </div>
-          ))}
-        </RadioGroup>
-      </div>
+                  </Label>
+                </div>
+              ))}
+            </RadioGroup>
+          </div>
 
-      <div className="space-y-4">
-        <Label>Durée</Label>
-        <RadioGroup value={durationType} onValueChange={(v) => {
-          const newDurationType = v as DurationType;
-          setDurationType(newDurationType);
-          
-          // Reset date selections when changing modes
-          if (newDurationType === 'half_day' || newDurationType === 'full_day') {
-            setDateRange(undefined);
-            setSelectedDates([]);
-          } else if (newDurationType === 'multiple_days') {
-            setDate(undefined);
-            setSelectedDates([]);
-          } else if (newDurationType === 'individual_days') {
-            setDate(undefined);
-            setDateRange(undefined);
-            setSelectedDates([]);
-          }
-        }}>
-          <div className="flex items-center space-x-2">
-            <RadioGroupItem value="half_day" id="half_day" />
-            <Label htmlFor="half_day">Demi-journée</Label>
-          </div>
-          <div className="flex items-center space-x-2">
-            <RadioGroupItem value="full_day" id="full_day" />
-            <Label htmlFor="full_day">Journée</Label>
-          </div>
-          <div className="flex items-center space-x-2">
-            <RadioGroupItem value="multiple_days" id="multiple_days" />
-            <Label htmlFor="multiple_days">Plage de journées</Label>
-          </div>
-          <div className="flex items-center space-x-2">
-            <RadioGroupItem value="individual_days" id="individual_days" />
-            <Label htmlFor="individual_days">Plusieurs journées</Label>
-          </div>
-        </RadioGroup>
-      </div>
-
-      {(durationType === 'half_day' || durationType === 'full_day' || durationType === 'multiple_days' || durationType === 'individual_days') && (
-        <div className="space-y-4">
-          <Label>
-            {durationType === 'multiple_days' 
-              ? 'Période' 
-              : durationType === 'individual_days'
-                ? 'Sélection des jours'
-                : 'Date'}
-          </Label>
-          {isLoading ? (
-            <div className="flex justify-center p-4">
-              <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
-            </div>
-          ) : (
-            renderDatePicker()
-          )}
-          
-          {durationType === 'half_day' && date && (
-            <RadioGroup value={halfDayPeriod} onValueChange={(v) => setHalfDayPeriod(v as 'morning' | 'afternoon')}>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="morning" id="morning" />
-                <Label htmlFor="morning">Matin</Label>
+          <Button onClick={goToNextStep} className="w-full py-1.5 h-auto text-sm mt-2">
+            Continuer
+          </Button>
+        </div>
+      ) : (
+        // Étape 2: Sélection de la durée et de la date
+        <div className="space-y-1 pt-1">
+          {/* Type d'absence sélectionné en haut de l'étape 2 */}
+          {type && (
+            <div className="mb-1">
+              <div className="flex items-center">
+                <div className="w-3 h-3 rounded-full bg-blue-600 mr-2"></div>
+                <p className="font-medium text-sm">
+                  {balances.find(b => b.type === type)?.label}
+                  {balances.find(b => b.type === type)?.has_balance && (
+                    <span className="ml-1 font-normal text-gray-600">
+                      ({(type === 'holidays_current_year' || type === 'holidays_previous_year') && forecasts[type] !== undefined ? 
+                        forecasts[type].toFixed(2) : 
+                        balances.find(b => b.type === type)?.balance.toFixed(2)} jours)
+                    </span>
+                  )}
+                </p>
               </div>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="afternoon" id="afternoon" />
-                <Label htmlFor="afternoon">Après-midi</Label>
+            </div>
+          )}
+
+          <div className="space-y-1">
+            <Label>Durée</Label>
+            <RadioGroup value={durationType} onValueChange={(v) => {
+              const newDurationType = v as DurationType;
+              setDurationType(newDurationType);
+              
+              // Reset date selections when changing modes
+              if (newDurationType === 'half_day' || newDurationType === 'full_day') {
+                setDateRange(undefined);
+                setSelectedDates([]);
+              } else if (newDurationType === 'multiple_days') {
+                setDate(undefined);
+                setSelectedDates([]);
+              } else if (newDurationType === 'individual_days') {
+                setDate(undefined);
+                setDateRange(undefined);
+                setSelectedDates([]);
+              }
+            }}>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="half_day" id="half_day" />
+                  <Label htmlFor="half_day" className="text-sm whitespace-nowrap">Demi-journée</Label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="full_day" id="full_day" />
+                  <Label htmlFor="full_day" className="text-sm whitespace-nowrap">Journée</Label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="multiple_days" id="multiple_days" />
+                  <Label htmlFor="multiple_days" className="text-sm whitespace-nowrap">Plage de jours</Label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="individual_days" id="individual_days" />
+                  <Label htmlFor="individual_days" className="text-sm whitespace-nowrap">Jours multiples</Label>
+                </div>
               </div>
             </RadioGroup>
+          </div>
+
+          {durationType === 'half_day' && date && (
+            <div className="space-y-1 mt-1">
+              <Label className="text-sm">Période de la journée</Label>
+              <RadioGroup value={halfDayPeriod} onValueChange={(v) => setHalfDayPeriod(v as 'morning' | 'afternoon')}>
+                <div className="flex gap-6">
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="morning" id="morning" />
+                    <Label htmlFor="morning" className="text-sm">Matin</Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="afternoon" id="afternoon" />
+                    <Label htmlFor="afternoon" className="text-sm">Après-midi</Label>
+                  </div>
+                </div>
+              </RadioGroup>
+            </div>
           )}
+
+          {(durationType === 'half_day' || durationType === 'full_day' || durationType === 'multiple_days' || durationType === 'individual_days') && (
+            <div className="space-y-1 mt-1">
+              <Label className="text-sm">
+                {durationType === 'multiple_days' 
+                  ? 'Période' 
+                  : durationType === 'individual_days'
+                    ? 'Sélection des jours'
+                    : 'Date'}
+              </Label>
+              {isLoading ? (
+                <div className="flex justify-center p-1">
+                  <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-blue-600"></div>
+                </div>
+              ) : (
+                renderDatePicker()
+              )}
+            </div>
+          )}
+
+          <div className="flex gap-2 mt-2">
+            <Button 
+              onClick={handleSubmit} 
+              className="w-full py-1.5 h-auto text-sm"
+            >
+              Enregistrer
+            </Button>
+          </div>
         </div>
       )}
-
-      <Button onClick={handleSubmit} className="w-full">
-        Enregistrer
-      </Button>
     </div>
   );
 } 
