@@ -60,7 +60,7 @@ export const kpiGroups: KPIGroup[] = [
     title: "Revenue",
     metrics: [
       { name: "Revenue par CLT", values: [12098, 12606, 11747, 8978, 7628, 7478, 3100, 2090, 2645, 1776, 1346, 1346, 77285] },
-      { name: "Revenue par CLT (new)", values: [12519, 12754, 11835, 9034, 7628, 7478, 3100, 2090, 2645, 1776, 1346, 1346, 73311] },
+      { name: "Revenue par CLT (CRA)", values: [12519, 12754, 11835, 9034, 7628, 7478, 3100, 2090, 2645, 1776, 1346, 1346, 73311] },
     ],
   },
   {
@@ -177,7 +177,7 @@ export function KPITable({ teamId, year }: KPITableProps) {
             if (metric.name === "Revenue par CLT") {
               return { ...metric, values: kpiData.revenueCLT || metric.values };
             }
-            if (metric.name === "Revenue par CLT (new)") {
+            if (metric.name === "Revenue par CLT (CRA)") {
               return { ...metric, values: kpiData.revenueCLTNew || metric.values };
             }
             return metric;
@@ -501,7 +501,7 @@ export function KPITable({ teamId, year }: KPITableProps) {
         </div>
       );
     }
-    if (name === "Revenue par CLT (new)") {
+    if (name === "Revenue par CLT (CRA)") {
       return (
         <div className="flex items-center gap-2">
           <span className="font-medium">{name}</span>
@@ -510,8 +510,13 @@ export function KPITable({ teamId, year }: KPITableProps) {
               <TooltipTrigger>
                 <InfoIcon className="h-4 w-4 text-muted-foreground" />
               </TooltipTrigger>
-              <TooltipContent side="bottom" className="p-2 bg-[#443F95] text-white w-52" style={tooltipStyles}>
-                <p>Exclusion des absences</p>
+              <TooltipContent side="bottom" className="p-2 bg-[#443F95] text-white w-80" style={tooltipStyles}>
+                <div className="text-xs">
+                  <div className="font-bold mb-1">Méthode de calcul:</div>
+                  <p className="mb-1">Pour les mois passés: Basé sur les jours déclarés en CRA (missions facturables uniquement), exclut les absences.</p>
+                  <p className="mb-1">Pour les mois futurs: Identique au calcul standard "Revenue par CLT".</p>
+                  <p>Calcul annuel: Somme des revenus mensuels divisée par le nombre de consultants effectifs (hors absences).</p>
+                </div>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
@@ -793,14 +798,13 @@ export function KPITable({ teamId, year }: KPITableProps) {
                                             <>
                                               <span>Pour les mois passés, le calcul se base sur les jours déclarés en CRA.</span>
                                               <div className="mt-1">
-                                                Numérateur: {kpiData?.monthlyCRADays?.[i] > 0 
-                                                  ? kpiData?.monthlyCRADays?.[i]
-                                                  : Math.round((kpiData?.cava?.[i] || 0) / (kpiData?.tjm?.[i] || 1))} jours
+                                                <div>CA facturé: {(kpiData?.cava?.[i] || 0).toLocaleString()}€</div>
+                                                <div>Nombre de jours CRA: {kpiData?.monthlyCRADays?.[i] || 0} jours</div>
+                                                <div>Nombre de consultants: {(teamId ? (kpiData?.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3)).toFixed(1)}</div>
+                                                <div>Absences: {kpiData?.absenceDays?.[i] || 0} jours</div>
                                               </div>
-                                              <div>
-                                                Dénominateur: {Math.round((kpiData?.workingDays?.[i] || 20) * (
-                                                  teamId ? (kpiData?.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3)
-                                                ) - (kpiData?.absenceDays?.[i] || 0))} jours
+                                              <div className="pt-1 border-t border-gray-600 mt-1">
+                                                <span className="font-bold">Calcul:</span> {(kpiData?.cava?.[i] || 0).toLocaleString()}€ ÷ {(teamId ? (kpiData?.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3)).toFixed(1)} consultants = {value.toLocaleString()}€
                                               </div>
                                             </>
                                           )}
@@ -882,6 +886,65 @@ export function KPITable({ teamId, year }: KPITableProps) {
                                         <div>CAVA: {(kpiData?.cava?.[12] || 0).toLocaleString()}€</div>
                                         <div className="pt-1 border-t border-gray-600 mt-1">
                                           <span className="font-bold">Calcul:</span> {(kpiData?.cava?.[12] || 0).toLocaleString()}€ ÷ {(kpiData?.caCible?.[12] || 0).toLocaleString()}€ = {value}%
+                                        </div>
+                                      </>
+                                    )}
+                                  </div>
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          ) : metric.name === "Revenue par CLT (CRA)" ? (
+                            <TooltipProvider {...tooltipProviderProps}>
+                              <Tooltip>
+                                <TooltipTrigger className="cursor-help w-full text-right">
+                                  {formatValue(value, metric.name)}
+                                </TooltipTrigger>
+                                <TooltipContent side="bottom" className="p-2 bg-[#443F95] text-white w-80" style={tooltipStyles}>
+                                  <div className="text-xs">
+                                    {i < 12 ? (
+                                      <>
+                                        <div className="font-bold mb-1">Revenue par CLT (CRA) - {months[i]}</div>
+                                        <div>
+                                          <span className="font-semibold">Valeur: {value.toLocaleString()}€</span>
+                                        </div>
+                                        {new Date(year, i) < new Date() ? (
+                                          <>
+                                            <div className="mt-1">Pour les mois passés, le calcul se base sur les jours déclarés en CRA.</div>
+                                            <div className="mt-1">
+                                              <div>CA facturé: {(kpiData?.cava?.[i] || 0).toLocaleString()}€</div>
+                                              <div>Nombre de jours CRA: {kpiData?.monthlyCRADays?.[i] || 0} jours</div>
+                                              <div>Nombre de consultants: {(teamId ? (kpiData?.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3)).toFixed(1)}</div>
+                                              <div>Absences: {kpiData?.absenceDays?.[i] || 0} jours</div>
+                                            </div>
+                                            <div className="pt-1 border-t border-gray-600 mt-1">
+                                              <span className="font-bold">Calcul:</span> {(kpiData?.cava?.[i] || 0).toLocaleString()}€ ÷ {(teamId ? (kpiData?.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3)).toFixed(1)} consultants = {value.toLocaleString()}€
+                                            </div>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <div className="mt-1">Pour les mois futurs, identique au calcul standard "Revenue par CLT".</div>
+                                            <div className="mt-1">
+                                              <div>CA prévu: {(kpiData?.cava?.[i] || 0).toLocaleString()}€</div>
+                                              <div>Nombre de consultants: {(teamId ? (kpiData?.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3)).toFixed(1)}</div>
+                                            </div>
+                                            <div className="pt-1 border-t border-gray-600 mt-1">
+                                              <span className="font-bold">Calcul:</span> {(kpiData?.cava?.[i] || 0).toLocaleString()}€ ÷ {(teamId ? (kpiData?.nbCollabReel?.[i] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[i] || 0) - 3)).toFixed(1)} consultants = {value.toLocaleString()}€
+                                            </div>
+                                          </>
+                                        )}
+                                      </>
+                                    ) : (
+                                      <>
+                                        <div className="font-bold">Revenue par CLT (CRA) - Total annuel</div>
+                                        <div>
+                                          <span className="font-semibold">Valeur: {value.toLocaleString()}€</span>
+                                        </div>
+                                        <div className="mt-1">
+                                          <div>CA annuel: {(kpiData?.cava?.[12] || 0).toLocaleString()}€</div>
+                                          <div>Nombre de consultants effectif: {(teamId ? (kpiData?.nbCollabReel?.[12] || 0) : Math.max(0, (kpiData?.nbCollabReel?.[12] || 0) - 3)).toFixed(1)}</div>
+                                        </div>
+                                        <div className="pt-1 border-t border-gray-600 mt-1">
+                                          <span className="font-bold">Note:</span> Le calcul annuel combine les données CRA pour les mois passés et les prévisions standards pour les mois futurs.
                                         </div>
                                       </>
                                     )}

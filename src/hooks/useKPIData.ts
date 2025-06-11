@@ -1029,35 +1029,134 @@ export function useKPIData(teamId: string | null, year: number) {
         });
 
         // Calculate new Revenue par CLT with absence adjustment
-        const monthlyRevenuePerConsultantNew = monthlyCAVA.map((revenue, index) => {
-          const workingDays = monthlyWorkingDays[index];
-          const absenceDays = absences
-            ?.reduce((total, absence) => total + getAbsenceDaysForMonth(absence, index), 0) || 0;
+        const monthlyRevenuePerConsultantNew = await Promise.all(
+          Array(12).fill(0).map(async (_, index) => {
+            // First check if this is a past month (before current month)
+            const isPastMonth = year < currentYear || (year === currentYear && index < currentMonth);
+            
+            // For future months, use the same calculation as standard Revenue par CLT
+            if (!isPastMonth) {
+              // Use NB CR HA when no team is selected, otherwise use NB Collab Réel
+              const nbCRHA = Math.max(0, monthlyConsultants[index] - 3);
+              const baseConsultantCount = teamId === null ? nbCRHA : monthlyConsultants[index];
+              const result = baseConsultantCount > 0 ? Math.round(monthlyCAVA[index] / baseConsultantCount) : 0;
+              
+              // Debug log
+              if (year === 2025 && index === 0) {
+                console.log('===== January 2025 Revenue par CLT (new) using standard calculation (future month) =====');
+                console.log('CAVA:', monthlyCAVA[index]);
+                console.log('Base Consultant Count:', baseConsultantCount);
+                console.log('Calculation:', `${monthlyCAVA[index]} / ${baseConsultantCount} = ${result}`);
+              }
+              
+              return result;
+            }
+            
+            // For past months, use the CRA-based calculation
+            try {
+              // Get the month in format YYYY-MM
+              const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
+              
+              // Fetch CRA data for this month
+              const { data: craData, error } = await supabase
+                .from('cra')
+                .select(`
+                  days_values, 
+                  mission_id,
+                  missions!inner (
+                    type
+                  )
+                `)
+                .eq('missions.type', 'billable') // Only include billable missions
+                .gte('date', `${year}-${String(index + 1).padStart(2, '0')}-01`)
+                .lt('date', index === 11 
+                  ? `${year + 1}-01-01` 
+                  : `${year}-${String(index + 2).padStart(2, '0')}-01`);
+              
+              if (error) {
+                console.error('Error fetching billable CRA data:', error);
+                return monthlyRevenuePerConsultant[index]; // Fallback to standard calculation
+              }
+              
+              // Filter CRA data by team if needed
+              const filteredCRAData = teamName 
+                ? await filterCRADataByTeam(craData, teamName) 
+                : craData;
+              
+              // Calculate total days from CRA data
+              let totalBillableCRADays = 0;
+              for (const cra of filteredCRAData || []) {
+                if (cra.days_values) {
+                  const daysValues = typeof cra.days_values === 'string'
+                    ? JSON.parse(cra.days_values)
+                    : cra.days_values;
+                  
+                  // Sum days for this month only
+                  for (const [dateStr, days] of Object.entries(daysValues)) {
+                    const date = new Date(dateStr);
+                    if (date.getMonth() === index) {
+                      totalBillableCRADays += parseFloat(String(days));
+                    }
+                  }
+                }
+              }
+              
+              // Calculate total revenue for this month (same as CAVA)
+              const totalRevenue = monthlyCAVA[index];
+              
+              // Use NB CR HA when no team is selected, otherwise use NB Collab Réel
+              const nbCRHA = Math.max(0, monthlyConsultants[index] - 3);
+              const baseConsultantCount = teamId === null ? nbCRHA : monthlyConsultants[index];
+              
+              // Calculate the effective consultant count by subtracting absence FTE
+              const workingDays = monthlyWorkingDays[index];
+              const absenceDays = absences
+                ?.reduce((total, absence) => total + getAbsenceDaysForMonth(absence, index), 0) || 0;
+              const absenceFTE = absenceDays / workingDays;
+              const effectiveConsultantCount = Math.max(0, baseConsultantCount - absenceFTE);
+              
+              // Calculate average TJM based on CRA days
+              const averageTJM = totalBillableCRADays > 0 ? Math.round(totalRevenue / totalBillableCRADays) : 0;
+              
+              // Calculate revenue per consultant using CRA data and average TJM
+              const result = effectiveConsultantCount > 0 
+                ? Math.round((totalBillableCRADays * averageTJM) / effectiveConsultantCount)
+                : 0;
+              
+              // Debug log for past months
+              if (year === 2023 && index === 0) {
+                console.log('===== January 2023 Revenue par CLT (new) Calculation (CRA-based) =====');
+                console.log('Total CRA Days:', totalBillableCRADays);
+                console.log('Total Revenue:', totalRevenue);
+                console.log('Average TJM:', averageTJM);
+                console.log('Base Consultant Count:', baseConsultantCount);
+                console.log('Working Days:', workingDays);
+                console.log('Absence Days:', absenceDays);
+                console.log('Absence FTE:', absenceFTE);
+                console.log('Effective Consultant Count:', effectiveConsultantCount);
+                console.log('Calculation:', `(${totalBillableCRADays} * ${averageTJM}) / ${effectiveConsultantCount} = ${result}`);
+              }
+              
+              return result;
+            } catch (error) {
+              console.error(`Error calculating Revenue par CLT (new) for month ${index + 1}:`, error);
+              // Fallback to the standard calculation for this month
+              return monthlyRevenuePerConsultant[index];
+            }
+          })
+        );
 
+        // Yearly calculation for Revenue par CLT (new)
+        const yearlyCRARevenue = monthlyRevenuePerConsultantNew.map((revenue, index) => {
           // Use NB CR HA when no team is selected, otherwise use NB Collab Réel
           const nbCRHA = Math.max(0, monthlyConsultants[index] - 3);
           const baseConsultantCount = teamId === null ? nbCRHA : monthlyConsultants[index];
           
-          // Calculate the effective consultant count by subtracting absence FTE
-          const absenceFTE = absenceDays / workingDays;
-          const effectiveConsultantCount = Math.max(0, baseConsultantCount - absenceFTE);
-          
-          const result = effectiveConsultantCount > 0 ? Math.round(revenue / effectiveConsultantCount) : 0;
-          
-          // Debug log for January 2025
-          if (year === 2025 && index === 0) {
-            console.log('===== January 2025 Revenue par CLT (new) Calculation =====');
-            console.log('CAVA:', revenue);
-            console.log('Base Consultant Count:', baseConsultantCount);
-            console.log('Working Days:', workingDays);
-            console.log('Absence Days:', absenceDays);
-            console.log('Absence FTE:', absenceFTE);
-            console.log('Effective Consultant Count:', effectiveConsultantCount);
-            console.log('Calculation:', `${revenue} / ${effectiveConsultantCount} = ${result}`);
-          }
-          
-          return result;
+          // Calculate total revenue for this month
+          return revenue * baseConsultantCount;
         });
+
+        const yearlyCRARevenueTotal = yearlyCRARevenue.reduce((sum, revenue) => sum + revenue, 0);
 
         // Yearly average calculation for Revenue par CLT
         const yearlyRevenuePerConsultant = consultantYearTotal > 0 
@@ -1087,18 +1186,18 @@ export function useKPIData(teamId: string | null, year: number) {
         const yearlyAbsenceFTE = yearlyAbsenceDays / monthlyWorkingDays.reduce((sum, days) => sum + days, 0);
         const yearlyEffectiveConsultantCount = Math.max(0, (teamId === null ? Math.max(0, consultantYearTotal - 3) : consultantYearTotal) - yearlyAbsenceFTE);
         const yearlyRevenuePerConsultantNew = yearlyEffectiveConsultantCount > 0 
-          ? Math.round(CAVAYearTotal / yearlyEffectiveConsultantCount)
+          ? Math.round(yearlyCRARevenueTotal / yearlyEffectiveConsultantCount)
           : 0;
 
         // Debug log for yearly calculation
         console.log('===== Yearly Revenue par CLT (new) Calculation =====');
-        console.log('Yearly CAVA:', CAVAWithAFYearTotal);
+        console.log('Yearly CRA Revenue:', yearlyCRARevenueTotal);
         console.log('Yearly Base Consultant Count:', (teamId === null ? Math.max(0, consultantYearTotal - 3) : consultantYearTotal));
         console.log('Yearly Working Days:', monthlyWorkingDays.reduce((sum, days) => sum + days, 0));
         console.log('Yearly Absence Days:', yearlyAbsenceDays);
         console.log('Yearly Absence FTE:', yearlyAbsenceFTE);
         console.log('Yearly Effective Consultant Count:', yearlyEffectiveConsultantCount);
-        console.log('Calculation:', `${CAVAWithAFYearTotal} / ${yearlyEffectiveConsultantCount} = ${yearlyRevenuePerConsultantNew}`);
+        console.log('Calculation:', `${yearlyCRARevenueTotal} / ${yearlyEffectiveConsultantCount} = ${yearlyRevenuePerConsultantNew}`);
 
         // Calculate monthly absence days
         const monthlyAbsenceDays = Array(12).fill(0).map((_, index) => {
