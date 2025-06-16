@@ -16,6 +16,7 @@ import {
   Users,
   LayoutGrid,
   FileText,
+  DollarSign,
   Building2,
   ClipboardCheck,
   Code2,
@@ -44,6 +45,12 @@ const navItems: NavItem[] = [
     title: "Activités",
     icon: Activity,
     href: "/activities",
+    roles: ["admin", "manager", "consultant"],
+  },
+  {
+    title: "Notes de frais",
+    icon: DollarSign,
+    href: "/expenses",
     roles: ["admin", "manager", "consultant"],
   },
   {
@@ -87,6 +94,7 @@ const navItems: NavItem[] = [
 interface Profile {
   full_name: string;
   avatar_url?: string;
+  can_access_feature?: boolean;
 }
 
 export function Sidebar() {
@@ -103,7 +111,7 @@ export function Sidebar() {
         if (user) {
           const { data, error } = await supabase
             .from('profiles')
-            .select('full_name, avatar_url')
+            .select('full_name, avatar_url, can_access_feature')
             .eq('id', user.id)
             .single();
 
@@ -148,9 +156,13 @@ export function Sidebar() {
     },
   });
 
-  const filteredNavItems = navItems.filter((item) =>
-    item.roles.includes(userRole)
-  );
+  const filteredNavItems = navItems.filter((item) => {
+    const hasRole = item.roles.includes(userRole);
+    if (item.title === "Notes de frais" && !profile?.can_access_feature) {
+      return false;
+    }
+    return hasRole;
+  });
 
   // Calculate total notifications
   const totalNotifications = notifications.cra + notifications.absence;

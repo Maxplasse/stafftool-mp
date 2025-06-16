@@ -12,6 +12,12 @@ export default defineConfig(({ mode }) => ({
         target: 'http://localhost:3000',
         changeOrigin: true,
         secure: false,
+      },
+      '/ollama': {
+        target: 'https://ollama.maxplassen8n.xyz',
+        changeOrigin: true,
+        secure: false,
+        rewrite: (path) => path.replace(/^\/ollama/, '')
       }
     }
   },

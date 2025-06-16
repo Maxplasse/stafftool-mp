@@ -21,6 +21,8 @@ import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import FeedbackButton from "@/components/feedback/FeedbackButton";
 import { useState, useEffect } from "react";
 import { NotificationProvider } from "@/contexts/NotificationContext";
+import Expenses from "./pages/Expenses";
+import ExpenseDetail from "./pages/ExpenseDetail";
 
 const queryClient = new QueryClient();
 
@@ -315,6 +317,22 @@ const App = () => (
               element={
                 <DashboardLayout>
                   <Activities />
+                </DashboardLayout>
+              }
+            />
+            <Route
+              path="/expenses"
+              element={
+                <DashboardLayout>
+                  <Expenses />
+                </DashboardLayout>
+              }
+            />
+            <Route
+              path="/expenses/:id"
+              element={
+                <DashboardLayout>
+                  <ExpenseDetail />
                 </DashboardLayout>
               }
             />

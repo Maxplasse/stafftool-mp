@@ -17,6 +17,7 @@ import {
   Code2,
   User,
   Settings,
+  FileText,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -41,6 +42,12 @@ const navItems: NavItem[] = [
     href: "/activities",
     roles: ["admin", "manager", "consultant"],
   },
+  {
+    title: "Note de frais",
+    icon: FileText,
+    href: "/expenses",
+    roles: ["admin", "manager", "consultant"],
+  },
   // ... rest of your navItems
 ];
 
@@ -48,6 +55,7 @@ const navItems: NavItem[] = [
 interface Profile {
   full_name: string;
   avatar_url?: string;
+  can_access_feature?: boolean;
 }
 
 export function Sidebar() {
@@ -55,7 +63,20 @@ export function Sidebar() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const location = useLocation();
 
-  // ... rest of your profile and role fetching logic
+  // Récupération du profil avec la colonne can_access_feature
+  useEffect(() => {
+    async function fetchProfile() {
+      const { data } = await supabase
+        .from("profiles")
+        .select("full_name, avatar_url, can_access_feature")
+        .single();
+      setProfile(data);
+    }
+    fetchProfile();
+  }, []);
+
+  // Affiche rien tant que le profil n'est pas chargé (évite le flash)
+  if (profile === null) return null;
 
   return (
     <div
@@ -79,23 +100,31 @@ export function Sidebar() {
       </div>
       <ScrollArea className="flex-1 py-2">
         <nav className="grid gap-1 px-2">
-          {navItems.map((item, index) => {
-            const isActive = location.pathname === item.href;
-            return (
-              <Link key={index} to={item.href}>
-                <Button
-                  variant={isActive ? "secondary" : "ghost"}
-                  className={cn(
-                    "w-full justify-start gap-2",
-                    isCollapsed && "justify-center"
-                  )}
-                >
-                  <item.icon className="h-4 w-4" />
-                  {!isCollapsed && <span>{item.title}</span>}
-                </Button>
-              </Link>
-            );
-          })}
+          {navItems
+            .filter((item) => {
+              // Masquer "Note de frais" si le profil n'a pas l'accès
+              if (item.title === "Note de frais" && !profile?.can_access_feature) {
+                return false;
+              }
+              return true;
+            })
+            .map((item, index) => {
+              const isActive = location.pathname === item.href;
+              return (
+                <Link key={index} to={item.href}>
+                  <Button
+                    variant={isActive ? "secondary" : "ghost"}
+                    className={cn(
+                      "w-full justify-start gap-2",
+                      isCollapsed && "justify-center"
+                    )}
+                  >
+                    <item.icon className="h-4 w-4" />
+                    {!isCollapsed && <span>{item.title}</span>}
+                  </Button>
+                </Link>
+              );
+            })}
         </nav>
       </ScrollArea>
       {/* ... rest of your profile dropdown code */}

@@ -1,46 +1,168 @@
+import React from "react";
 import {
+  Button,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import { useToast } from "@/hooks/use-toast";
-import { supabase } from "@/integrations/supabase/client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button } from "@/components/ui/button";
-import { Info, DollarSign, Users, ChevronDown, ChevronRight, Plus, X, Trash2, TrendingUp, MessageSquare, Star, Loader2, FileIcon, ExternalLink, Paperclip, ChevronsUpDown, CheckIcon, CreditCard, Pencil } from "lucide-react";
-import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  ScrollArea,
+  Input,
+  Label,
+  Textarea,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table";
-import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { DialogTrigger } from "@/components/ui/dialog";
-import React from "react";
-import { Textarea } from "@/components/ui/textarea";
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  DialogTrigger
+} from "../ui";
+
+import { 
+  Info,
+  DollarSign,
+  Users,
+  ChevronDown,
+  ChevronRight,
+  Plus,
+  X,
+  Trash2,
+  TrendingUp,
+  MessageSquare,
+  Star,
+  Loader2,
+  FileIcon,
+  ExternalLink,
+  Paperclip,
+  ChevronsUpDown,
+  CheckIcon,
+  CreditCard,
+  Pencil,
+  SendHorizontal,
+  Send
+} from "lucide-react";
+
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { sendFeedbackToAssistant } from "@/integrations/openai/client";
 import { cn } from "@/lib/utils";
-import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { format, parse } from 'date-fns';
 import { fr } from 'date-fns/locale';
+import axios from 'axios';
+
+// Add the Ollama chat function
+export async function chatWithOllama(prompt: string): Promise<string> {
+  const response = await axios.post('/ollama/api/generate', {
+    model: 'mistral',
+    prompt: prompt,
+    stream: false
+  }, {
+    headers: {
+      'Content-Type': 'application/json'
+    }
+  });
+
+  return response.data.response;
+}
+
+// Ajout d'une fonction pour enrichir le prompt avec les données de la mission
+export async function getMissionPrompt(mission: any, additionalContext: string, consultants: MissionConsultantData[] | null): Promise<string> {
+  // Récupérer le nom du client
+  let clientName = "Non spécifié";
+  try {
+    if (mission.client_id) {
+      const { data } = await supabase
+        .from('clients')
+        .select('name')
+        .eq('id', mission.client_id)
+        .single();
+      
+      if (data) {
+        clientName = data.name;
+      }
+    }
+  } catch (error) {
+    console.error("Erreur lors de la récupération du nom du client:", error);
+  }
+  
+  // Formatage des consultants
+  const consultantsList = consultants 
+    ? consultants.map(c => `- ${c.consultant.full_name}`).join('\n') 
+    : "Aucun consultant assigné";
+  
+  // Construction du prompt
+  return `
+Tu es un expert en synthèse de missions de conseil.
+
+Voici les informations concernant une mission:
+- Nom de la mission: ${mission.label}
+- Client: ${clientName}
+- Type: ${mission.type === 'billable' ? 'Refacturable' : 'Interne'}
+- Statut: ${mission.status === 'pipeline' ? 'Pipeline' : mission.status === 'signed' ? 'Signé' : 'Terminé'}
+- Budget: ${mission.total_budget} €
+${mission.start_date ? `- Date de début: ${mission.start_date}` : ''}
+${mission.end_date ? `- Date de fin: ${mission.end_date}` : ''}
+
+Consultants sur la mission:
+${consultantsList}
+
+Contexte additionnel fourni par l'utilisateur:
+${additionalContext || "Aucun contexte additionnel fourni."}
+
+En te basant sur ces informations, génère une synthèse structurée qui pourrait être utilisée pour créer une présentation de retour d'expérience.
+Ta réponse doit être structurée de la façon suivante:
+
+1. Résumé de la mission (2-3 phrases)
+2. Objectifs et périmètre (liste à puces)
+3. Équipe et responsabilités (liste à puces)
+4. Réalisations clés (liste à puces)
+5. Défis rencontrés et solutions apportées (liste à puces)
+6. Leçons apprises (liste à puces)
+7. Recommandations pour des missions similaires futures (liste à puces)
+
+Ne laisse aucune section vide. Si tu n'as pas assez d'information pour une section, indique les informations qui seraient utiles à collecter.
+Fais des hypothèses raisonnables basées sur le contexte fourni si nécessaire, en indiquant clairement qu'il s'agit d'hypothèses.
+`;
+}
 
 interface MissionConsultant {
   consultant: {
@@ -213,6 +335,11 @@ export function MissionDetailsDialog({
   const [feedbackContent, setFeedbackContent] = useState("");
   const [fileUploads, setFileUploads] = useState<FileUpload[]>([]);
   const [feedbackRating, setFeedbackRating] = useState(5);
+  // Add state for LLM chat interface
+  const [llmPrompt, setLlmPrompt] = useState("");
+  const [llmResponses, setLlmResponses] = useState<Array<{role: "user" | "assistant", content: string}>>([]);
+  const [isLlmLoading, setIsLlmLoading] = useState(false);
+  
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [expandedRows, setExpandedRows] = useState<string[]>([]);
@@ -260,6 +387,16 @@ export function MissionDetailsDialog({
     amount_refacture: 0,
   });
   const [openEditCostDialog, setOpenEditCostDialog] = useState(false);
+
+  // Add a ref for the chat container
+  const chatContainerRef = useRef<HTMLDivElement>(null);
+
+  // Add an effect to scroll to the bottom when messages change
+  useEffect(() => {
+    if (chatContainerRef.current) {
+      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+    }
+  }, [llmResponses]);
 
   // Add useEffect for click outside handler
   useEffect(() => {
@@ -1879,61 +2016,76 @@ export function MissionDetailsDialog({
 
   // Function to remove a file from the upload list
   const handleRemoveFile = (id: string) => {
-    setFileUploads(prev => prev.filter(upload => upload.id !== id));
+    setFileUploads(fileUploads.filter(upload => upload.id !== id));
   };
 
   // Mission feedbacks placeholder - not fetching to avoid errors
-  const missionFeedbacks = null;
-  const refetchFeedbacks = () => {};
+  // These variables are now declared at the top of the component
+  // const missionFeedbacks = null;
+  // const refetchFeedbacks = () => {};
 
   // Function to upload files to Supabase storage
-  const uploadFiles = async () => {
-    if (fileUploads.length === 0) return [];
+  const uploadFiles = async (): Promise<string[]> => {
+    if (!fileUploads.length) return [];
     
-    try {
-      // Use the "rexfiles" bucket that was created specifically for this purpose
-      const bucketToUse = 'rexfiles';
-      console.log(`Using bucket: ${bucketToUse}`);
+    const uploadPromises = fileUploads.map(async (fileUpload) => {
+      const { file, id } = fileUpload;
       
-      const uploadPromises = fileUploads.map(async (fileUpload) => {
-        const { file } = fileUpload;
-        const fileExt = file.name.split('.').pop();
-        const fileName = `${crypto.randomUUID()}.${fileExt}`;
-        const filePath = `${mission.id}/${fileName}`;
+      // Create a unique filename with timestamp and remove special characters
+      const timestamp = Date.now();
+      const fileExtension = file.name.split('.').pop();
+      const sanitizedName = file.name.replace(/[^\w.-]/g, '_'); // Sanitize filename
+      const fileName = `${mission.id}_${timestamp}_${sanitizedName}`;
+      
+      // Create the storage path
+      const filePath = `missions/${mission.id}/rex/${fileName}`;
+      
+      try {
+        // Update progress
+        setFileUploads(prev => 
+          prev.map(f => f.id === id ? { ...f, progress: 10 } : f)
+        );
         
-        try {
-          const { data, error } = await supabase.storage
-            .from(bucketToUse)
-            .upload(filePath, file);
-          
-          if (error) {
-            console.error('Error uploading file:', error);
-            throw error;
-          }
-          
-          // Get the public URL
-          const { data: { publicUrl } } = supabase.storage
-            .from(bucketToUse)
-            .getPublicUrl(filePath);
-          
-          return publicUrl;
-        } catch (error) {
-          console.error(`Failed to upload ${file.name}:`, error);
-          throw error;
+        // Upload the file
+        const { data, error } = await supabase.storage
+          .from('mission-attachments')
+          .upload(filePath, file, {
+            cacheControl: '3600', // Add cache control
+            contentType: file.type // Specify content type
+          });
+        
+        if (error) {
+          console.error('Error uploading file:', error);
+          toast({
+            title: "Erreur",
+            description: `Erreur de téléchargement: ${file.name}`,
+            variant: "destructive",
+          });
+          return null;
         }
-      });
-      
-      // Wait for all uploads to complete
-      return Promise.all(uploadPromises);
-    } catch (error) {
-      console.error('File upload failed:', error);
-      toast({
-        title: "Erreur d'upload",
-        description: "Les fichiers n'ont pas pu être téléchargés. Le REX sera envoyé sans pièces jointes.",
-        variant: "destructive",
-      });
-      return []; // Return empty array to allow continuing without attachments
-    }
+        
+        // Update progress to 100%
+        setFileUploads(prev => 
+          prev.map(f => f.id === id ? { ...f, progress: 100 } : f)
+        );
+        
+        // Get the public URL
+        const { data: publicUrlData } = supabase.storage
+          .from('mission-attachments')
+          .getPublicUrl(filePath);
+          
+        return publicUrlData.publicUrl;
+      } catch (error) {
+        console.error('Error in file upload process:', error);
+        return null;
+      }
+    });
+    
+    // Wait for all uploads to complete
+    const results = await Promise.all(uploadPromises);
+    
+    // Filter null results (failures)
+    return results.filter(url => url !== null) as string[];
   };
 
   // Function to handle submitting new feedback
@@ -1963,6 +2115,14 @@ export function MissionDetailsDialog({
           console.log('Starting file uploads...');
           attachmentUrls = await uploadFiles();
           console.log('File uploads completed:', attachmentUrls);
+        }
+        
+        // Also handle rex files if they're present
+        if (rexFiles.length > 0) {
+          console.log('Starting REX file uploads...');
+          const rexUrls = await uploadRexFiles();
+          attachmentUrls = [...attachmentUrls, ...rexUrls];
+          console.log('REX file uploads completed:', rexUrls);
         }
       } catch (uploadError) {
         console.error('Upload error caught in submission:', uploadError);
@@ -2053,7 +2213,7 @@ export function MissionDetailsDialog({
         setFeedbackRating(5);
         
         // Refresh data
-        refetchFeedbacks();
+        // refetchFeedbacks(); - We're now using LLM chat instead of traditional feedback
       } catch (dbError) {
         console.error('Database error:', dbError);
         toast({
@@ -2779,6 +2939,203 @@ export function MissionDetailsDialog({
     }
   };
 
+  // Function to handle sending a message to the local LLM
+  const handleSendToLlm = async () => {
+    // Check if the prompt is empty
+    if (!llmPrompt.trim() && !additionalContext.trim()) {
+      toast({
+        title: "Erreur",
+        description: "Veuillez saisir un prompt ou des informations additionnelles sur la mission",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    try {
+      // Set loading state
+      setIsLlmLoading(true);
+      
+      // Upload files if any
+      let attachmentUrls: string[] = [];
+      if (rexFiles.length > 0) {
+        try {
+          attachmentUrls = await uploadRexFiles();
+        } catch (error) {
+          console.error('Error uploading files:', error);
+          toast({
+            title: "Erreur d'upload",
+            description: "Les fichiers n'ont pas pu être téléchargés, mais le prompt sera envoyé.",
+            variant: "destructive",
+          });
+        }
+      }
+      
+      // Generate enriched prompt
+      const enrichedPrompt = await getMissionPrompt(mission, additionalContext, profitabilityData);
+      
+      // Add user prompt if provided
+      const fullPrompt = llmPrompt.trim() 
+        ? `${enrichedPrompt}\n\nQuestion ou instructions supplémentaires de l'utilisateur: ${llmPrompt}`
+        : enrichedPrompt;
+      
+      // Add user message to the conversation (only show user's input if any)
+      if (llmPrompt.trim()) {
+        setLlmResponses(prev => [...prev, { role: "user", content: llmPrompt }]);
+      } else {
+        // If no user prompt, show a generic message
+        setLlmResponses(prev => [...prev, { 
+          role: "user", 
+          content: "Génère une synthèse structurée pour une présentation PowerPoint basée sur les informations de la mission." 
+        }]);
+      }
+      
+      // Clear input immediately
+      setLlmPrompt("");
+      
+      try {
+        // Call the Ollama API with the enriched prompt
+        const response = await chatWithOllama(fullPrompt);
+        
+        // Add assistant response to the conversation
+        setLlmResponses(prev => [...prev, { 
+          role: "assistant", 
+          content: response
+        }]);
+        
+        // If files were attached and successfully uploaded, add a note
+        if (attachmentUrls.length > 0) {
+          toast({
+            title: "Fichiers joints",
+            description: `${attachmentUrls.length} fichier(s) attaché(s) à cette synthèse`,
+          });
+        }
+        
+        // Clear additional context and files after successful submission
+        setAdditionalContext("");
+        setRexFiles([]);
+        
+      } catch (error) {
+        console.error('Error communicating with LLM:', error);
+        
+        // Add error message to the conversation
+        setLlmResponses(prev => [...prev, { 
+          role: "assistant", 
+          content: "Désolé, je n'ai pas pu traiter votre demande. Veuillez réessayer plus tard."
+        }]);
+        
+        toast({
+          title: "Erreur",
+          description: "Une erreur est survenue lors de la communication avec le LLM",
+          variant: "destructive",
+        });
+      } finally {
+        setIsLlmLoading(false);
+      }
+    } catch (error) {
+      console.error('Error in handleSendToLlm:', error);
+      setIsLlmLoading(false);
+      
+      toast({
+        title: "Erreur",
+        description: "Une erreur est survenue lors du traitement de votre demande",
+        variant: "destructive",
+      });
+    }
+  };
+
+  // Ajouter un état pour le contexte additionnel
+  const [additionalContext, setAdditionalContext] = useState("");
+  // Ajouter un référence pour l'input de fichier
+  const rexFileInputRef = useRef<HTMLInputElement>(null);
+  // Ajouter un état pour les fichiers téléchargés
+  const [rexFiles, setRexFiles] = useState<FileUpload[]>([]);
+
+  // Fonction pour gérer le téléchargement de fichiers pour le REX
+  const handleRexFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = Array.from(e.target.files || []);
+    
+    const newUploads = selectedFiles.map(file => ({
+      file,
+      id: crypto.randomUUID(),
+      progress: 0
+    }));
+    
+    setRexFiles(prev => [...prev, ...newUploads]);
+    
+    // Reset input to allow selecting the same file again
+    if (rexFileInputRef.current) {
+      rexFileInputRef.current.value = "";
+    }
+  };
+  
+  // Fonction pour supprimer un fichier de la liste
+  const handleRexFileRemove = (id: string) => {
+    setRexFiles(rexFiles.filter(upload => upload.id !== id));
+  };
+
+  // Function to upload REX files to Supabase storage
+  const uploadRexFiles = async (): Promise<string[]> => {
+    if (!rexFiles.length) return [];
+    
+    const uploadPromises = rexFiles.map(async (fileUpload) => {
+      const { file, id } = fileUpload;
+      
+      // Create a unique filename with timestamp and sanitize it
+      const timestamp = Date.now();
+      const sanitizedName = file.name.replace(/[^\w.-]/g, '_'); // Sanitize filename
+      const fileName = `${mission.id}_${timestamp}_${sanitizedName}`;
+      
+      // Create the storage path
+      const filePath = `missions/${mission.id}/rex/${fileName}`;
+      
+      try {
+        // Update progress
+        setRexFiles(prev => 
+          prev.map(f => f.id === id ? { ...f, progress: 10 } : f)
+        );
+        
+        // Upload the file
+        const { data, error } = await supabase.storage
+          .from('mission-attachments')
+          .upload(filePath, file, {
+            cacheControl: '3600', // Add cache control
+            contentType: file.type // Specify content type
+          });
+        
+        if (error) {
+          console.error('Error uploading REX file:', error);
+          toast({
+            title: "Erreur",
+            description: `Erreur de téléchargement: ${file.name}`,
+            variant: "destructive",
+          });
+          return null;
+        }
+        
+        // Update progress to 100%
+        setRexFiles(prev => 
+          prev.map(f => f.id === id ? { ...f, progress: 100 } : f)
+        );
+        
+        // Get the public URL
+        const { data: publicUrlData } = supabase.storage
+          .from('mission-attachments')
+          .getPublicUrl(filePath);
+          
+        return publicUrlData.publicUrl;
+      } catch (error) {
+        console.error('Error in REX file upload process:', error);
+        return null;
+      }
+    });
+    
+    // Wait for all uploads to complete
+    const results = await Promise.all(uploadPromises);
+    
+    // Filter null results (failures)
+    return results.filter(url => url !== null) as string[];
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
@@ -3397,73 +3754,95 @@ export function MissionDetailsDialog({
             <TabsContent value="rex" className="flex-1 h-[calc(85vh-8rem)] overflow-y-auto pr-2">
               <div className="space-y-6 p-4 mb-16">
                 <div className="border rounded-lg p-4 space-y-4">
-                  <h3 className="text-lg font-medium">Retour d'expérience</h3>
+                  <h3 className="text-lg font-medium">Générateur de REX <span className="text-xs text-yellow-600 font-semibold ml-2">(Work In Progress)</span></h3>
                   
-                  <div className="py-8 flex flex-col items-center justify-center text-center space-y-4 bg-muted/20 rounded-lg border border-dashed">
-                    <MessageSquare className="h-12 w-12 text-muted-foreground opacity-50" />
+                  <div className="space-y-4">
+                    {/* Zone pour télécharger des pièces jointes */}
                     <div className="space-y-2">
-                      <h4 className="text-lg font-medium">Fonctionnalité à venir</h4>
-                      <p className="text-muted-foreground max-w-md">
-                        La soumission de retours d'expérience sera bientôt disponible. Cette fonctionnalité vous permettra de partager vos insights, résultats et apprentissages sur vos missions.
+                      <Label className="text-sm font-medium">Pièces jointes</Label>
+                      <div className="border-2 border-dashed rounded-lg p-4 text-center">
+                        <input
+                          type="file"
+                          multiple
+                          onChange={handleRexFileSelect}
+                          className="hidden"
+                          ref={rexFileInputRef}
+                        />
+                        <Button 
+                          type="button" 
+                          variant="outline" 
+                          onClick={() => rexFileInputRef.current?.click()}
+                          className="mb-2"
+                        >
+                          <Paperclip className="h-4 w-4 mr-2" />
+                          Ajouter des fichiers
+                        </Button>
+                        <p className="text-xs text-muted-foreground">
+                          Ajoutez des documents pertinents pour enrichir la synthèse (présentations, documents, captures d'écran)
+                        </p>
+                        
+                        {/* Liste des fichiers sélectionnés */}
+                        {rexFiles.length > 0 && (
+                          <div className="mt-4 space-y-2">
+                            {rexFiles.map(file => (
+                              <div key={file.id} className="flex items-center justify-between bg-muted/50 rounded p-2 text-sm">
+                                <div className="flex items-center">
+                                  <FileIcon className="h-4 w-4 mr-2 text-muted-foreground" />
+                                  <span className="truncate max-w-[200px]">{file.file.name}</span>
+                                </div>
+                                <Button 
+                                  variant="ghost" 
+                                  size="icon" 
+                                  onClick={() => handleRexFileRemove(file.id)} 
+                                  className="h-6 w-6"
+                                >
+                                  <X className="h-4 w-4 text-muted-foreground" />
+                                </Button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    
+                    {/* Zone pour le contexte additionnel */}
+                    <div className="space-y-2">
+                      <Label className="text-sm font-medium">Informations supplémentaires sur la mission</Label>
+                      <Textarea 
+                        placeholder="Ajoutez un contexte, des détails ou des précisions sur la mission qui aideront à générer une meilleure synthèse..." 
+                        className="min-h-[100px]"
+                        value={additionalContext}
+                        onChange={(e) => setAdditionalContext(e.target.value)}
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Décrivez les objectifs, les réalisations, les défis rencontrés et toute autre information pertinente.
                       </p>
                     </div>
+                    
+                    
+                    {/* Bouton pour générer la synthèse */}
+                    <Button 
+                      onClick={handleSendToLlm} 
+                      disabled={true}
+                      className="w-full"
+                    >
+                      {isLlmLoading ? (
+                        <>
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                          Génération en cours...
+                        </>
+                      ) : (
+                        <>
+                          <MessageSquare className="h-4 w-4 mr-2" />
+                          Générer une synthèse
+                        </>
+                      )}
+                    </Button>
+                    
+                    {/* Chat messages display area */}
+
                   </div>
                 </div>
-
-                {/* Display existing feedbacks if any */}
-                {missionFeedbacks && missionFeedbacks.length > 0 && (
-                  <div className="border rounded-lg p-4 space-y-4">
-                    <h3 className="text-lg font-medium">Retours précédents</h3>
-                    <div className="space-y-4">
-                      {missionFeedbacks.map(feedback => (
-                        <div key={feedback.id} className="border rounded-lg p-4 bg-background">
-                          <div className="flex items-center justify-between mb-2">
-                            <div className="flex items-center gap-2">
-                              <div className="font-medium">{feedback.user?.full_name}</div>
-                              <div className="text-xs text-muted-foreground">
-                                {new Date(feedback.created_at).toLocaleDateString('fr-FR', {
-                                  year: 'numeric',
-                                  month: 'long',
-                                  day: 'numeric'
-                                })}
-                              </div>
-                            </div>
-                            <div className="flex items-center">
-                              {Array.from({ length: 5 }).map((_, i) => (
-                                <Star
-                                  key={i}
-                                  className={`h-4 w-4 ${i < feedback.rating ? 'text-yellow-500 fill-yellow-500' : 'text-muted-foreground'}`}
-                                />
-                              ))}
-                            </div>
-                          </div>
-                          <div className="text-sm whitespace-pre-line">{feedback.content}</div>
-                          {feedback.attachments && feedback.attachments.length > 0 && (
-                            <div className="mt-2 pt-2 border-t">
-                              <div className="text-xs font-medium mb-1">Pièces jointes:</div>
-                              <div className="flex flex-wrap gap-2">
-                                {feedback.attachments.map((url, index) => (
-                                  <a
-                                    key={index}
-                                    href={url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="text-xs flex items-center gap-1 px-2 py-1 rounded-md bg-muted hover:bg-muted/80"
-                                  >
-                                    <FileIcon className="h-3 w-3" />
-                                    <span>Fichier {index + 1}</span>
-                                    <ExternalLink className="h-3 w-3" />
-                                  </a>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
               </div>
             </TabsContent>
           </Tabs>
