@@ -10,6 +10,17 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { ChevronDown, Check } from "lucide-react";
 import ValidatorExpensesView from "@/components/expenses/ValidatorExpensesView";
 
+// Fonction utilitaire pour nettoyer les noms de fichiers
+function sanitizeFileName(fileName: string): string {
+  // Remplacer les espaces par des underscores
+  let sanitized = fileName.replace(/\s+/g, '_');
+  // Remplacer les accents par leur équivalent sans accent
+  sanitized = sanitized.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  // Supprimer les caractères non alphanumériques (sauf . _ -)
+  sanitized = sanitized.replace(/[^a-zA-Z0-9._-]/g, '');
+  return sanitized;
+}
+
 export default function Expenses() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -85,7 +96,8 @@ export default function Expenses() {
   };
 
   async function uploadReceiptToSupabase(file: File, userId: string) {
-    const filePath = `receipts/${userId}/${Date.now()}-${file.name}`;
+    const safeName = sanitizeFileName(file.name);
+    const filePath = `receipts/${userId}/${Date.now()}-${safeName}`;
     const { error } = await supabase.storage
       .from('receipts')
       .upload(filePath, file, {
