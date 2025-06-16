@@ -1,6 +1,6 @@
 import React from "react";
 import { Button } from "@/components/ui/button";
-import { Upload, FileText, ArrowLeft, Pencil } from "lucide-react";
+import { Upload, FileText, ArrowLeft, Pencil, MessageCircle } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
@@ -21,6 +21,14 @@ export default function ExpenseDetail() {
   const [submitting, setSubmitting] = React.useState(false);
   const [editingLine, setEditingLine] = React.useState<any | null>(null);
   const [editModalOpen, setEditModalOpen] = React.useState(false);
+  const [profile, setProfile] = React.useState<any>(null);
+  const [profileLoading, setProfileLoading] = React.useState(true);
+  const [commentModalOpen, setCommentModalOpen] = React.useState(false);
+  const [commentLineId, setCommentLineId] = React.useState<string | null>(null);
+  const [comments, setComments] = React.useState<any[]>([]);
+  const [newComment, setNewComment] = React.useState("");
+  const [commentLoading, setCommentLoading] = React.useState(false);
+  const [validatorComment, setValidatorComment] = React.useState<any>(null);
 
   // URLs de l'Edge Function
   const SUPABASE_FUNCTION_URL =
@@ -72,6 +80,40 @@ export default function ExpenseDetail() {
   React.useEffect(() => {
     fetchExpenseData();
   }, [id, user]);
+
+  React.useEffect(() => {
+    const fetchProfile = async () => {
+      if (!user?.id) return;
+      setProfileLoading(true);
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id, full_name, role")
+        .eq("id", user.id)
+        .single();
+      setProfile(data);
+      setProfileLoading(false);
+    };
+    fetchProfile();
+  }, [user]);
+
+  React.useEffect(() => {
+    const fetchValidatorComment = async () => {
+      if (!id) return;
+      // On récupère le dernier commentaire d'un validateur lié à la note de frais
+      const { data, error } = await supabase
+        .from("expense_comments")
+        .select("*, profiles:profiles(full_name, role)")
+        .eq("expense_report_id", id)
+        .order("created_at", { ascending: false })
+        .limit(10); // on limite pour éviter trop de data
+      if (data) {
+        // On prend le plus récent dont le profil est validateur
+        const found = data.find((c: any) => c.profiles?.role === 'validateur');
+        setValidatorComment(found || null);
+      }
+    };
+    fetchValidatorComment();
+  }, [id]);
 
   // Fonctions d'upload (similaires à Expenses.tsx)
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -302,6 +344,45 @@ export default function ExpenseDetail() {
   // Calculer le total
   const total = expenseLines.reduce((sum, line) => sum + (line.total_amount || 0), 0);
 
+  // Gestion des commentaires
+  const openCommentModal = async (lineId: string) => {
+    setCommentLineId(lineId);
+    setCommentModalOpen(true);
+    setCommentLoading(true);
+    const { data, error } = await supabase
+      .from("expense_comments")
+      .select("*, profiles:profiles(full_name)")
+      .eq("expense_line_id", lineId)
+      .order("created_at", { ascending: true });
+    setComments(data || []);
+    setCommentLoading(false);
+  };
+  const closeCommentModal = () => {
+    setCommentModalOpen(false);
+    setCommentLineId(null);
+    setComments([]);
+    setNewComment("");
+  };
+  const handleAddComment = async () => {
+    if (!newComment.trim() || !commentLineId || !user?.id) return;
+    setCommentLoading(true);
+    await supabase.from("expense_comments").insert({
+      expense_line_id: commentLineId,
+      expense_report_id: expenseReport?.id || id,
+      user_id: user.id,
+      comment: newComment.trim(),
+    });
+    // Refresh comments
+    const { data } = await supabase
+      .from("expense_comments")
+      .select("*, profiles:profiles(full_name)")
+      .eq("expense_line_id", commentLineId)
+      .order("created_at", { ascending: true });
+    setComments(data || []);
+    setNewComment("");
+    setCommentLoading(false);
+  };
+
   if (loading) {
     return <div className="animate-fade-in space-y-8 p-6">Chargement...</div>;
   }
@@ -329,6 +410,15 @@ export default function ExpenseDetail() {
           </span>
         </div>
       </div>
+      {validatorComment && (
+        <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 my-4 rounded">
+          <div className="flex items-center gap-2 mb-1">
+            <span className="font-semibold text-yellow-800">Commentaire du validateur</span>
+            <span className="text-xs text-gray-500">{validatorComment.profiles?.full_name || 'Validateur'} • {new Date(validatorComment.created_at).toLocaleString('fr-FR')}</span>
+          </div>
+          <div className="text-yellow-900 text-sm">{validatorComment.comment}</div>
+        </div>
+      )}
       <div className="bg-white rounded-xl border p-6 flex flex-col gap-6 w-full shadow-sm">
         <div>
           <h2 className="text-xl font-bold mb-2">Détails</h2>
@@ -382,9 +472,7 @@ export default function ExpenseDetail() {
                   <th className="text-right font-medium p-2">TVA</th>
                   <th className="text-right font-medium p-2">Total TTC</th>
                   <th className="text-center font-medium p-2">Justificatif</th>
-                  {(expenseReport.status === 'draft' || expenseReport.status === 'en cours') && (
-                    <th className="text-center font-medium p-2">Actions</th>
-                  )}
+                  <th className="text-center font-medium p-2">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -403,35 +491,49 @@ export default function ExpenseDetail() {
                         </a>
                       )}
                     </td>
-                    {(expenseReport.status === 'draft' || expenseReport.status === 'en cours') && (
-                      <td className="text-center p-2">
-                        <div className="flex items-center justify-center gap-1">
+                    <td className="text-center p-2">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Commentaires"
+                        title="Commentaires"
+                        onClick={() => openCommentModal(line.id)}
+                        className="mb-1 text-blue-600 hover:bg-blue-100"
+                      >
+                        <MessageCircle className="h-4 w-4" />
+                      </Button>
+                      {(expenseReport.status === 'draft' || expenseReport.status === 'en cours') && (
+                        <>
                           <Button
-                            variant="outline"
-                            size="sm"
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Modifier"
+                            title="Modifier"
+                            className="ml-1 text-gray-600 hover:bg-gray-200"
                             onClick={() => handleEditLine(line)}
-                            className="h-8 w-8 p-0"
                           >
                             <Pencil className="h-4 w-4" />
                           </Button>
                           <Button
-                            variant="outline"
-                            size="sm"
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Supprimer"
+                            title="Supprimer"
+                            className="ml-1 text-red-600 hover:bg-red-100"
                             onClick={() => handleDeleteLine(line.id)}
-                            className="h-8 w-8 p-0 text-red-600 hover:text-red-700"
                           >
-                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2" />
                             </svg>
                           </Button>
-                        </div>
-                      </td>
-                    )}
+                        </>
+                      )}
+                    </td>
                   </tr>
                 ))}
                 {expenseLines.length === 0 && (
                   <tr>
-                    <td colSpan={expenseReport.status === 'draft' || expenseReport.status === 'en cours' ? 8 : 7} className="text-center p-4 text-muted-foreground">
+                    <td colSpan={8} className="text-center p-4 text-muted-foreground">
                       Aucune ligne de frais ajoutée
                     </td>
                   </tr>
@@ -444,10 +546,22 @@ export default function ExpenseDetail() {
           </div>
         </div>
         <div className="flex justify-end gap-2 mt-6">
-          <Button variant="outline" onClick={() => navigate("/expenses")}>
-            Retour
-          </Button>
-          {expenseReport.status !== 'soumis' && expenseReport.status !== 'validé' && (
+          <Button variant="outline" onClick={() => navigate("/expenses")}>Retour</Button>
+          {/* Boutons Valider/Rejeter pour validateur */}
+          {profile?.role === 'validateur' && expenseReport.status === 'soumis' && (
+            <>
+              <Button className="bg-red-500 text-white" onClick={async () => {
+                await supabase.from('expense_reports').update({ status: 'rejeté' }).eq('id', expenseReport.id);
+                fetchExpenseData();
+              }}>Rejeter</Button>
+              <Button className="bg-green-500 text-white" onClick={async () => {
+                await supabase.from('expense_reports').update({ status: 'validé' }).eq('id', expenseReport.id);
+                fetchExpenseData();
+              }}>Valider</Button>
+            </>
+          )}
+          {/* Flow classique pour consultant */}
+          {profile?.role !== 'validateur' && expenseReport.status !== 'soumis' && expenseReport.status !== 'validé' && (
             <Button 
               className="bg-primary text-white flex items-center gap-2" 
               onClick={handleSubmit}
@@ -459,7 +573,7 @@ export default function ExpenseDetail() {
               {submitting ? "Soumission..." : "Soumettre"}
             </Button>
           )}
-          {expenseReport.status === 'soumis' && (
+          {profile?.role !== 'validateur' && expenseReport.status === 'soumis' && (
             <div className="flex items-center gap-2 text-blue-600">
               <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
@@ -715,6 +829,41 @@ export default function ExpenseDetail() {
               onCancel={handleCloseEditModal}
             />
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal commentaires */}
+      <Dialog open={commentModalOpen} onOpenChange={closeCommentModal}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Commentaires sur la ligne de frais</DialogTitle>
+            <DialogDescription>Ajoutez et consultez les commentaires</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            {commentLoading ? (
+              <div>Chargement...</div>
+            ) : comments.length === 0 ? (
+              <div className="text-muted-foreground">Aucun commentaire pour le moment</div>
+            ) : (
+              <ul className="space-y-2 max-h-40 overflow-y-auto">
+                {comments.map((c) => (
+                  <li key={c.id} className="bg-gray-50 border rounded p-2">
+                    <div className="text-xs text-gray-500 mb-1">{c.profiles?.full_name || "Utilisateur"} • {new Date(c.created_at).toLocaleString('fr-FR')}</div>
+                    <div className="text-sm text-gray-800">{c.comment}</div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <textarea
+              className="w-full border rounded p-2"
+              rows={3}
+              placeholder="Ajouter un commentaire"
+              value={newComment}
+              onChange={e => setNewComment(e.target.value)}
+              disabled={commentLoading}
+            />
+            <Button onClick={handleAddComment} disabled={commentLoading || !newComment.trim()} className="bg-primary text-white w-full">Envoyer</Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

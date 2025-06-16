@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ChevronDown, Check } from "lucide-react";
+import ValidatorExpensesView from "@/components/expenses/ValidatorExpensesView";
 
 export default function Expenses() {
   const navigate = useNavigate();
@@ -21,6 +22,10 @@ export default function Expenses() {
   const [uploadError, setUploadError] = React.useState<string | null>(null);
   const [analysisResult, setAnalysisResult] = React.useState<any | null>(null);
   const [sortOrder, setSortOrder] = React.useState<'recent' | 'oldest'>('recent');
+  const [profile, setProfile] = React.useState<any>(null);
+  const [profileLoading, setProfileLoading] = React.useState(true);
+  const [actionLoading, setActionLoading] = React.useState<string | null>(null);
+  const [actionError, setActionError] = React.useState<string | null>(null);
 
   // Gestion manuelle des URLs de l'Edge Function (pas de variable d'environnement)
   const SUPABASE_FUNCTION_URL =
@@ -43,6 +48,18 @@ export default function Expenses() {
 
   React.useEffect(() => {
     fetchReports();
+    const fetchProfile = async () => {
+      if (!user?.id) return;
+      setProfileLoading(true);
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id, full_name, role")
+        .eq("id", user.id)
+        .single();
+      setProfile(data);
+      setProfileLoading(false);
+    };
+    fetchProfile();
     // eslint-disable-next-line
   }, [user]);
 
@@ -276,6 +293,26 @@ export default function Expenses() {
     report.status === 'validé'
   ));
 
+  const handleValidateOrReject = async (reportId: string, status: 'validé' | 'rejeté') => {
+    setActionLoading(reportId + status);
+    setActionError(null);
+    try {
+      const { error } = await supabase
+        .from('expense_reports')
+        .update({ status, updated_at: new Date().toISOString() })
+        .eq('id', reportId);
+      if (error) {
+        setActionError(error.message || 'Erreur lors de la mise à jour');
+      } else {
+        fetchReports();
+      }
+    } catch (e: any) {
+      setActionError(e.message || 'Erreur inconnue');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   const renderReportCard = (report: any) => (
     <div key={report.id} className="bg-white rounded-lg border p-4 flex flex-col gap-3 shadow-sm hover:shadow-md transition-shadow">
       <div className="flex items-center gap-3">
@@ -296,7 +333,7 @@ export default function Expenses() {
           <div className="text-muted-foreground text-sm truncate">{report.report_type}</div>
         </div>
       </div>
-      <div className="flex gap-2">
+      <div className="flex gap-2 flex-wrap">
         <Button variant="outline" size="sm" className="flex items-center gap-1 flex-1" onClick={() => navigate(`/expenses/${report.id}`)}>
           <Eye className="h-4 w-4" />
           Détails
@@ -307,9 +344,43 @@ export default function Expenses() {
             Modifier
           </Button>
         )}
+        {/* Actions de validation/refus pour validateur */}
+        {profile?.role === 'validateur' && report.status === 'soumis' && (
+          <>
+            <Button
+              size="sm"
+              className="bg-green-500 text-white flex-1"
+              disabled={actionLoading === report.id + 'validé'}
+              onClick={() => handleValidateOrReject(report.id, 'validé')}
+            >
+              {actionLoading === report.id + 'validé' ? 'Validation...' : 'Valider'}
+            </Button>
+            <Button
+              size="sm"
+              className="bg-red-500 text-white flex-1"
+              disabled={actionLoading === report.id + 'rejeté'}
+              onClick={() => handleValidateOrReject(report.id, 'rejeté')}
+            >
+              {actionLoading === report.id + 'rejeté' ? 'Rejet...' : 'Rejeter'}
+            </Button>
+            {actionError && (
+              <div className="text-red-600 text-xs w-full mt-1">{actionError}</div>
+            )}
+          </>
+        )}
       </div>
     </div>
   );
+
+  if (profileLoading) {
+    return <div className="p-6">Chargement du profil...</div>;
+  }
+  if (!profile) {
+    return <div className="p-6 text-red-600">Profil utilisateur introuvable</div>;
+  }
+  if (profile.role === "validateur") {
+    return <ValidatorExpensesView />;
+  }
 
   return (
     <div className="animate-fade-in space-y-8 p-6">
