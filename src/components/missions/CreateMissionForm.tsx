@@ -9,7 +9,7 @@ import { MissionClientManager } from "./MissionClientManager";
 import { MissionTypeStatus } from "./MissionTypeStatus";
 import { MissionDates } from "./MissionDates";
 import { MissionConsultants } from "./MissionConsultants";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/components/ui/use-toast";
 import { 
   Dialog,
@@ -18,7 +18,8 @@ import {
   DialogTitle,
   DialogFooter
 } from "@/components/ui/dialog";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { MissionExpertisesSelector } from "./MissionExpertisesSelector";
 
 const monthlyDaysSchema = z.object({
   month: z.string(),
@@ -110,10 +111,150 @@ function generateMonthOptions() {
   return options;
 }
 
+// Sélecteur d'expertises par consultant
+function ConsultantExpertiseSelectorPerConsultant({ consultants, expertises, value, onChange }) {
+  // consultants: [{id, full_name, team}]
+  const [selectedConsultant, setSelectedConsultant] = useState(consultants[0]?.id || "");
+  const [pole, setPole] = useState("");
+  const [category, setCategory] = useState("");
+  const [subcategory, setSubcategory] = useState("");
+
+  // Préselection du pôle selon la team du consultant
+  useEffect(() => {
+    const consultant = consultants.find((c: any) => c.id === selectedConsultant);
+    if (consultant && typeof consultant.team === 'string' && consultant.team.toLowerCase() !== 'transverse') {
+      // Si le pôle existe dans la liste des expertises, on le préselectionne
+      const poleMatch = Array.from(new Set(expertises.map(e => e.pole as string))).find(
+        p => typeof p === 'string' && p.toLowerCase() === consultant.team.toLowerCase()
+      );
+      if (poleMatch) setPole(poleMatch as string);
+      else setPole("");
+    } else {
+      setPole("");
+    }
+  }, [selectedConsultant, consultants, expertises]);
+
+  // Poles, categories, subcategories filtrés
+  const poles = Array.from(new Set(expertises.map(e => e.pole as string)));
+  const categories = pole ? Array.from(new Set(expertises.filter(e => e.pole === pole).map(e => e.category as string))) : [];
+  const subcategories = pole && category ? Array.from(new Set(expertises.filter(e => e.pole === pole && e.category === category).map(e => e.subcategory as string))) : [];
+
+  // Trouver l'expertise sélectionnée
+  const selectedExpertise = expertises.find(e => e.pole === pole && e.category === category && e.subcategory === subcategory);
+
+  // Ajout d'une expertise au consultant
+  const handleAdd = () => {
+    if (!selectedConsultant || !selectedExpertise) return;
+    const current = value[selectedConsultant] || [];
+    if (!current.includes(selectedExpertise.id)) {
+      onChange({
+        ...value,
+        [selectedConsultant]: [...current, selectedExpertise.id]
+      });
+    }
+    setSubcategory("");
+  };
+
+  // Suppression d'une expertise
+  const handleRemove = (expertiseId) => {
+    onChange({
+      ...value,
+      [selectedConsultant]: (value[selectedConsultant] || []).filter(id => id !== expertiseId)
+    });
+  };
+
+  // Affichage des expertises déjà ajoutées pour ce consultant
+  const tags = (value[selectedConsultant] || []).map((id: string) => {
+    const exp = expertises.find((e: any) => e.id === id);
+    return exp ? (
+      <span key={id} className="inline-flex items-center bg-blue-100 text-blue-800 rounded px-2 py-1 mr-2 mb-2 text-xs font-medium">
+        {exp.pole} / {exp.category} / {exp.subcategory}
+        <button type="button" className="ml-1 text-blue-600 hover:text-red-600" onClick={() => handleRemove(id)}>×</button>
+      </span>
+    ) : null;
+  });
+
+  return (
+    <div>
+      <div className="mb-4 flex flex-wrap gap-2">
+        {consultants.map((c: any) => (
+          <button
+            key={c.id}
+            type="button"
+            className={`px-3 py-1 rounded border ${selectedConsultant === c.id ? 'bg-blue-600 text-white' : 'bg-white text-blue-700 border-blue-300'} font-medium`}
+            onClick={() => setSelectedConsultant(c.id)}
+          >
+            {c.full_name}
+          </button>
+        ))}
+      </div>
+      {selectedConsultant && (
+        <>
+          {tags.length > 0 && (
+            <div className="mb-2">
+              <div className="text-xs font-semibold mb-1">Expertises ajoutées à ce consultant :</div>
+              <div>{tags}</div>
+            </div>
+          )}
+          <div className="mb-2">
+            <div className="font-medium text-sm mb-1">Sélectionner un pôle</div>
+            <div className="flex flex-wrap gap-2">
+              {poles.map((p: string) => (
+                <button key={p} type="button" className={`px-2 py-1 rounded border ${pole === p ? 'bg-blue-200' : 'bg-white'}`} onClick={() => { setPole(p); setCategory(""); setSubcategory(""); }}>{p}</button>
+              ))}
+            </div>
+          </div>
+          {pole && (
+            <div className="mb-2">
+              <div className="font-medium text-sm mb-1">Sélectionner une catégorie</div>
+              <div className="flex flex-wrap gap-2">
+                {categories.map((c: string) => (
+                  <button key={c} type="button" className={`px-2 py-1 rounded border ${category === c ? 'bg-blue-200' : 'bg-white'}`} onClick={() => { setCategory(c); setSubcategory(""); }}>{c}</button>
+                ))}
+              </div>
+            </div>
+          )}
+          {pole && category && (
+            <div className="mb-2">
+              <div className="font-medium text-sm mb-1">Sélectionner une sous-catégorie</div>
+              <div className="flex flex-wrap gap-2">
+                {subcategories.map((s: string) => (
+                  <button key={s} type="button" className={`px-2 py-1 rounded border ${subcategory === s ? 'bg-blue-200' : 'bg-white'}`} onClick={() => setSubcategory(s)}>{s}</button>
+                ))}
+              </div>
+            </div>
+          )}
+          {selectedExpertise && !tags.some(t => t && t.key === selectedExpertise.id) && (
+            <button type="button" className="mt-2 px-4 py-1 bg-blue-600 text-white rounded" onClick={handleAdd}>Ajouter cette expertise</button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function CreateMissionForm({ onSuccess, onClose, mission, open }: Props) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  
+  const [step, setStep] = useState(1);
+  const [selectedExpertises, setSelectedExpertises] = useState<string[]>([]);
+  const [expertises, setExpertises] = useState<any[]>([]);
+  const [loadingExpertises, setLoadingExpertises] = useState(false);
+  const [consultantExpertises, setConsultantExpertises] = useState<{ [consultantId: string]: string[] }>({});
+
+  // Charger la liste complète des consultants (id, full_name, team)
+  const { data: allConsultants = [], isLoading: loadingConsultants } = useQuery({
+    queryKey: ["profiles-full"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select(`id, full_name, team`)
+        .order('full_name');
+      if (error) throw error;
+      return data || [];
+    },
+  });
+
   const form = useForm<MissionFormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -139,7 +280,7 @@ export function CreateMissionForm({ onSuccess, onClose, mission, open }: Props) 
         [mc.consultant_id]: mc.daily_rate || 0
       }), {}) || {},
     },
-    mode: "onSubmit", // Only validate on form submission
+    mode: "onSubmit",
   });
 
   // Reset form when dialog is opened with no mission (creation mode)
@@ -199,87 +340,71 @@ export function CreateMissionForm({ onSuccess, onClose, mission, open }: Props) 
     return () => subscription.unsubscribe();
   }, [form]);
 
-  async function onSubmit(values: MissionFormValues) {
-    console.log("Form submitted with values:", values);
+  // Charger les expertises au montage de la modal
+  useEffect(() => {
+    if (open) {
+      setLoadingExpertises(true);
+      supabase
+        .from('expertises')
+        .select('id, pole, category, subcategory')
+        .order('pole')
+        .order('category')
+        .order('subcategory')
+        .then(({ data, error }) => {
+          if (error) {
+            setExpertises([]);
+            toast({
+              title: "Erreur",
+              description: "Impossible de charger les expertises",
+              variant: "destructive",
+            });
+          } else {
+            setExpertises(data || []);
+          }
+          setLoadingExpertises(false);
+        });
+    }
+  }, [open, toast]);
 
+  function handleNextStep() {
+    // TODO: Ajouter la validation de l'étape courante si besoin
+    setStep((prev) => Math.min(prev + 1, 3));
+  }
+
+  function handlePrevStep() {
+    setStep((prev) => Math.max(prev - 1, 1));
+  }
+
+  // Vérifie si l'étape 1 est valide
+  function isStep1Valid() {
+    const values = form.getValues();
+    if (!values.label || !values.manager_id) return false;
+    if (values.type === 'billable' && !values.client_id) return false;
+    return true;
+  }
+
+  async function onSubmit(values: MissionFormValues) {
+    console.log("SUBMIT VALUES", values, consultantExpertises);
     try {
-      // Calculate total budget based on consultants' days and TJM
+      // 1. Calcul du budget total
       const totalBudget = values.consultants.reduce((sum, consultantId) => {
         const days = values.consultant_days[consultantId] || [];
         const tjm = values.consultant_tjm[consultantId] || 0;
         return sum + calculateRevenue(days, tjm);
       }, 0);
 
-      // Set the budget values based on mission status
       let pipelineBudget = 0;
       let signedBudget = 0;
-
       if (values.status === 'pipeline') {
         pipelineBudget = totalBudget;
       } else if (values.status === 'signed' || values.status === 'completed') {
         signedBudget = totalBudget;
       }
 
-      if (mission) {
-        // Update existing mission
-        const { error: missionError } = await supabase
-          .from("missions")
-          .update({
-            label: values.label,
-            client_id: values.type === 'internal' ? null : values.client_id,
-            manager_id: values.manager_id,
-            responsable_id: values.responsable_id,
-            type: values.type,
-            status: values.status,
-            start_date: values.start_date,
-            end_date: values.end_date,
-            pipeline_budget: pipelineBudget,
-            signed_budget: signedBudget,
-            total_budget: totalBudget
-          })
-          .eq('id', mission.id);
-        
-        if (missionError) throw missionError;
-
-        // Delete existing consultants
-        const { error: deleteError } = await supabase
-          .from("mission_consultants")
-          .delete()
-          .eq('mission_id', mission.id);
-        
-        if (deleteError) throw deleteError;
-
-        // Insert new consultants with their monthly days
-        if (values.consultants.length > 0) {
-          const consultantInserts = values.consultants.map(consultant_id => {
-            const revenue = calculateRevenue(
-              values.consultant_days[consultant_id] || [], 
-              values.consultant_tjm[consultant_id] || 0
-            );
-            
-            // Extract year from start_date
-            const year = values.start_date ? new Date(values.start_date).getFullYear() : new Date().getFullYear();
-            
-            return {
-              mission_id: mission.id,
-              consultant_id,
-              monthly_days: values.consultant_days[consultant_id] || [],
-              daily_rate: values.consultant_tjm[consultant_id] || 0,
-              revenue: revenue,
-              year: year,
-              status: values.status
-            };
-          });
-
-          const { error: consultantsError } = await supabase
-            .from("mission_consultants")
-            .insert(consultantInserts);
-          
-          if (consultantsError) throw consultantsError;
-        }
-      } else {
-        // Create new mission
-        console.log("Creating new mission with data:", {
+      // 2. Création de la mission
+      const { data: newMission, error: missionError } = await supabase
+        .from("missions")
+        .insert({
           label: values.label,
           client_id: values.type === 'internal' ? null : values.client_id,
           manager_id: values.manager_id,
@@ -291,71 +416,61 @@ export function CreateMissionForm({ onSuccess, onClose, mission, open }: Props) 
           pipeline_budget: pipelineBudget,
           signed_budget: signedBudget,
           total_budget: totalBudget
+        })
+        .select()
+        .single();
+
+      if (missionError || !newMission) {
+        throw missionError || new Error("Erreur lors de la création de la mission");
+      }
+
+      // 3. Ajout des consultants
+      if (values.consultants.length > 0) {
+        const consultantInserts = values.consultants.map(consultant_id => {
+          const revenue = calculateRevenue(
+            values.consultant_days[consultant_id] || [],
+            values.consultant_tjm[consultant_id] || 0
+          );
+          const year = values.start_date ? new Date(values.start_date).getFullYear() : new Date().getFullYear();
+          return {
+            mission_id: newMission.id,
+            consultant_id,
+            monthly_days: values.consultant_days[consultant_id] || [],
+            daily_rate: values.consultant_tjm[consultant_id] || 0,
+            revenue: revenue,
+            year: year,
+            status: values.status
+          };
         });
+        const { error: consultantsError } = await supabase
+          .from("mission_consultants")
+          .insert(consultantInserts);
+        if (consultantsError) throw consultantsError;
+      }
 
-        const { data: newMission, error: missionError } = await supabase
-          .from("missions")
-          .insert({
-            label: values.label,
-            client_id: values.type === 'internal' ? null : values.client_id,
-            manager_id: values.manager_id,
-            responsable_id: values.responsable_id,
-            type: values.type,
-            status: values.status,
-            start_date: values.start_date,
-            end_date: values.end_date,
-            pipeline_budget: pipelineBudget,
-            signed_budget: signedBudget,
-            total_budget: totalBudget
-          })
-          .select()
-          .single();
-        
-        if (missionError) {
-          console.error("Error creating mission:", missionError);
-          throw missionError;
-        }
-
-        console.log("Mission created:", newMission);
-
-        // Insert consultants for new mission
-        if (values.consultants.length > 0) {
-          const consultantInserts = values.consultants.map(consultant_id => {
-            const revenue = calculateRevenue(
-              values.consultant_days[consultant_id] || [], 
-              values.consultant_tjm[consultant_id] || 0
-            );
-            
-            // Extract year from start_date
-            const year = values.start_date ? new Date(values.start_date).getFullYear() : new Date().getFullYear();
-            
-            return {
-              mission_id: newMission.id,
-              consultant_id,
-              monthly_days: values.consultant_days[consultant_id] || [],
-              daily_rate: values.consultant_tjm[consultant_id] || 0,
-              revenue: revenue,
-              year: year,
-              status: values.status
-            };
+      // 4. Ajout des expertises (mission_expertises) liées aux consultants
+      const expertiseInserts = [];
+      for (const consultantId of Object.keys(consultantExpertises)) {
+        for (const expertiseId of consultantExpertises[consultantId] || []) {
+          expertiseInserts.push({
+            mission_id: newMission.id,
+            expertise_id: expertiseId,
+            consultant_id: consultantId
           });
-
-          const { error: consultantsError } = await supabase
-            .from("mission_consultants")
-            .insert(consultantInserts);
-          
-          if (consultantsError) {
-            console.error("Error inserting consultants:", consultantsError);
-            throw consultantsError;
-          }
         }
       }
-      
+      if (expertiseInserts.length > 0) {
+        const { error: expertisesError } = await supabase
+          .from("mission_expertises")
+          .insert(expertiseInserts);
+        if (expertisesError) throw expertisesError;
+      }
+
       await queryClient.invalidateQueries({ queryKey: ["missions"] });
-      
+
       toast({
         title: "Succès",
-        description: mission ? "Mission mise à jour" : "Mission créée avec succès",
+        description: "Mission créée avec succès",
       });
 
       if (onSuccess) onSuccess();
@@ -374,28 +489,91 @@ export function CreateMissionForm({ onSuccess, onClose, mission, open }: Props) 
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{mission ? "Modifier la mission" : "Créer une nouvelle mission"}</DialogTitle>
+          <div className="text-muted-foreground text-base font-medium mt-1 mb-2">
+            {step === 1 && "Étape 1/3 — Informations principales"}
+            {step === 2 && "Étape 2/3 — Consultants"}
+            {step === 3 && "Étape 3/3 — Expertises"}
+          </div>
         </DialogHeader>
-        
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-            <MissionBasicInfo form={form} />
-            <MissionTypeStatus form={form} />
-            <MissionClientManager form={form} />
-            <MissionDates form={form} />
-            
-            {/* Only show consultants section if both dates are filled */}
-            {form.watch('start_date') && form.watch('end_date') && (
-              <MissionConsultants form={form} />
+            {step === 1 && (
+              <>
+                {/* Étape 1 : Infos principales */}
+                <MissionBasicInfo form={form} />
+                <MissionTypeStatus form={form} />
+                <MissionClientManager form={form} />
+                <MissionDates form={form} />
+              </>
             )}
-
+            {step === 2 && (
+              <>
+                {/* Étape 2 : Consultants */}
+                {form.watch('start_date') && form.watch('end_date') ? (
+                  <>
+                    <MissionConsultants form={form} />
+                    {form.watch('consultants')?.length === 0 && (
+                      <div className="mt-4 text-center text-muted-foreground text-sm">
+                        Aucun consultant ajouté pour l'instant.
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="text-sm text-muted-foreground">Veuillez d'abord renseigner les dates de début et de fin.</div>
+                )}
+              </>
+            )}
+            {step === 3 && (
+              <>
+                {/* Étape 3 : Sélecteur d'expertises par consultant */}
+                {loadingExpertises || loadingConsultants ? (
+                  <div className="text-center text-muted-foreground py-8">Chargement des expertises...</div>
+                ) : (
+                  <ConsultantExpertiseSelectorPerConsultant
+                    consultants={form.watch('consultants').map((id: string) => {
+                      const c = allConsultants.find((c: any) => c.id === id);
+                      return c ? { id: c.id, full_name: c.full_name, team: c.team || "" } : { id, full_name: id, team: "" };
+                    })}
+                    expertises={expertises}
+                    value={consultantExpertises}
+                    onChange={setConsultantExpertises}
+                  />
+                )}
+              </>
+            )}
             <DialogFooter className="pt-4">
-              <Button type="button" variant="outline" onClick={onClose}>
-                Annuler
-              </Button>
-              <Button type="submit">
-                {mission ? "Mettre à jour" : "Créer"} la mission
-              </Button>
+              {step > 1 && (
+                <Button type="button" variant="outline" onClick={handlePrevStep}>
+                  Précédent
+                </Button>
+              )}
+              {step < 3 && (
+                <Button type="button" onClick={handleNextStep} disabled={step === 1 && !isStep1Valid()}>
+                  Suivant
+                </Button>
+              )}
+              {step === 3 && (
+                <Button type="submit">
+                  {mission ? "Mettre à jour" : "Créer"} la mission
+                </Button>
+              )}
+              {step === 1 && (
+                <Button type="button" variant="outline" onClick={onClose}>
+                  Annuler
+                </Button>
+              )}
             </DialogFooter>
+            {/* Affichage des erreurs de validation */}
+            {Object.keys(form.formState.errors).length > 0 && (
+              <div className="mt-2 text-red-600 text-sm">
+                <div>Erreurs de validation :</div>
+                <ul className="list-disc ml-5">
+                  {Object.entries(form.formState.errors).map(([field, error]) => (
+                    <li key={field}>{field} : {error?.message?.toString() || 'Erreur'}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </form>
         </Form>
       </DialogContent>

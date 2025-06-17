@@ -425,6 +425,7 @@ export default function Missions() {
 
         {selectedMission && (
           <MissionDetailsDialog
+            key={selectedMission.id}
             mission={selectedMission}
             open={detailsOpen}
             queryParams={{ page, selectedYear, searchQuery, viewFilter }}

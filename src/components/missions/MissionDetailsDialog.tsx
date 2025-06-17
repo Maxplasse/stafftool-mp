@@ -76,7 +76,8 @@ import {
   CreditCard,
   Pencil,
   SendHorizontal,
-  Send
+  Send,
+  ChevronLeft
 } from "lucide-react";
 
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
@@ -420,23 +421,16 @@ export function MissionDetailsDialog({
     queryFn: async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return null;
-
       const { data } = await supabase
         .from('profiles')
-        .select(`
-          id,
-          user_roles!inner (
-            role
-          )
-        `)
+        .select('id, full_name, user_roles(role)')
         .eq('id', session.user.id)
         .single();
-      
-      return data?.user_roles?.[0] || null;
+      return data;
     }
   });
 
-  const canEdit = userProfile?.role === 'admin' || userProfile?.role === 'manager';
+  const canEdit = userProfile?.user_roles?.[0]?.role === 'admin' || userProfile?.user_roles?.[0]?.role === 'manager';
 
   useEffect(() => {
     const fetchClients = async () => {
@@ -1304,60 +1298,71 @@ export function MissionDetailsDialog({
     );
   };
 
-  const ConsultantsTab = ({ mission, setFormData }) => {
-    // Add scroll container ref for maintaining position
+  // ConsultantDetailView doit être déclaré ici, hors de tout composant
+  const ConsultantDetailView = ({ consultantId, onBack, missionConsultants, refetch, queryClient, mission }) => {
+    const consultant = missionConsultants?.find(mc => mc.id === consultantId);
+    const { toast } = useToast();
+    if (!consultant) return null;
+    return (
+      <div className="p-4 max-h-[60vh] overflow-y-auto flex flex-col">
+        <div className="flex items-center mb-4">
+          <Button variant="ghost" size="sm" onClick={onBack} className="mr-2 flex items-center gap-1 px-2">
+            <ChevronLeft className="h-5 w-5" />
+            <span className="text-base font-medium">Retour</span>
+          </Button>
+          <h2 className="text-lg font-semibold">Détail pour {consultant.consultant.full_name}</h2>
+        </div>
+        <MonthlyAllocations
+          consultantId={consultant.id}
+          monthlyDays={consultant.monthly_days?.map(m => ({
+            month: m.month,
+            days: m.days,
+            tjm: m.tjm || consultant.daily_rate
+          })) || []}
+          daily_rate={consultant.daily_rate}
+          onUpdate={async () => {
+            await refetch();
+            queryClient.invalidateQueries({ queryKey: ['mission-consultants-profitability', mission.id] });
+          }}
+          missionId={mission.id}
+        />
+        <div className="mt-6 flex justify-end pr-4">
+          <Button
+            variant="default"
+            onClick={() => {
+              toast({
+                title: "Modifications enregistrées",
+                description: "Les modifications ont bien été enregistrées.",
+              });
+              onBack();
+            }}
+          >
+            Enregistrer
+          </Button>
+        </div>
+      </div>
+    );
+  };
+
+  // ConsultantsTab reste inchangé sauf le return
+  const ConsultantsTab = ({ mission, setFormData, availableConsultants }) => {
+    // TOUS les hooks doivent être ici, AVANT tout return conditionnel
     const scrollContainerRef = useRef<HTMLDivElement>(null);
-    
-    // Add state for scroll position
     const [scrollPosition, setScrollPosition] = useState(0);
-    
-    // Function to maintain scroll position when data updates
-    const maintainScrollPosition = (callback: Function) => {
-      if (scrollContainerRef.current) {
-        const scrollPos = scrollContainerRef.current.scrollTop;
-        callback();
-        // Use setTimeout to ensure the scroll position is set after the DOM updates
-        setTimeout(() => {
-          if (scrollContainerRef.current) {
-            scrollContainerRef.current.scrollTop = scrollPos;
-          }
-        }, 0);
-      } else {
-        callback();
-      }
-    };
-
-    const calculateRevenue = (mc: MissionConsultantData) => {
-      // Ensure we only count exact days, no rounding or defaults
-      const totalDays = mc.monthly_days?.reduce((sum, m) => {
-        const days = m.days || 0; // Default to 0 if days is undefined
-        return sum + days;
-      }, 0) || 0;
-      
-      return totalDays * mc.daily_rate;
-    };
-
-    // Get user role information to check permissions
     const { data: userRole } = useQuery({
       queryKey: ['user-role-consultants'],
       queryFn: async () => {
         const { data: { session } } = await supabase.auth.getSession();
         if (!session) return null;
-
         const { data } = await supabase
           .from('user_roles')
           .select('role')
           .eq('user_id', session.user.id)
           .single();
-        
         return data?.role || null;
       }
     });
-
-    // Check if user has permission to modify consultants
     const canModifyConsultants = userRole !== 'consultant';
-
-    // Get mission consultants data
     const { data: missionConsultants, error, refetch } = useQuery({
       queryKey: ['mission-consultants', mission.id],
       queryFn: async () => {
@@ -1379,10 +1384,8 @@ export function MissionDetailsDialog({
             )
           `)
           .eq('mission_id', mission.id);
-
         if (error) throw error;
         if (!data) return [];
-        
         return data.map(item => ({
           ...item,
           consultant: item.consultant || { id: '', full_name: '', email: '' }
@@ -1393,35 +1396,68 @@ export function MissionDetailsDialog({
       refetchOnWindowFocus: false,
       refetchOnMount: false
     });
-    
-    // Save scroll position when it changes
     useEffect(() => {
       const container = scrollContainerRef.current;
       if (!container) return;
-      
       const handleScroll = () => {
         setScrollPosition(container.scrollTop);
       };
-      
       container.addEventListener('scroll', handleScroll);
       return () => {
         container.removeEventListener('scroll', handleScroll);
       };
     }, []);
-    
-    // Restore scroll position after data loads or changes
     useEffect(() => {
       const container = scrollContainerRef.current;
       if (!container) return;
-      
-      // Only set scroll position when we have the container
       setTimeout(() => {
         if (container) {
           container.scrollTop = scrollPosition;
         }
       }, 0);
     }, [scrollPosition, missionConsultants]);
-    
+    const [selectedConsultant, setSelectedConsultant] = useState<{
+      id: string;
+      full_name: string;
+      tjm: number;
+    } | null>(null);
+    const [consultantOpen, setConsultantOpen] = useState(false);
+    const [consultantSearch, setConsultantSearch] = useState("");
+    const consultantDropdownRef = useRef<HTMLDivElement>(null);
+    const [addConsultantDialogOpen, setAddConsultantDialogOpen] = useState(false);
+    const [consultantToDelete, setConsultantToDelete] = useState<string | null>(null);
+    const [selectedConsultantId, setSelectedConsultantId] = useState<string | null>(null);
+
+    useEffect(() => {
+      const handleClickOutside = (event: MouseEvent) => {
+        if (consultantDropdownRef.current && !consultantDropdownRef.current.contains(event.target as Node)) {
+          setConsultantOpen(false);
+        }
+      };
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => {
+        document.removeEventListener('mousedown', handleClickOutside);
+      };
+    }, []);
+
+    const filteredConsultants = React.useMemo(() => {
+      if (!consultantSearch.trim()) return availableConsultants;
+      return availableConsultants.filter(consultant => 
+        consultant.full_name.toLowerCase().includes(consultantSearch.toLowerCase())
+      );
+    }, [availableConsultants, consultantSearch]);
+    // Les returns conditionnels viennent APRÈS tous les hooks
+
+    // Fonctions utilitaires et handlers (doivent être définis avant les returns conditionnels)
+    const calculateRevenue = (mc: MissionConsultantData) => {
+      // Ensure we only count exact days, no rounding or defaults
+      const totalDays = mc.monthly_days?.reduce((sum, m) => {
+        const days = m.days || 0; // Default to 0 if days is undefined
+        return sum + days;
+      }, 0) || 0;
+      return totalDays * mc.daily_rate;
+    };
+
     const handleStatusChange = async (mcId: string, value: 'pipeline' | 'signed') => {
       // First update the consultant status
       const { error: statusError } = await supabase
@@ -1456,7 +1492,7 @@ export function MissionDetailsDialog({
           const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
           return sum + (totalDays * mc.daily_rate);
         }, 0);
-        
+      
       // Total budget is the sum of pipeline and signed plus margin revenue
       const totalRevenue = pipelineRevenue + signedRevenue + mission.margin_revenue;
 
@@ -1478,52 +1514,12 @@ export function MissionDetailsDialog({
           signed_budget: signedRevenue,
           total_budget: totalRevenue
         }));
-        
         // Refetch data
         await refetch();
         queryClient.invalidateQueries({ queryKey: ['missions'] });
         queryClient.invalidateQueries({ queryKey: ['mission-consultants-profitability', mission.id] });
       }
     };
-
-    const [selectedConsultant, setSelectedConsultant] = useState<{
-      id: string;
-      full_name: string;
-      tjm: number;
-    } | null>(null);
-
-    // Add these states for the dropdown
-    const [consultantOpen, setConsultantOpen] = useState(false);
-    const [consultantSearch, setConsultantSearch] = useState("");
-    const consultantDropdownRef = useRef<HTMLDivElement>(null);
-    
-    // Add a state to control the add consultant dialog
-    const [addConsultantDialogOpen, setAddConsultantDialogOpen] = useState(false);
-    
-    // Add state for delete confirmation inside this component
-    const [consultantToDelete, setConsultantToDelete] = useState<string | null>(null);
-    
-    // Add event listener for clicks outside the dropdown
-    useEffect(() => {
-      const handleClickOutside = (event: MouseEvent) => {
-        if (consultantDropdownRef.current && !consultantDropdownRef.current.contains(event.target as Node)) {
-          setConsultantOpen(false);
-        }
-      };
-
-      document.addEventListener('mousedown', handleClickOutside);
-      return () => {
-        document.removeEventListener('mousedown', handleClickOutside);
-      };
-    }, []);
-    
-    // Filter consultants based on search
-    const filteredConsultants = React.useMemo(() => {
-      if (!consultantSearch.trim()) return availableConsultants;
-      return availableConsultants.filter(consultant => 
-        consultant.full_name.toLowerCase().includes(consultantSearch.toLowerCase())
-      );
-    }, [availableConsultants, consultantSearch]);
 
     const handleAddConsultant = async (consultantId: string) => {
       const consultant = availableConsultants.find(c => c.id === consultantId);
@@ -1533,13 +1529,11 @@ export function MissionDetailsDialog({
 
     const handleConfirmTJM = async (tjm: number) => {
       if (!selectedConsultant) return;
-
       // Get the current month in YYYY-MM format
       const today = new Date();
       const currentMonth = today.toISOString().slice(0, 7);
       // Extract year from the current month
       const year = today.getFullYear();
-
       // Create new mission_consultant with the confirmed TJM
       const { error: insertError } = await supabase
         .from('mission_consultants')
@@ -1553,7 +1547,6 @@ export function MissionDetailsDialog({
           year: year, // Add the year field
           status: 'pipeline' // Add default status to satisfy not-null constraint
         });
-
       if (insertError) {
         console.error('Insert error:', insertError);
         toast({
@@ -1563,7 +1556,6 @@ export function MissionDetailsDialog({
         });
         return;
       }
-
       setSelectedConsultant(null);
       refetch();
     };
@@ -1572,11 +1564,9 @@ export function MissionDetailsDialog({
       console.error('Error loading consultants:', error);
       return <div>Error loading consultants</div>;
     }
-
     if (!missionConsultants) {
       return <div>Loading...</div>;
     }
-
     const handleRemoveConsultant = (consultantId: string) => {
       // Set confirmation state instead of immediately deleting
       setConsultantToDelete(consultantId);
@@ -1673,213 +1663,197 @@ export function MissionDetailsDialog({
       });
     };
 
+    // Ajout de l'état pour la navigation entre liste et détail
+    
+
+    // Rendu principal avec affichage conditionnel
     return (
-      <div className="flex flex-col space-y-4" ref={scrollContainerRef}>
-        <div className="flex justify-end mb-2">
-          {canModifyConsultants && (
-            <Dialog open={addConsultantDialogOpen} onOpenChange={setAddConsultantDialogOpen}>
-              <DialogTrigger asChild>
-                <Button className="flex items-center gap-2">
-                  <Plus className="h-4 w-4" />
-                  Ajouter un consultant
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="sm:max-w-md">
-                <DialogTitle>Ajouter un consultant</DialogTitle>
-                <DialogDescription>
-                  Recherchez et sélectionnez un consultant à ajouter à cette mission.
-                </DialogDescription>
-                
-                <div className="py-4">
-                  <Input
-                    placeholder="Rechercher un consultant..."
-                    value={consultantSearch}
-                    onChange={(e) => setConsultantSearch(e.target.value)}
-                    className="mb-4"
-                  />
-                  
-                  <div className="max-h-60 overflow-auto border rounded-md">
-                    {filteredConsultants.length === 0 ? (
-                      <div className="py-3 px-4 text-sm text-muted-foreground text-center">
-                        Aucun consultant trouvé
-                      </div>
-                    ) : (
-                      filteredConsultants.map((consultant) => (
-                        <div
-                          key={consultant.id}
-                          className={cn(
-                            "flex cursor-pointer items-center px-4 py-2 text-sm border-b last:border-b-0",
-                            "hover:bg-muted/50"
-                          )}
-                          onClick={() => {
-                            handleAddConsultant(consultant.id);
-                            setConsultantSearch("");
-                            setAddConsultantDialogOpen(false);
-                          }}
-                        >
-                          {consultant.full_name}
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-              </DialogContent>
-            </Dialog>
-          )}
-        </div>
-
-        <div className="border rounded-lg overflow-auto max-h-[400px]">
-          {!missionConsultants || missionConsultants.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-center p-6 text-muted-foreground">
-              <Users className="h-12 w-12 mb-4 opacity-20" />
-              <h3 className="font-medium mb-1">Aucun consultant assigné</h3>
-              <p className="text-sm">
-                {canModifyConsultants ? 
-                  "Utilisez le menu ci-dessus pour ajouter des consultants à cette mission" :
-                  "Aucun consultant n'est assigné à cette mission"}
-              </p>
-            </div>
-          ) : (
-            <Table>
-              <TableHeader className="sticky top-0 bg-white z-10">
-                <TableRow>
-                  <TableHead>Nom</TableHead>
-                  <TableHead className="text-right">TJM</TableHead>
-                  <TableHead className="text-right">Nb jours</TableHead>
-                  <TableHead className="text-right">CA</TableHead>
-                  <TableHead className="text-right">Statut</TableHead>
-                  <TableHead></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {missionConsultants
-                  ?.slice() // Create a copy of the array to avoid mutating the original
-                  .sort((a, b) => a.consultant.full_name.localeCompare(b.consultant.full_name)) // Sort alphabetically by consultant name
-                  .map((mc) => (
-                  <React.Fragment key={mc.id}>
-                    <TableRow className="group bg-slate-100 hover:bg-muted/5 transition-colors border-t h-12">
-                      <TableCell className="cursor-pointer p-3" onClick={(e) => {
-                        e.stopPropagation();
-                        toggleRow(mc.id);
-                      }}>
-                        <div className="flex items-center gap-2">
-                          {expandedRows.includes(mc.id) ? (
-                            <ChevronDown className="h-4 w-4" />
-                          ) : (
-                            <ChevronRight className="h-4 w-4" />
-                          )}
-                          {mc.consultant.full_name}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right">{mc.daily_rate}€</TableCell>
-                      <TableCell className="text-right">
-                        {mc.monthly_days?.reduce((sum, m) => sum + (m.days || 0), 0)}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {(calculateRevenue(mc) || 0).toLocaleString()}€
-                      </TableCell>
-                      <TableCell className="text-right" onClick={e => e.stopPropagation()}>
-                        {canModifyConsultants ? (
-                          <Select
-                            value={mc.status}
-                            onValueChange={(value: 'pipeline' | 'signed') => handleStatusChange(mc.id, value)}
-                          >
-                            <SelectTrigger className="w-[100px] ml-auto">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="pipeline">Pipeline</SelectItem>
-                              <SelectItem value="signed">Signé</SelectItem>
-                            </SelectContent>
-                          </Select>
+      <>
+        {selectedConsultantId ? (
+          <ConsultantDetailView
+            consultantId={selectedConsultantId}
+            onBack={() => setSelectedConsultantId(null)}
+            missionConsultants={missionConsultants}
+            refetch={refetch}
+            queryClient={queryClient}
+            mission={mission}
+          />
+        ) : (
+          <div className="flex flex-col space-y-4" ref={scrollContainerRef}>
+            <div className="flex justify-end mb-2">
+              {canModifyConsultants && (
+                <Dialog open={addConsultantDialogOpen} onOpenChange={setAddConsultantDialogOpen}>
+                  <DialogTrigger asChild>
+                    <Button className="flex items-center gap-2">
+                      <Plus className="h-4 w-4" />
+                      Ajouter un consultant
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="sm:max-w-md">
+                    <DialogTitle>Ajouter un consultant</DialogTitle>
+                    <DialogDescription>
+                      Recherchez et sélectionnez un consultant à ajouter à cette mission.
+                    </DialogDescription>
+                    
+                    <div className="py-4">
+                      <Input
+                        placeholder="Rechercher un consultant..."
+                        value={consultantSearch}
+                        onChange={(e) => setConsultantSearch(e.target.value)}
+                        className="mb-4"
+                      />
+                      
+                      <div className="max-h-60 overflow-auto border rounded-md">
+                        {filteredConsultants.length === 0 ? (
+                          <div className="py-3 px-4 text-sm text-muted-foreground text-center">
+                            Aucun consultant trouvé
+                          </div>
                         ) : (
-                          <div className="w-[100px] ml-auto text-right">
-                            {mc.status === 'pipeline' ? 'Pipeline' : 'Signé'}
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell onClick={e => e.stopPropagation()}>
-                        {canModifyConsultants && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="invisible group-hover:visible text-destructive transition-opacity"
-                            onClick={() => handleRemoveConsultant(mc.id)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                    {expandedRows.includes(mc.id) && (
-                      <TableRow className="bg-white">
-                        <TableCell colSpan={6} className="p-0">
-                          <div className="py-4">
-                            <div className="mb-4 border-b pb-2">
-                              <h3 className="text-lg font-semibold px-4">Détail des jours pour {mc.consultant.full_name}</h3>
-                            </div>
-                            <MonthlyAllocations 
-                              consultantId={mc.id}
-                              monthlyDays={mc.monthly_days?.map(m => ({
-                                month: m.month,
-                                days: m.days,
-                                tjm: m.tjm || mc.daily_rate
-                              })) || []}
-                              daily_rate={mc.daily_rate}
-                              onUpdate={async () => {
-                                await refetch();
-                                queryClient.invalidateQueries({ queryKey: ['mission-consultants-profitability', mission.id] });
+                          filteredConsultants.map((consultant) => (
+                            <div
+                              key={consultant.id}
+                              className={cn(
+                                "flex cursor-pointer items-center px-4 py-2 text-sm border-b last:border-b-0",
+                                "hover:bg-muted/50"
+                              )}
+                              onClick={() => {
+                                handleAddConsultant(consultant.id);
+                                setConsultantSearch("");
+                                setAddConsultantDialogOpen(false);
                               }}
-                              missionId={mission.id}
-                            />
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    )}
-                  </React.Fragment>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </div>
+                            >
+                              {consultant.full_name}
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  </DialogContent>
+                </Dialog>
+              )}
+            </div>
 
-        {selectedConsultant && (
-          <Dialog open={true} onOpenChange={() => setSelectedConsultant(null)}>
-            <DialogContent>
-              <DialogTitle>Définir le TJM</DialogTitle>
-              <ConsultantTJMDialog
-                consultant={selectedConsultant}
-                onConfirm={handleConfirmTJM}
-                onCancel={() => setSelectedConsultant(null)}
-              />
-            </DialogContent>
-          </Dialog>
-        )}
+            <div className="border rounded-lg overflow-auto max-h-[400px]">
+              {!missionConsultants || missionConsultants.length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center text-center p-6 text-muted-foreground">
+                  <Users className="h-12 w-12 mb-4 opacity-20" />
+                  <h3 className="font-medium mb-1">Aucun consultant assigné</h3>
+                  <p className="text-sm">
+                    {canModifyConsultants ? 
+                      "Utilisez le menu ci-dessus pour ajouter des consultants à cette mission" :
+                      "Aucun consultant n'est assigné à cette mission"}
+                  </p>
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader className="sticky top-0 bg-white z-10">
+                    <TableRow>
+                      <TableHead>Nom</TableHead>
+                      <TableHead className="text-right">TJM</TableHead>
+                      <TableHead className="text-right">Nb jours</TableHead>
+                      <TableHead className="text-right">CA</TableHead>
+                      <TableHead className="text-right">Statut</TableHead>
+                      <TableHead></TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {missionConsultants
+                      ?.slice()
+                      .sort((a, b) => a.consultant.full_name.localeCompare(b.consultant.full_name))
+                      .map((mc) => (
+                        <TableRow
+                          key={mc.id}
+                          className="group bg-white hover:bg-muted/5 transition-colors border-t h-12 cursor-pointer"
+                          onClick={() => setSelectedConsultantId(mc.id)}
+                        >
+                          <TableCell className="p-3">
+                            {mc.consultant.full_name}
+                          </TableCell>
+                          <TableCell className="text-right">{mc.daily_rate}€</TableCell>
+                          <TableCell className="text-right">
+                            {mc.monthly_days?.reduce((sum, m) => sum + (m.days || 0), 0)}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {(calculateRevenue(mc) || 0).toLocaleString()}€
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {canModifyConsultants ? (
+                              <Select
+                                value={mc.status}
+                                onValueChange={(value: 'pipeline' | 'signed') => handleStatusChange(mc.id, value)}
+                              >
+                                <SelectTrigger className="w-[100px] ml-auto" onClick={e => e.stopPropagation()}>
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="pipeline">Pipeline</SelectItem>
+                                  <SelectItem value="signed">Signé</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            ) : (
+                              <div className="w-[100px] ml-auto text-right">
+                                {mc.status === 'pipeline' ? 'Pipeline' : 'Signé'}
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell onClick={e => e.stopPropagation()}>
+                            {canModifyConsultants && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="invisible group-hover:visible text-destructive transition-opacity"
+                                onClick={() => handleRemoveConsultant(mc.id)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                  </TableBody>
+                </Table>
+              )}
+            </div>
 
-        {/* Add confirmation dialog inside the component */}
-        {consultantToDelete && (
-          <AlertDialog open={!!consultantToDelete} onOpenChange={(open) => !open && setConsultantToDelete(null)}>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Confirmer la suppression</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Êtes-vous sûr de vouloir supprimer ce consultant de la mission ? 
-                  Cette action ne peut pas être annulée.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Annuler</AlertDialogCancel>
-                <AlertDialogAction 
-                  onClick={confirmRemoveConsultant} 
-                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                >
-                  Supprimer
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+            {selectedConsultant && (
+              <Dialog open={true} onOpenChange={() => setSelectedConsultant(null)}>
+                <DialogContent>
+                  <DialogTitle>Définir le TJM</DialogTitle>
+                  <ConsultantTJMDialog
+                    consultant={selectedConsultant}
+                    onConfirm={handleConfirmTJM}
+                    onCancel={() => setSelectedConsultant(null)}
+                  />
+                </DialogContent>
+              </Dialog>
+            )}
+
+            {/* Add confirmation dialog inside the component */}
+            {consultantToDelete && (
+              <AlertDialog open={!!consultantToDelete} onOpenChange={(open) => !open && setConsultantToDelete(null)}>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Confirmer la suppression</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Êtes-vous sûr de vouloir supprimer ce consultant de la mission ? 
+                      Cette action ne peut pas être annulée.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Annuler</AlertDialogCancel>
+                    <AlertDialogAction 
+                      onClick={confirmRemoveConsultant} 
+                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    >
+                      Supprimer
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            )}
+          </div>
         )}
-      </div>
+      </>
     );
   };
 
@@ -3136,9 +3110,413 @@ export function MissionDetailsDialog({
     return results.filter(url => url !== null) as string[];
   };
 
+  // New component for managing expertises
+  function MissionExpertiseEditor({ mission }) {
+    const { toast } = useToast();
+    const queryClient = useQueryClient();
+
+    // 1. Fetch all available expertises
+    const { data: allExpertises = [], isLoading: loadingExpertises } = useQuery({
+      queryKey: ['expertises-all'],
+      queryFn: async () => {
+        const { data, error } = await supabase.from('expertises').select('*').order('pole').order('category').order('subcategory');
+        if (error) throw error;
+        return data;
+      }
+    });
+
+    // 2. Fetch consultants on this mission.
+    const { data: missionConsultants = [], isLoading: loadingConsultants } = useQuery({
+      queryKey: ['mission-consultants-for-expertises', mission.id],
+      queryFn: async () => {
+        const { data, error } = await supabase
+          .from('mission_consultants')
+          .select(`
+            consultant_id,
+            consultant:profiles!consultant_id (
+              id,
+              full_name,
+              team
+            )
+          `)
+          .eq('mission_id', mission.id);
+
+        if (error) throw error;
+        return data.map(mc => {
+          let consultant: any = mc.consultant;
+          if (Array.isArray(consultant)) {
+            consultant = consultant.length > 0 ? consultant[0] : { id: '', full_name: '', team: '' };
+          }
+          return {
+            id: consultant.id,
+            full_name: consultant.full_name,
+            team: consultant.team
+          };
+        });
+      }
+    });
+
+    // 3. Fetch existing expertises for this mission
+    const { data: existingMissionExpertises = [], refetch: refetchMissionExpertises } = useQuery({
+      queryKey: ['mission-expertises', mission.id],
+      queryFn: async () => {
+          const { data, error } = await supabase
+              .from('mission_expertises')
+              .select('expertise_id, consultant_id')
+              .eq('mission_id', mission.id);
+          if (error) throw error;
+          return data;
+      }
+    });
+
+    // 4. State to manage the selections in the UI
+    const [consultantExpertises, setConsultantExpertises] = useState<{ [consultantId: string]: string[] }>({});
+    
+    // 5. Populate state from fetched data when component loads
+    useEffect(() => {
+        if (existingMissionExpertises && existingMissionExpertises.length > 0) {
+            const mapping = existingMissionExpertises.reduce((acc, me) => {
+                acc[me.consultant_id] = [...(acc[me.consultant_id] || []), me.expertise_id];
+                return acc;
+            }, {});
+            setConsultantExpertises(mapping);
+        } else if (Object.keys(consultantExpertises).length > 0) {
+            // On ne reset que si ce n'est pas déjà vide
+            setConsultantExpertises({});
+        }
+    }, [existingMissionExpertises]);
+
+    const [selectedConsultant, setSelectedConsultant] = useState(null);
+
+    useEffect(() => {
+      if (
+        missionConsultants.length > 0 &&
+        (selectedConsultant === null || !missionConsultants.some(c => c.id === selectedConsultant))
+      ) {
+        setSelectedConsultant(missionConsultants[0].id);
+      }
+    }, [missionConsultants]);
+    
+    const [pole, setPole] = useState("");
+    const [category, setCategory] = useState("");
+    const [subcategory, setSubcategory] = useState("");
+
+    useEffect(() => {
+      const consultant = missionConsultants.find((c: any) => c.id === selectedConsultant);
+      if (consultant && typeof consultant.team === 'string' && consultant.team.toLowerCase() !== 'transverse') {
+        const poleMatch = Array.from(new Set(allExpertises.map(e => e.pole as string))).find(
+          p => typeof p === 'string' && p.toLowerCase() === consultant.team.toLowerCase()
+        );
+        if (poleMatch) setPole(poleMatch as string);
+        else setPole("");
+      } else {
+        setPole("");
+      }
+      setCategory("");
+      setSubcategory("");
+    }, [selectedConsultant, missionConsultants, allExpertises]);
+
+    const poles = Array.from(new Set(allExpertises.map(e => e.pole as string)));
+    const categories = pole ? Array.from(new Set(allExpertises.filter(e => e.pole === pole).map(e => e.category as string))) : [];
+    const subcategories = pole && category ? Array.from(new Set(allExpertises.filter(e => e.pole === pole && e.category === category).map(e => e.subcategory as string))) : [];
+
+    const selectedExpertise = allExpertises.find(e => e.pole === pole && e.category === category && e.subcategory === subcategory);
+
+    const handleAdd = () => {
+      if (!selectedConsultant || !selectedExpertise) return;
+      const current = consultantExpertises[selectedConsultant] || [];
+      if (!current.includes(selectedExpertise.id)) {
+        setConsultantExpertises({
+          ...consultantExpertises,
+          [selectedConsultant]: [...current, selectedExpertise.id]
+        });
+      }
+      setSubcategory("");
+    };
+
+    const handleRemove = (expertiseId: string) => {
+      setConsultantExpertises({
+        ...consultantExpertises,
+        [selectedConsultant]: (consultantExpertises[selectedConsultant] || []).filter(id => id !== expertiseId)
+      });
+    };
+
+    const handleSaveChanges = async () => {
+      const initialMapping = existingMissionExpertises.reduce((acc, me) => {
+        acc[me.consultant_id] = [...(acc[me.consultant_id] || []), me.expertise_id];
+        return acc;
+      }, {});
+
+      const toDelete = [];
+      const toAdd = [];
+
+      const allConsultantIds = new Set([...Object.keys(initialMapping), ...Object.keys(consultantExpertises)]);
+
+      allConsultantIds.forEach(consultantId => {
+        const initialExpertiseIds = new Set(initialMapping[consultantId] || []);
+        const currentExpertiseIds = new Set(consultantExpertises[consultantId] || []);
+
+        initialExpertiseIds.forEach((expertiseId: string) => {
+          if (!currentExpertiseIds.has(expertiseId)) {
+            // On ne peut pas supprimer par id, donc on supprime par composite key
+            toDelete.push({ consultant_id: consultantId, expertise_id: expertiseId });
+          }
+        });
+
+        currentExpertiseIds.forEach(expertiseId => {
+          if (!initialExpertiseIds.has(expertiseId)) {
+            toAdd.push({ mission_id: mission.id, consultant_id: consultantId, expertise_id: expertiseId });
+          }
+        });
+      });
+
+      let hasError = false;
+      if (toDelete.length > 0) {
+        for (const del of toDelete) {
+          const { error } = await supabase
+            .from('mission_expertises')
+            .delete()
+            .eq('mission_id', mission.id)
+            .eq('consultant_id', del.consultant_id)
+            .eq('expertise_id', del.expertise_id);
+          if (error) {
+            hasError = true;
+            console.error("Error deleting expertises", error);
+            toast({ title: "Erreur", description: "Impossible de supprimer les expertises.", variant: "destructive" });
+          }
+        }
+      }
+
+      if (toAdd.length > 0) {
+        const { error } = await supabase.from('mission_expertises').insert(toAdd);
+        if (error) {
+          hasError = true;
+          console.error("Error adding expertises", error);
+          toast({ title: "Erreur", description: "Impossible d'ajouter les expertises.", variant: "destructive" });
+        }
+      }
+
+      if (!hasError) {
+        toast({ title: "Succès", description: "Les expertises ont été mises à jour." });
+        refetchMissionExpertises();
+      }
+    };
+
+    if (loadingExpertises || loadingConsultants) {
+      return <div className="text-center p-8">Chargement des données...</div>;
+    }
+
+    if (missionConsultants.length === 0) {
+      return <div className="text-center p-8 text-muted-foreground">Aucun consultant n'est assigné à cette mission.</div>;
+    }
+    
+    const tags = selectedConsultant ? (consultantExpertises[selectedConsultant] || []).map((id: string) => {
+      const exp = allExpertises.find((e: any) => e.id === id);
+      return exp ? (
+        <span key={id} className="inline-flex items-center bg-blue-100 text-blue-800 rounded-full px-3 py-1 mr-2 mb-2 text-xs font-medium">
+          {exp.pole} / {exp.category} / {exp.subcategory}
+          <button type="button" className="ml-2 text-blue-600 hover:text-red-600" onClick={() => handleRemove(id)}>
+            <X className="h-3 w-3" />
+          </button>
+        </span>
+      ) : null;
+    }) : [];
+    
+    return (
+      <div className="space-y-6 p-4">
+        {/* Consultant selector */}
+        <div className="mb-4">
+            <Label className="font-semibold">Consultant</Label>
+            <div className="flex flex-wrap gap-2 mt-2">
+              {missionConsultants.map((c: any) => (
+                <Button
+                  key={c.id}
+                  variant={selectedConsultant === c.id ? 'default' : 'outline'}
+                  onClick={() => setSelectedConsultant(c.id)}
+                >
+                  {c.full_name}
+                </Button>
+              ))}
+            </div>
+          </div>
+        {selectedConsultant && (
+          <Card>
+              <CardHeader>
+                  <CardTitle>Ajouter une expertise</CardTitle>
+                  <CardDescription>Sélectionnez un pôle, une catégorie puis une sous-catégorie.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                  {/* Pole selector */}
+                  <div>
+                    <Label className="font-medium text-sm mb-1">Pôle</Label>
+                    <div className="flex flex-wrap gap-2 mt-1">
+                      {poles.map((p: string) => (
+                        <Button key={p} variant={pole === p ? 'secondary' : 'outline'} size="sm" onClick={() => { setPole(p); setCategory(""); setSubcategory(""); }}>{p}</Button>
+                      ))}
+                    </div>
+                  </div>
+                  {/* Category selector */}
+                  {pole && (
+                    <div>
+                      <Label className="font-medium text-sm mb-1">Catégorie</Label>
+                      <div className="flex flex-wrap gap-2 mt-1">
+                        {categories.map((c: string) => (
+                          <Button key={c} variant={category === c ? 'secondary' : 'outline'} size="sm" onClick={() => { setCategory(c); setSubcategory(""); }}>{c}</Button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {/* Subcategory selector */}
+                  {pole && category && (
+                    <div>
+                      <Label className="font-medium text-sm mb-1">Sous-catégorie</Label>
+                      <div className="flex flex-wrap gap-2 mt-1">
+                        {subcategories.map((s: string) => (
+                          <Button key={s} variant={subcategory === s ? 'secondary' : 'outline'} size="sm" onClick={() => setSubcategory(s)}>{s}</Button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+              </CardContent>
+              <CardFooter>
+                  {selectedExpertise && !(consultantExpertises[selectedConsultant] || []).includes(selectedExpertise.id) && (
+                      <Button onClick={handleAdd}>Ajouter cette expertise</Button>
+                  )}
+              </CardFooter>
+          </Card>
+        )}
+
+        {/* Display selected expertises */}
+        {selectedConsultant && (
+            <Card>
+                <CardHeader>
+                    <CardTitle>Expertises pour {missionConsultants.find(c => c.id === selectedConsultant)?.full_name}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {tags.length > 0 ? (
+                    <div className="flex flex-wrap gap-2">
+                        {tags}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">Aucune expertise ajoutée pour ce consultant.</p>
+                  )}
+                </CardContent>
+            </Card>
+        )}
+
+        {/* Save button */}
+        <div className="flex justify-end pt-4">
+          <Button onClick={handleSaveChanges}>Enregistrer les modifications</Button>
+        </div>
+      </div>
+    );
+  }
+
+  // 1. Ajouter le composant RessourcesBloc
+  function RessourcesBloc({ missionId, currentUserId }) {
+    const { toast } = useToast();
+    const queryClient = useQueryClient();
+    const { data: ressources = [], isLoading } = useQuery({
+      queryKey: ["ressources", missionId],
+      queryFn: async () => {
+        const { data, error } = await supabase
+          .from("ressources")
+          .select("id, url, title, description, consultant_id, created_at")
+          .eq("mission_id", missionId)
+          .order("created_at", { ascending: false });
+        if (error) throw error;
+        return data;
+      }
+    });
+    const [form, setForm] = useState({ url: "", title: "", description: "" });
+    const [isAdding, setIsAdding] = useState(false);
+    const handleAdd = async () => {
+      if (!form.url.trim()) {
+        toast({ title: "URL requise", description: "Le champ URL est obligatoire.", variant: "destructive" });
+        return;
+      }
+      setIsAdding(true);
+      const { error } = await supabase.from("ressources").insert({
+        mission_id: missionId,
+        consultant_id: currentUserId,
+        url: form.url,
+        title: form.title,
+        description: form.description
+      });
+      setIsAdding(false);
+      if (error) {
+        toast({ title: "Erreur", description: "Impossible d'ajouter la ressource.", variant: "destructive" });
+        return;
+      }
+      setForm({ url: "", title: "", description: "" });
+      queryClient.invalidateQueries({ queryKey: ["ressources", missionId] });
+      toast({ title: "Ressource ajoutée" });
+    };
+    const handleDelete = async (id) => {
+      const { error } = await supabase.from("ressources").delete().eq("id", id);
+      if (error) {
+        toast({ title: "Erreur", description: "Impossible de supprimer la ressource.", variant: "destructive" });
+        return;
+      }
+      queryClient.invalidateQueries({ queryKey: ["ressources", missionId] });
+      toast({ title: "Ressource supprimée" });
+    };
+    return (
+      <Card className="mb-6">
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-lg font-semibold">Ressources</h3>
+              <p className="text-sm text-muted-foreground">Ajoutez des liens utiles pour cette mission.</p>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="mb-4 space-y-2">
+            <Label>URL *</Label>
+            <Input value={form.url} onChange={e => setForm(f => ({ ...f, url: e.target.value }))} placeholder="https://..." />
+            <Label>Titre</Label>
+            <Input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="Titre de la ressource" />
+            <Label>Description</Label>
+            <Textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Description facultative" />
+            <Button onClick={handleAdd} disabled={isAdding} className="mt-2">
+              <Plus className="h-4 w-4 mr-1" /> Ajouter
+            </Button>
+          </div>
+          {isLoading ? (
+            <div>Chargement...</div>
+          ) : ressources.length === 0 ? (
+            <div className="text-muted-foreground text-sm">Aucune ressource pour cette mission.</div>
+          ) : (
+            <ul className="space-y-3">
+              {ressources.map(r => (
+                <li key={r.id} className="border rounded p-3 flex justify-between items-start">
+                  <div>
+                    <a href={r.url} target="_blank" rel="noopener noreferrer" className="font-medium text-blue-700 hover:underline">
+                      {r.title || r.url}
+                    </a>
+                    {r.description && <div className="text-xs text-muted-foreground mt-1">{r.description}</div>}
+                    <div className="text-xs text-muted-foreground mt-1">
+                      Ajouté le {new Date(r.created_at).toLocaleDateString()} par {r.consultant_id === currentUserId ? "vous" : r.consultant_id}
+                    </div>
+                  </div>
+                  {(r.consultant_id === currentUserId) && (
+                    <Button variant="ghost" size="icon" onClick={() => handleDelete(r.id)}>
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
+      <DialogContent className="max-w-5xl max-h-[85vh] flex flex-col">
         <DialogTitle className="text-2xl font-bold">
           {mission.label}
         </DialogTitle>
@@ -3152,7 +3530,7 @@ export function MissionDetailsDialog({
             className="h-full flex flex-col"
             onValueChange={(value) => setActiveTab(value)}
           >
-            <TabsList className="w-full grid grid-cols-5 bg-muted/50">
+            <TabsList className="w-full grid grid-cols-6 bg-muted/50">
               <TabsTrigger value="general" className="flex items-center gap-2">
                 <Info className="h-4 w-4 flex-shrink-0" />
                 Infos Générales
@@ -3169,9 +3547,13 @@ export function MissionDetailsDialog({
                 <TrendingUp className="h-4 w-4 flex-shrink-0" />
                 Rentabilité
               </TabsTrigger>
-              <TabsTrigger value="rex" className="flex items-center gap-2">
-                <MessageSquare className="h-4 w-4 flex-shrink-0" />
-                REX
+              <TabsTrigger value="expertises" className="flex items-center gap-2">
+                <Star className="h-4 w-4 flex-shrink-0" />
+                Expertises
+              </TabsTrigger>
+              <TabsTrigger value="livrables" className="flex items-center gap-2">
+                <FileIcon className="h-4 w-4 flex-shrink-0" />
+                Livrables
               </TabsTrigger>
             </TabsList>
 
@@ -3570,7 +3952,7 @@ export function MissionDetailsDialog({
 
             <TabsContent value="consultants" className="flex-1 pr-2">
               <div className="pb-16">
-                <ConsultantsTab mission={mission} setFormData={setFormData} />
+                <ConsultantsTab mission={mission} setFormData={setFormData} availableConsultants={availableConsultants} />
               </div>
             </TabsContent>
 
@@ -3751,99 +4133,110 @@ export function MissionDetailsDialog({
               </div>
             </TabsContent>
 
-            <TabsContent value="rex" className="flex-1 h-[calc(85vh-8rem)] overflow-y-auto pr-2">
-              <div className="space-y-6 p-4 mb-16">
-                <div className="border rounded-lg p-4 space-y-4">
-                  <h3 className="text-lg font-medium">Générateur de REX <span className="text-xs text-yellow-600 font-semibold ml-2">(Work In Progress)</span></h3>
-                  
-                  <div className="space-y-4">
-                    {/* Zone pour télécharger des pièces jointes */}
-                    <div className="space-y-2">
-                      <Label className="text-sm font-medium">Pièces jointes</Label>
-                      <div className="border-2 border-dashed rounded-lg p-4 text-center">
-                        <input
-                          type="file"
-                          multiple
-                          onChange={handleRexFileSelect}
-                          className="hidden"
-                          ref={rexFileInputRef}
-                        />
-                        <Button 
-                          type="button" 
-                          variant="outline" 
-                          onClick={() => rexFileInputRef.current?.click()}
-                          className="mb-2"
-                        >
-                          <Paperclip className="h-4 w-4 mr-2" />
-                          Ajouter des fichiers
-                        </Button>
-                        <p className="text-xs text-muted-foreground">
-                          Ajoutez des documents pertinents pour enrichir la synthèse (présentations, documents, captures d'écran)
-                        </p>
-                        
-                        {/* Liste des fichiers sélectionnés */}
-                        {rexFiles.length > 0 && (
-                          <div className="mt-4 space-y-2">
-                            {rexFiles.map(file => (
-                              <div key={file.id} className="flex items-center justify-between bg-muted/50 rounded p-2 text-sm">
-                                <div className="flex items-center">
-                                  <FileIcon className="h-4 w-4 mr-2 text-muted-foreground" />
-                                  <span className="truncate max-w-[200px]">{file.file.name}</span>
-                                </div>
-                                <Button 
-                                  variant="ghost" 
-                                  size="icon" 
-                                  onClick={() => handleRexFileRemove(file.id)} 
-                                  className="h-6 w-6"
-                                >
-                                  <X className="h-4 w-4 text-muted-foreground" />
-                                </Button>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    
-                    {/* Zone pour le contexte additionnel */}
-                    <div className="space-y-2">
-                      <Label className="text-sm font-medium">Informations supplémentaires sur la mission</Label>
-                      <Textarea 
-                        placeholder="Ajoutez un contexte, des détails ou des précisions sur la mission qui aideront à générer une meilleure synthèse..." 
-                        className="min-h-[100px]"
-                        value={additionalContext}
-                        onChange={(e) => setAdditionalContext(e.target.value)}
-                      />
-                      <p className="text-xs text-muted-foreground">
-                        Décrivez les objectifs, les réalisations, les défis rencontrés et toute autre information pertinente.
-                      </p>
-                    </div>
-                    
-                    
-                    {/* Bouton pour générer la synthèse */}
-                    <Button 
-                      onClick={handleSendToLlm} 
-                      disabled={true}
-                      className="w-full"
-                    >
-                      {isLlmLoading ? (
-                        <>
-                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                          Génération en cours...
-                        </>
-                      ) : (
-                        <>
-                          <MessageSquare className="h-4 w-4 mr-2" />
-                          Générer une synthèse
-                        </>
-                      )}
-                    </Button>
-                    
-                    {/* Chat messages display area */}
+            <TabsContent value="expertises" className="flex-1 pr-2">
+              <ScrollArea className="h-[calc(85vh-10rem)] pb-6">
+                <MissionExpertiseEditor mission={mission} />
+              </ScrollArea>
+            </TabsContent>
 
+            <TabsContent value="livrables" className="flex-1 pr-2">
+              <ScrollArea className="h-[calc(85vh-10rem)] pb-6">
+                {/* Bloc Ressources */}
+                <RessourcesBloc missionId={mission.id} currentUserId={userProfile?.id} />
+                {/* Encart REX existant (à garder sous le bloc ressources) */}
+                <div className="space-y-6 p-4 mb-16">
+                  <div className="border rounded-lg p-4 space-y-4">
+                    <h3 className="text-lg font-medium">Générateur de REX <span className="text-xs text-yellow-600 font-semibold ml-2">(Work In Progress)</span></h3>
+                    
+                    <div className="space-y-4">
+                      {/* Zone pour télécharger des pièces jointes */}
+                      <div className="space-y-2">
+                        <Label className="text-sm font-medium">Pièces jointes</Label>
+                        <div className="border-2 border-dashed rounded-lg p-4 text-center">
+                          <input
+                            type="file"
+                            multiple
+                            onChange={handleRexFileSelect}
+                            className="hidden"
+                            ref={rexFileInputRef}
+                          />
+                          <Button 
+                            type="button" 
+                            variant="outline" 
+                            onClick={() => rexFileInputRef.current?.click()}
+                            className="mb-2"
+                          >
+                            <Paperclip className="h-4 w-4 mr-2" />
+                            Ajouter des fichiers
+                          </Button>
+                          <p className="text-xs text-muted-foreground">
+                            Ajoutez des documents pertinents pour enrichir la synthèse (présentations, documents, captures d'écran)
+                          </p>
+                          
+                          {/* Liste des fichiers sélectionnés */}
+                          {rexFiles.length > 0 && (
+                            <div className="mt-4 space-y-2">
+                              {rexFiles.map(file => (
+                                <div key={file.id} className="flex items-center justify-between bg-muted/50 rounded p-2 text-sm">
+                                  <div className="flex items-center">
+                                    <FileIcon className="h-4 w-4 mr-2 text-muted-foreground" />
+                                    <span className="truncate max-w-[200px]">{file.file.name}</span>
+                                  </div>
+                                  <Button 
+                                    variant="ghost" 
+                                    size="icon" 
+                                    onClick={() => handleRexFileRemove(file.id)} 
+                                    className="h-6 w-6"
+                                  >
+                                    <X className="h-4 w-4 text-muted-foreground" />
+                                  </Button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      
+                      {/* Zone pour le contexte additionnel */}
+                      <div className="space-y-2">
+                        <Label className="text-sm font-medium">Informations supplémentaires sur la mission</Label>
+                        <Textarea 
+                          placeholder="Ajoutez un contexte, des détails ou des précisions sur la mission qui aideront à générer une meilleure synthèse..." 
+                          className="min-h-[100px]"
+                          value={additionalContext}
+                          onChange={(e) => setAdditionalContext(e.target.value)}
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          Décrivez les objectifs, les réalisations, les défis rencontrés et toute autre information pertinente.
+                        </p>
+                      </div>
+                      
+                      
+                      {/* Bouton pour générer la synthèse */}
+                      <Button 
+                        onClick={handleSendToLlm} 
+                        disabled={true}
+                        className="w-full"
+                      >
+                        {isLlmLoading ? (
+                          <>
+                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                            Génération en cours...
+                          </>
+                        ) : (
+                          <>
+                            <MessageSquare className="h-4 w-4 mr-2" />
+                            Générer une synthèse
+                          </>
+                        )}
+                      </Button>
+                      
+                      {/* Chat messages display area */}
+
+                    </div>
                   </div>
                 </div>
-              </div>
+              </ScrollArea>
             </TabsContent>
           </Tabs>
         </div>
