@@ -175,6 +175,7 @@ export function MissionExpertiseEditor({ mission, onSaved }: { mission: { id: st
                     console.error("Error deleting expertises", error);
                     toast({ title: "Erreur", description: "Impossible de supprimer les expertises.", variant: "destructive" });
                 }
+
             }
         }
 

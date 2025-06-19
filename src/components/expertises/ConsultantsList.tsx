@@ -7,6 +7,23 @@ import { getTeamColor } from '@/lib/utils/teamColors';
 import { Input } from "@/components/ui/input";
 import { Search } from "lucide-react";
 import { getCategoryColor } from "@/lib/utils/categoryColors";
+import { cn } from "@/lib/utils";
+
+const highlightMatch = (text: string, query: string) => {
+  if (!query || !text) return text;
+  const parts = text.split(new RegExp(`(${query})`, 'gi'));
+  return (
+    <>
+      {parts.map((part, i) =>
+        part.toLowerCase() === query.toLowerCase() ? (
+          <strong key={i}>{part}</strong>
+        ) : (
+          part
+        )
+      )}
+    </>
+  );
+};
 
 interface ConsultantExpertise {
   id: string;
@@ -334,11 +351,12 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
     fetchData();
   }, []);
 
-  // Get the expertise details by ID, with fallback handling - ONLY for display purposes
   const getExpertiseDetails = (expertiseId: string) => {
-    // Simply find the expertise by ID - we ONLY use this for display name enhancement
-    // NOT for any core data like grade
-    return expertisesList.find(exp => exp.id === expertiseId);
+    const details = expertisesList.find(e => e.id === expertiseId);
+    if (!details) {
+      return { subcategory: 'Expertise inconnue', pole: 'N/A', category: 'N/A' };
+    }
+    return { subcategory: details.subcategory, pole: details.pole, category: details.category };
   };
 
   const searchLower = searchQuery.toLowerCase();
@@ -355,79 +373,107 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
     return [...new Set(matchingResourceReferentIds)];
   }, [searchLower, resources]);
 
-  const filteredConsultants = consultants.filter(consultant => {
+  const filteredConsultants = useMemo(() => {
+    const activeConsultants = consultants.filter(c => 
+        !c.departure_date || new Date(c.departure_date) >= new Date()
+    );
+
+    if (!searchQuery) {
+      return activeConsultants;
+    }
+    
     const searchLower = searchQuery.toLowerCase();
-    
-    // Filter out consultants who have left (departure date in the past)
-    if (consultant.departure_date && new Date(consultant.departure_date) < new Date()) {
+
+    // Check if the search term matches any known expertise.
+    const isExpertiseQuery = expertisesList.some(e => 
+      (e.pole || '').toLowerCase().includes(searchLower) ||
+      (e.category || '').toLowerCase().includes(searchLower) ||
+      (e.subcategory || '').toLowerCase().includes(searchLower)
+    );
+
+    return activeConsultants.filter(consultant => {
+      // If the query is identified as an expertise search, ONLY check expertises with a high grade.
+      if (isExpertiseQuery) {
+        if (!consultant.expertises?.expertises) return false;
+        
+        return consultant.expertises.expertises.some(exp => {
+          if (exp.grade < 3) return false;
+          
+          const details = getExpertiseDetails(exp.id);
+          if (!details) return false;
+          
+          const nameMatch = exp.name?.toLowerCase().includes(searchLower);
+          const detailsMatch = details.pole?.toLowerCase().includes(searchLower) ||
+                               details.category?.toLowerCase().includes(searchLower) ||
+                               details.subcategory?.toLowerCase().includes(searchLower);
+
+          return nameMatch || detailsMatch;
+        });
+      }
+
+      // Otherwise, perform the general search (name, mission, resource)
+      // Check name
+      if (consultant.full_name.toLowerCase().includes(searchLower)) {
+        return true;
+      }
+
+      // Then check missions
+      const consultantMissions = missions.filter(m => m.consultant_ids.includes(consultant.id));
+      if (consultantMissions.some(m => 
+        m.label.toLowerCase().includes(searchLower) ||
+        (m.clients && m.clients.name.toLowerCase().includes(searchLower))
+      )) {
+        return true;
+      }
+
+      // Check if consultant is a referent for a searched resource
+      if (uniqueReferentIds.includes(consultant.id)) {
+        return true;
+      }
+
       return false;
-    }
-    
-    // First check name
-    if (consultant.full_name.toLowerCase().includes(searchLower)) {
-      return true;
-    }
+    });
+  }, [consultants, missions, searchQuery, uniqueReferentIds, expertisesList]);
 
-    // Then check missions
-    const consultantMissions = missions.filter(m => m.consultant_ids.includes(consultant.id));
-    if (consultantMissions.some(m => 
-      m.label.toLowerCase().includes(searchLower) ||
-      (m.clients && m.clients.name.toLowerCase().includes(searchLower))
-    )) {
-      return true;
-    }
+  const getTopExpertises = (consultantExpertises: ConsultantExpertises, searchQuery: string, consultantId?: string) => {
+    if (!consultantExpertises?.expertises) return [];
 
-    // Check if consultant is a referent for a searched resource
-    if (uniqueReferentIds.includes(consultant.id)) {
-      return true;
-    }
+    const allExpertises = consultantExpertises.expertises;
+    const searchLower = searchQuery.toLowerCase();
 
-    // Then check expertises, but only if they exist and have high grades
-    if (consultant.expertises?.expertises) {
-      return consultant.expertises.expertises.some(exp => {
-        // Only consider expertises with grade 3 or higher
+    const matchingExpertises = searchQuery ? allExpertises.filter(exp => {
         if (exp.grade < 3) return false;
 
         const details = getExpertiseDetails(exp.id);
         if (!details) return false;
         
-        // Search in the expertise details and name
         return (
-          details.pole?.toLowerCase().includes(searchLower) ||
-          details.category?.toLowerCase().includes(searchLower) ||
-          details.subcategory?.toLowerCase().includes(searchLower) ||
-          exp.name.toLowerCase().includes(searchLower)
+            details.pole?.toLowerCase().includes(searchLower) ||
+            details.category?.toLowerCase().includes(searchLower) ||
+            details.subcategory?.toLowerCase().includes(searchLower) ||
+            exp.name.toLowerCase().includes(searchLower)
         );
-      });
-    }
+    }) : [];
 
-    return false;
-  });
+    const topExpertises = [...allExpertises]
+        .filter(exp => exp.grade >= 3)
+        .sort((a, b) => b.grade - a.grade);
 
-  const getTopExpertises = (consultantExpertises: ConsultantExpertises, consultantId?: string) => {
-    if (!consultantExpertises?.expertises) return [];
-    
-    // Find the consultant to check if they're on the Product team
-    const consultant = consultants.find(c => c.id === consultantId);
-    const isProductTeam = consultant?.team?.toLowerCase().trim() === 'product';
-    
-    if (isProductTeam) {
-      console.log(`Processing expertises for Product team member: ${consultant?.full_name}`);
-      console.log('Raw expertise data:', consultantExpertises.expertises);
-    }
-    
-    // Use a copy to avoid mutating the original data
-    // IMPORTANT: We use the profile's expertise data as the source of truth
-    const sortedExpertises = [...consultantExpertises.expertises]
-      .filter(exp => exp.grade >= 3) // Only show expertise with grade 3 or higher
-      .sort((a, b) => b.grade - a.grade)
-      .slice(0, 3);
-    
-    if (isProductTeam) {
-      console.log('Top expertises after sorting:', sortedExpertises);
-    }
-    
-    return sortedExpertises;
+    const finalExpertises = new Map();
+
+    matchingExpertises.forEach(exp => {
+      if (finalExpertises.size < 3) {
+        finalExpertises.set(exp.id, exp);
+      }
+    });
+
+    topExpertises.forEach(exp => {
+      if (finalExpertises.size < 3) {
+        finalExpertises.set(exp.id, exp);
+      }
+    });
+
+    return Array.from(finalExpertises.values());
   };
 
   if (error) return <div>Error: {error}</div>;
@@ -482,17 +528,17 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
                         <p className="text-sm font-medium text-muted-foreground mb-2">Expertises</p>
                         {consultant.expertises?.expertises?.length > 0 ? (
                           <div className="flex flex-wrap gap-2">
-                            {getTopExpertises(consultant.expertises, consultant.id).map((expertise) => {
+                            {getTopExpertises(consultant.expertises, searchQuery, consultant.id).map((exp) => {
                               // Extra debug to compare how data is rendered by team
                               const isProductTeam = consultant.team?.toLowerCase().trim() === 'product';
                               
                               // Get additional display information from the expertises table
-                              const details = getExpertiseDetails(expertise.id);
+                              const details = getExpertiseDetails(exp.id);
                               
                               // SOURCE OF TRUTH: Use the profile's expertise data for core information
                               // This is the expertise name and grade directly from the profile's expertises column
-                              const name = expertise.name;
-                              const grade = expertise.grade;
+                              const name = exp.name;
+                              const grade = exp.grade;
                               
                               // We ONLY use the expertises table for the display name (subcategory)
                               // If no matching detail is found, fall back to the name from the profile
@@ -502,16 +548,17 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
                               // Only exception is the specific hardcoded case for Clément
                               const isClementPlanDeTracking = 
                                 consultant.id === '38c857c9-ac56-40a8-bf6b-018c8b8d709f' && 
-                                expertise.id === 'aba1a7f7-fd68-4da0-96e7-6766f9fe5b8c';
+                                exp.id === 'aba1a7f7-fd68-4da0-96e7-6766f9fe5b8c';
                                 
                               // Use exactly what's in the profile with no modifications (except Clément special case)
                               const correctedGrade = isClementPlanDeTracking ? 2 : grade;
+                              const isTopGrade = correctedGrade === 5;
                               
                               // Debug everything for Product team badges
                               if (isProductTeam) {
                                 console.group(`Rendering badge for ${consultant.full_name}, expertise: ${name}`);
                                 console.log('Original data from profile:', {
-                                  id: expertise.id,
+                                  id: exp.id,
                                   name,
                                   grade
                                 });
@@ -525,47 +572,31 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
                               }
                               
                               return (
-                                correctedGrade === 5 ? (
-                                  <Badge
-                                    key={expertise.id}
-                                    variant="outline"
-                                    className="inline-flex items-center gap-2 px-2 py-1 whitespace-nowrap bg-primary/10 border-primary/20 text-primary text-xs"
-                                  >
-                                    <svg 
-                                      xmlns="http://www.w3.org/2000/svg" 
-                                      viewBox="0 0 24 24" 
-                                      fill="currentColor" 
-                                      className="w-3 h-3 text-amber-400"
-                                      stroke="rgb(168, 85, 247)" 
-                                      strokeWidth="1"
-                                    >
-                                      <path fillRule="evenodd" d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.007 5.404.433c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.433 2.082-5.006z" clipRule="evenodd" />
-                                    </svg>
-                                    <span className="font-medium max-w-[120px] truncate" title={displayName}>
-                                      {displayName.length > 20 
-                                        ? displayName.substring(0, 20) + "..." 
-                                        : displayName}
-                                    </span>
-                                    <span className="inline-flex items-center justify-center min-w-[18px] h-4 rounded-full bg-primary text-primary-foreground text-xs font-semibold">
-                                      {correctedGrade}
-                                    </span>
-                                  </Badge>
-                                ) : (
-                                  <Badge
-                                    key={expertise.id}
-                                    variant="outline"
-                                    className={`inline-flex items-center gap-1 px-2 py-0.5 whitespace-nowrap text-xs ${getRandomColor()}`}
-                                  >
-                                    <span className="font-medium max-w-[120px] truncate" title={displayName}>
-                                      {displayName.length > 20 
-                                        ? displayName.substring(0, 20) + "..." 
-                                        : displayName}
-                                    </span>
-                                    <span className="ml-1 px-1 py-0.5 rounded-full bg-muted text-muted-foreground text-[10px] font-medium">
-                                      {correctedGrade}
-                                    </span>
-                                  </Badge>
-                                )
+                                <Badge
+                                  key={exp.id}
+                                  className={cn(
+                                    "max-w-full whitespace-nowrap font-normal",
+                                    isTopGrade 
+                                      ? getCategoryColor(details.category) 
+                                      : "bg-gray-100 text-gray-800 border-gray-200"
+                                  )}
+                                  style={{ cursor: 'pointer' }}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onProfileSelect(consultant);
+                                  }}
+                                >
+                                  {isTopGrade && <span className="mr-1.5">⭐</span>}
+                                  <span className="truncate">
+                                    {highlightMatch(displayName, searchQuery)}
+                                  </span>
+                                  <span className={cn(
+                                    "ml-1.5 font-bold text-xs rounded-full px-1.5 py-0.5",
+                                    isTopGrade ? "bg-white/20" : "bg-gray-300/50"
+                                  )}>
+                                    {correctedGrade}
+                                  </span>
+                                </Badge>
                               );
                             })}
                           </div>
