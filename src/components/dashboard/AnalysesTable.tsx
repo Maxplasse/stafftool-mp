@@ -134,7 +134,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
           start_date,
           total_budget,
           consultant_cost,
-          mission_status:status,
+          status,
           client:clients (
             name
           ),
@@ -202,7 +202,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         .select(`
           id,
           label,
-          mission_status:status,
+          status,
           mission_consultants (
             id,
             consultant:profiles (
@@ -234,7 +234,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
       // Filter for missions with pipeline status or at least one pipeline consultant
       const filteredMissions = allMissionsData?.filter(mission => {
         // Check if mission has pipeline status or has at least one consultant with pipeline status
-        return mission.mission_status === 'pipeline' || 
+        return mission.status === 'pipeline' || 
                mission.mission_consultants.some(mc => mc.consultant_status === 'pipeline');
       });
       
