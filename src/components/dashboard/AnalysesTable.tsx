@@ -150,8 +150,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         `)
         .gte('start_date', `${selectedYear}-01-01`)
         .lt('start_date', `${selectedYear + 1}-01-01`)
-        .ilike('label', `%${searchQuery}%`)
-        .in('status', ['signed', 'completed', 'Terminé', 'terminé']);
+        .ilike('label', `%${searchQuery}%`);
 
       const { data, error } = await query.order('label') as { data: any[] | null; error: any };
 
