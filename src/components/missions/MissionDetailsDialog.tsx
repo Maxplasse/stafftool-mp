@@ -3413,7 +3413,7 @@ export function MissionDetailsDialog({
   }
 
   // New type for resource types
-  const resourceTypes = ['Propale', 'Kick-off', 'REX', 'Autres', 'Document final'] as const;
+  const resourceTypes = ['Propale', 'Feedback client', 'Kick-off', 'REX', 'Autres', 'Document final'] as const;
   type ResourceType = typeof resourceTypes[number];
 
   // 1. Ajouter le composant RessourcesBloc
