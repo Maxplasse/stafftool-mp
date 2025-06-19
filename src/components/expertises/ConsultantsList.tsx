@@ -16,7 +16,7 @@ const highlightMatch = (text: string, query: string) => {
     <>
       {parts.map((part, i) =>
         part.toLowerCase() === query.toLowerCase() ? (
-          <strong key={i}>{part}</strong>
+          <strong key={i} className="bg-purple-200 text-[rgb(47,42,137)] rounded-sm px-0.2">{part}</strong>
         ) : (
           part
         )
@@ -373,67 +373,73 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
     return [...new Set(matchingResourceReferentIds)];
   }, [searchLower, resources]);
 
-  const filteredConsultants = useMemo(() => {
+  const consultantsForDisplay = useMemo(() => {
     const activeConsultants = consultants.filter(c => 
         !c.departure_date || new Date(c.departure_date) >= new Date()
     );
 
     if (!searchQuery) {
-      return activeConsultants;
+      return activeConsultants.map(c => ({ consultant: c, context: null }));
     }
     
     const searchLower = searchQuery.toLowerCase();
 
-    // Check if the search term matches any known expertise.
     const isExpertiseQuery = expertisesList.some(e => 
       (e.pole || '').toLowerCase().includes(searchLower) ||
       (e.category || '').toLowerCase().includes(searchLower) ||
       (e.subcategory || '').toLowerCase().includes(searchLower)
     );
 
-    return activeConsultants.filter(consultant => {
-      // If the query is identified as an expertise search, ONLY check expertises with a high grade.
+    const results = activeConsultants.map(consultant => {
       if (isExpertiseQuery) {
-        if (!consultant.expertises?.expertises) return false;
-        
-        return consultant.expertises.expertises.some(exp => {
+        const hasMatchingExpertise = consultant.expertises?.expertises?.some(exp => {
           if (exp.grade < 3) return false;
-          
           const details = getExpertiseDetails(exp.id);
           if (!details) return false;
-          
-          const nameMatch = exp.name?.toLowerCase().includes(searchLower);
-          const detailsMatch = details.pole?.toLowerCase().includes(searchLower) ||
-                               details.category?.toLowerCase().includes(searchLower) ||
-                               details.subcategory?.toLowerCase().includes(searchLower);
-
-          return nameMatch || detailsMatch;
+          return (
+            details.pole?.toLowerCase().includes(searchLower) ||
+            details.category?.toLowerCase().includes(searchLower) ||
+            details.subcategory?.toLowerCase().includes(searchLower) ||
+            exp.name.toLowerCase().includes(searchLower)
+          );
         });
-      }
+        if (hasMatchingExpertise) {
+          return { consultant, context: null };
+        }
+      } else {
+        if (consultant.full_name.toLowerCase().includes(searchLower)) {
+          return { consultant, context: null };
+        }
 
-      // Otherwise, perform the general search (name, mission, resource)
-      // Check name
-      if (consultant.full_name.toLowerCase().includes(searchLower)) {
-        return true;
-      }
+        const consultantMissions = missions.filter(m => m.consultant_ids.includes(consultant.id));
+        const matchingMission = consultantMissions.find(m => 
+          m.label.toLowerCase().includes(searchLower) ||
+          (m.clients && m.clients.name.toLowerCase().includes(searchLower))
+        );
 
-      // Then check missions
-      const consultantMissions = missions.filter(m => m.consultant_ids.includes(consultant.id));
-      if (consultantMissions.some(m => 
-        m.label.toLowerCase().includes(searchLower) ||
-        (m.clients && m.clients.name.toLowerCase().includes(searchLower))
-      )) {
-        return true;
-      }
+        if (matchingMission) {
+          const context = (matchingMission.clients && matchingMission.clients.name.toLowerCase().includes(searchLower))
+            ? matchingMission.clients.name
+            : matchingMission.label;
+          return { consultant, context };
+        }
 
-      // Check if consultant is a referent for a searched resource
-      if (uniqueReferentIds.includes(consultant.id)) {
-        return true;
+        if (uniqueReferentIds.includes(consultant.id)) {
+            const matchingResource = resources.find(r => 
+                (r.title?.toLowerCase().includes(searchLower) || r.description?.toLowerCase().includes(searchLower)) &&
+                r.referents.includes(consultant.id)
+            );
+            if(matchingResource) {
+                return { consultant, context: matchingResource.title };
+            }
+        }
       }
-
-      return false;
+      return null;
     });
-  }, [consultants, missions, searchQuery, uniqueReferentIds, expertisesList]);
+
+    return results.filter(c => c !== null) as { consultant: Consultant, context: string | null }[];
+
+  }, [consultants, missions, searchQuery, uniqueReferentIds, expertisesList, resources]);
 
   const getTopExpertises = (consultantExpertises: ConsultantExpertises, searchQuery: string, consultantId?: string) => {
     if (!consultantExpertises?.expertises) return [];
@@ -484,7 +490,7 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
         <div>Chargement...</div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mx-6">
-          {filteredConsultants.map((consultant) => (
+          {consultantsForDisplay.map(({ consultant, context }) => (
             <div
               key={consultant.id}
               onClick={() => onProfileSelect(consultant)}
@@ -519,7 +525,14 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
                         {consultant.team && (
                           <div>
                             <p className="text-sm font-medium text-muted-foreground">Team</p>
-                            <p className="capitalize">{consultant.team}</p>
+                            <div className="flex justify-between items-center">
+                              <p className="capitalize">{consultant.team}</p>
+                              {context && (
+                                <Badge variant="outline" className="font-normal truncate max-w-[50%]">
+                                  {highlightMatch(context, searchQuery)}
+                                </Badge>
+                              )}
+                            </div>
                           </div>
                         )}
                       </div>
@@ -578,7 +591,8 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
                                     "max-w-full whitespace-nowrap font-normal",
                                     isTopGrade 
                                       ? getCategoryColor(details.category) 
-                                      : "bg-gray-100 text-gray-800 border-gray-200"
+                                      : "bg-gray-100 text-gray-800 border-gray-200",
+                                    isTopGrade && "border-[rgb(47,42,137)] border"
                                   )}
                                   style={{ cursor: 'pointer' }}
                                   onClick={(e) => {
@@ -613,7 +627,7 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
             </div>
           ))}
           
-          {filteredConsultants.length === 0 && (
+          {consultantsForDisplay.length === 0 && (
             <div className="col-span-full text-center text-sm text-muted-foreground py-4">
               Aucun consultant trouvé
             </div>
