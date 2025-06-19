@@ -4279,98 +4279,100 @@ export function MissionDetailsDialog({
                 {/* Bloc Ressources */}
                 <RessourcesBloc missionId={mission.id} currentUserId={userProfile?.id} users={users} />
                 {/* Encart REX existant (à garder sous le bloc ressources) */}
-                <div className="space-y-6 p-4 mb-16">
-                  <div className="border rounded-lg p-4 space-y-4">
-                    <h3 className="text-lg font-medium">Générateur de REX <span className="text-xs text-yellow-600 font-semibold ml-2">(Work In Progress)</span></h3>
-                    
-                    <div className="space-y-4">
-                      {/* Zone pour télécharger des pièces jointes */}
-                      <div className="space-y-2">
-                        <Label className="text-sm font-medium">Pièces jointes</Label>
-                        <div className="border-2 border-dashed rounded-lg p-4 text-center">
-                          <input
-                            type="file"
-                            multiple
-                            onChange={handleRexFileSelect}
-                            className="hidden"
-                            ref={rexFileInputRef}
-                          />
-                          <Button 
-                            type="button" 
-                            variant="outline" 
-                            onClick={() => rexFileInputRef.current?.click()}
-                            className="mb-2"
-                          >
-                            <Paperclip className="h-4 w-4 mr-2" />
-                            Ajouter des fichiers
-                          </Button>
-                          <p className="text-xs text-muted-foreground">
-                            Ajoutez des documents pertinents pour enrichir la synthèse (présentations, documents, captures d'écran)
-                          </p>
-                          
-                          {/* Liste des fichiers sélectionnés */}
-                          {rexFiles.length > 0 && (
-                            <div className="mt-4 space-y-2">
-                              {rexFiles.map(file => (
-                                <div key={file.id} className="flex items-center justify-between bg-muted/50 rounded p-2 text-sm">
-                                  <div className="flex items-center">
-                                    <FileIcon className="h-4 w-4 mr-2 text-muted-foreground" />
-                                    <span className="truncate max-w-[200px]">{file.file.name}</span>
+                {false && (
+                  <div className="space-y-6 p-4 mb-16">
+                    <div className="border rounded-lg p-4 space-y-4">
+                      <h3 className="text-lg font-medium">Générateur de REX <span className="text-xs text-yellow-600 font-semibold ml-2">(Work In Progress)</span></h3>
+                      
+                      <div className="space-y-4">
+                        {/* Zone pour télécharger des pièces jointes */}
+                        <div className="space-y-2">
+                          <Label className="text-sm font-medium">Pièces jointes</Label>
+                          <div className="border-2 border-dashed rounded-lg p-4 text-center">
+                            <input
+                              type="file"
+                              multiple
+                              onChange={handleRexFileSelect}
+                              className="hidden"
+                              ref={rexFileInputRef}
+                            />
+                            <Button 
+                              type="button" 
+                              variant="outline" 
+                              onClick={() => rexFileInputRef.current?.click()}
+                              className="mb-2"
+                            >
+                              <Paperclip className="h-4 w-4 mr-2" />
+                              Ajouter des fichiers
+                            </Button>
+                            <p className="text-xs text-muted-foreground">
+                              Ajoutez des documents pertinents pour enrichir la synthèse (présentations, documents, captures d'écran)
+                            </p>
+                            
+                            {/* Liste des fichiers sélectionnés */}
+                            {rexFiles.length > 0 && (
+                              <div className="mt-4 space-y-2">
+                                {rexFiles.map(file => (
+                                  <div key={file.id} className="flex items-center justify-between bg-muted/50 rounded p-2 text-sm">
+                                    <div className="flex items-center">
+                                      <FileIcon className="h-4 w-4 mr-2 text-muted-foreground" />
+                                      <span className="truncate max-w-[200px]">{file.file.name}</span>
+                                    </div>
+                                    <Button 
+                                      variant="ghost" 
+                                      size="icon" 
+                                      onClick={() => handleRexFileRemove(file.id)} 
+                                      className="h-6 w-6"
+                                    >
+                                      <X className="h-4 w-4 text-muted-foreground" />
+                                    </Button>
                                   </div>
-                                  <Button 
-                                    variant="ghost" 
-                                    size="icon" 
-                                    onClick={() => handleRexFileRemove(file.id)} 
-                                    className="h-6 w-6"
-                                  >
-                                    <X className="h-4 w-4 text-muted-foreground" />
-                                  </Button>
-                                </div>
-                              ))}
-                            </div>
-                          )}
+                                ))}
+                              </div>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                      
-                      {/* Zone pour le contexte additionnel */}
-                      <div className="space-y-2">
-                        <Label className="text-sm font-medium">Informations supplémentaires sur la mission</Label>
-                        <Textarea 
-                          placeholder="Ajoutez un contexte, des détails ou des précisions sur la mission qui aideront à générer une meilleure synthèse..." 
-                          className="min-h-[100px]"
-                          value={additionalContext}
-                          onChange={(e) => setAdditionalContext(e.target.value)}
-                        />
-                        <p className="text-xs text-muted-foreground">
-                          Décrivez les objectifs, les réalisations, les défis rencontrés et toute autre information pertinente.
-                        </p>
-                      </div>
-                      
-                      
-                      {/* Bouton pour générer la synthèse */}
-                      <Button 
-                        onClick={handleSendToLlm} 
-                        disabled={true}
-                        className="w-full"
-                      >
-                        {isLlmLoading ? (
-                          <>
-                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                            Génération en cours...
-                          </>
-                        ) : (
-                          <>
-                            <MessageSquare className="h-4 w-4 mr-2" />
-                            Générer une synthèse
-                          </>
-                        )}
-                      </Button>
-                      
-                      {/* Chat messages display area */}
+                        
+                        {/* Zone pour le contexte additionnel */}
+                        <div className="space-y-2">
+                          <Label className="text-sm font-medium">Informations supplémentaires sur la mission</Label>
+                          <Textarea 
+                            placeholder="Ajoutez un contexte, des détails ou des précisions sur la mission qui aideront à générer une meilleure synthèse..." 
+                            className="min-h-[100px]"
+                            value={additionalContext}
+                            onChange={(e) => setAdditionalContext(e.target.value)}
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            Décrivez les objectifs, les réalisations, les défis rencontrés et toute autre information pertinente.
+                          </p>
+                        </div>
+                        
+                        
+                        {/* Bouton pour générer la synthèse */}
+                        <Button 
+                          onClick={handleSendToLlm} 
+                          disabled={true}
+                          className="w-full"
+                        >
+                          {isLlmLoading ? (
+                            <>
+                              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                              Génération en cours...
+                            </>
+                          ) : (
+                            <>
+                              <MessageSquare className="h-4 w-4 mr-2" />
+                              Générer une synthèse
+                            </>
+                          )}
+                        </Button>
+                        
+                        {/* Chat messages display area */}
 
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
               </ScrollArea>
             </TabsContent>
           </Tabs>
