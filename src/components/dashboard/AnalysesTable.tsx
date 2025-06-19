@@ -138,8 +138,8 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
           client:clients (
             name
           ),
-          mission_consultants!inner (
-            consultant:profiles!inner (
+          mission_consultants (
+            consultant:profiles (
               id,
               team,
               cjm
@@ -153,18 +153,20 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         .ilike('label', `%${searchQuery}%`)
         .in('status', ['signed', 'completed', 'Terminé', 'terminé']);
 
-      if (selectedTeam && selectedTeamName) {
-        query = query.eq('mission_consultants.consultant.team', selectedTeamName);
-      }
-
-      const { data, error } = await query.order('label') as { data: Mission[] | null; error: any };
+      const { data, error } = await query.order('label') as { data: any[] | null; error: any };
 
       if (error) throw error;
 
+      let missionsData = data?.filter(m => m.mission_consultants.length > 0);
+      // JS filtering for team
+      if (selectedTeam && selectedTeamName) {
+          missionsData = missionsData?.filter(m => m.mission_consultants.some((mc: any) => mc.consultant && mc.consultant.team === selectedTeamName));
+      }
+
       // Filter and transform missions
-      return data?.map(mission => {
+      return missionsData?.map(mission => {
         // Calculate total days and cost for each consultant
-        const consultantCosts = mission.mission_consultants.map(mc => {
+        const consultantCosts = mission.mission_consultants.map((mc:any) => {
           const monthlyDays = mc.monthly_days || [];
           const totalDays = monthlyDays.reduce((sum, md) => sum + (md.days || 0), 0);
           return {
