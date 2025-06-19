@@ -134,7 +134,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
           start_date,
           total_budget,
           consultant_cost,
-          status,
+          mission_status:status,
           client:clients (
             name
           ),
@@ -145,7 +145,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
               cjm
             ),
             monthly_days,
-            status
+            consultant_status:status
           )
         `)
         .gte('start_date', `${selectedYear}-01-01`)
@@ -200,7 +200,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         .select(`
           id,
           label,
-          status,
+          mission_status:status,
           mission_consultants (
             id,
             consultant:profiles (
@@ -209,7 +209,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
               cjm
             ),
             monthly_days,
-            status
+            consultant_status:status
           )
         `)
         .gte('start_date', `${selectedYear}-01-01`)
@@ -232,8 +232,8 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
       // Filter for missions with pipeline status or at least one pipeline consultant
       const filteredMissions = allMissionsData?.filter(mission => {
         // Check if mission has pipeline status or has at least one consultant with pipeline status
-        return mission.status === 'pipeline' || 
-               mission.mission_consultants.some(mc => mc.status === 'pipeline');
+        return mission.mission_status === 'pipeline' || 
+               mission.mission_consultants.some(mc => mc.consultant_status === 'pipeline');
       });
       
       // Transform data to match the expected format for the Pipe table
@@ -246,12 +246,12 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         }
         
         // Count pipeline consultants for logging
-        const pipelineConsultantsCount = mission.mission_consultants.filter(mc => mc.status === 'pipeline').length;
+        const pipelineConsultantsCount = mission.mission_consultants.filter(mc => mc.consultant_status === 'pipeline').length;
         
         // Sum up monetary values (tjm * days) for each month from all consultants with pipeline status
         mission.mission_consultants.forEach(mc => {
           // Only process consultants with pipeline status
-          if (mc.status === 'pipeline') {
+          if (mc.consultant_status === 'pipeline') {
             
             // Process monthly days entries
             (mc.monthly_days || []).forEach(md => {
@@ -467,7 +467,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
               full_name
             ),
             monthly_days,
-            status
+            consultant_status:status
           )
         `)
         .gte('start_date', `${selectedYear}-01-01`)
@@ -559,7 +559,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         // Now process mission_consultants for planned days
         mission.mission_consultants.forEach(mc => {
           // Skip pipeline mission consultants - they should not be included in the actual budget
-          if (mc.status === 'pipeline') {
+          if (mc.consultant_status === 'pipeline') {
             return;
           }
           
@@ -668,7 +668,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
               cjm
             ),
             monthly_days,
-            status
+            consultant_status:status
           )
         `)
         .eq('id', missionId)
@@ -755,7 +755,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
       // Process consultant data
       const consultantData = missionData.mission_consultants
         // Filter out pipeline consultants 
-        .filter((mc: any) => mc.status !== 'pipeline')
+        .filter((mc: any) => mc.consultant_status !== 'pipeline')
         .map((mc: any) => {
           const consultant = mc.consultant;
           const monthlyDays = mc.monthly_days || [];
