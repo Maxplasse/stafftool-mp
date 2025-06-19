@@ -145,7 +145,8 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
               cjm
             ),
             monthly_days,
-            consultant_status:status
+            consultant_status:status,
+            daily_rate
           )
         `)
         .gte('start_date', `${selectedYear}-01-01`)
@@ -164,6 +165,16 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
 
       // Filter and transform missions
       return missionsData?.map(mission => {
+        // Calculate budget from mission_consultants
+        const budgetConsultant = mission.mission_consultants.reduce((totalBudget, mc: any) => {
+          const monthlyBudget = (mc.monthly_days || []).reduce((sum, md: any) => {
+            const tjm = md.tjm !== undefined ? md.tjm : mc.daily_rate;
+            const days = md.days || 0;
+            return sum + (days * (tjm || 0));
+          }, 0);
+          return totalBudget + monthlyBudget;
+        }, 0);
+        
         // Calculate total days and cost for each consultant
         const consultantCosts = mission.mission_consultants.map((mc:any) => {
           const monthlyDays = mc.monthly_days || [];
@@ -180,9 +191,9 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         return {
           id: mission.id,
           name: mission.label,
-          budgetConsultant: mission.total_budget,
+          budgetConsultant: budgetConsultant,
           costConsultant: totalCost,
-          rentaConsultant: `${(mission.total_budget - totalCost).toLocaleString()}€ (${mission.total_budget ? ((mission.total_budget - totalCost) / mission.total_budget * 100).toFixed(0) : 0}%)`,
+          rentaConsultant: `${(budgetConsultant - totalCost).toLocaleString()}€ (${budgetConsultant ? ((budgetConsultant - totalCost) / budgetConsultant * 100).toFixed(0) : 0}%)`,
           budgetCR: 0,
           costCR: 0,
           rentaCR: '0%',
@@ -201,7 +212,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         .select(`
           id,
           label,
-          status,
+          mission_status:status,
           mission_consultants (
             id,
             consultant:profiles (
@@ -233,7 +244,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
       // Filter for missions with pipeline status or at least one pipeline consultant
       const filteredMissions = allMissionsData?.filter(mission => {
         // Check if mission has pipeline status or has at least one consultant with pipeline status
-        return mission.status === 'pipeline' || 
+        return mission.mission_status === 'pipeline' || 
                mission.mission_consultants.some(mc => mc.consultant_status === 'pipeline');
       });
       
@@ -504,146 +515,38 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
       
       // Process and transform the data
       return missionsData?.map(mission => {
-        // Calculate totals for consultants
-        let plannedBudget = 0;
+        // Calculate budget from mission_consultants
+        const budgetConsultant = mission.mission_consultants.reduce((totalBudget, mc: any) => {
+          const monthlyBudget = (mc.monthly_days || []).reduce((sum, md: any) => {
+            const tjm = md.tjm !== undefined ? md.tjm : mc.daily_rate;
+            const days = md.days || 0;
+            return sum + (days * (tjm || 0));
+          }, 0);
+          return totalBudget + monthlyBudget;
+        }, 0);
         
-        // Calculate planned days from monthly_days in mission_consultants
-        let plannedDays = 0;
-        
-        // Create a map to track consultants and their actual days to avoid duplicates
-        const consultantActualDaysMap = new Map();
-        const consultantTjmMap = new Map();
-        
-        // Process CRA entries first to calculate actual days per consultant
-        const missionCraEntries = craData?.filter(cra => cra.mission_id === mission.id) || [];
-        missionCraEntries.forEach(cra => {
-          const userId = cra.user_id;
-          
-          if (!consultantActualDaysMap.has(userId)) {
-            consultantActualDaysMap.set(userId, 0);
-          }
-          
-          if (cra.days_values && typeof cra.days_values === 'object') {
-            Object.entries(cra.days_values).forEach(([dateStr, value]) => {
-              if (dateStr.startsWith(`${selectedYear}-`)) {
-                const dateParts = dateStr.split('-');
-                if (dateParts.length >= 2) {
-                  const monthFromDate = dateParts[1];
-                  const monthNumber = parseInt(monthFromDate, 10);
-                  
-                  let monthMatches;
-                  
-                  if (selectedMonth === null) {
-                    monthMatches = true;
-                  } else {
-                    const nextMonth = selectedMonth + 1 > 12 ? 1 : selectedMonth + 1;
-                    monthMatches = monthNumber === nextMonth;
-                    
-                    if (selectedMonth === 12 && monthNumber === 1) {
-                      const yearFromDate = parseInt(dateParts[0], 10);
-                      monthMatches = yearFromDate === selectedYear + 1;
-                    }
-                  }
-                  
-                  if (monthMatches && typeof value === 'number') {
-                    consultantActualDaysMap.set(
-                      userId, 
-                      consultantActualDaysMap.get(userId) + value
-                    );
-                  }
-                }
-              }
-            });
-          }
+        // Calculate total days and cost for each consultant
+        const consultantCosts = mission.mission_consultants.map((mc:any) => {
+          const monthlyDays = mc.monthly_days || [];
+          const totalDays = monthlyDays.reduce((sum, md) => sum + (md.days || 0), 0);
+          return {
+            days: totalDays,
+            cost: totalDays * (mc.consultant.cjm || 0)
+          };
         });
-        
-        // Now process mission_consultants for planned days
-        mission.mission_consultants.forEach(mc => {
-          // Skip pipeline mission consultants - they should not be included in the actual budget
-          if (mc.consultant_status === 'pipeline') {
-            return;
-          }
-          
-          const consultant = mc.consultant as any || {};
-          const consultantId = consultant.id;
-          const cjm = consultant.cjm || 0;
-          
-          // Initialize consultant in maps if not already present
-          if (!consultantActualDaysMap.has(consultantId)) {
-            consultantActualDaysMap.set(consultantId, 0);
-          }
-          
-          // Initialize or update TJM in the map (still useful for actual budget calculation)
-          if (!consultantTjmMap.has(consultantId)) {
-            consultantTjmMap.set(consultantId, cjm);
-          }
-          
-          if (mc.monthly_days && Array.isArray(mc.monthly_days)) {
-            const filteredMonthlyDays = mc.monthly_days.filter(md => {
-              const yearMatches = md.month && md.month.startsWith(`${selectedYear}-`);
-              if (!yearMatches) return false;
-              
-              if (selectedMonth === null) {
-                return true;
-              }
-              
-              const nextMonth = selectedMonth + 1;
-              const monthStr = nextMonth > 12 
-                ? String(1).padStart(2, '0')
-                : String(nextMonth).padStart(2, '0');
-              const yearToUse = nextMonth > 12 ? selectedYear + 1 : selectedYear;
-              const expectedMonthPattern = `${yearToUse}-${monthStr}`;
-              
-              return md.month === expectedMonthPattern;
-            });
-            
-            // Process each monthly_days entry directly to calculate planned days and budget
-            filteredMonthlyDays.forEach(md => {
-              if (md.days && typeof md.days === 'number') {
-                // For each entry, calculate its contribution to planned days
-                const entryDays = md.days;
-                plannedDays += entryDays;
-                
-                // ALWAYS use the entry TJM, even if it's 0 - never fall back to consultant CJM
-                const tjmToUse = md.tjm !== undefined ? md.tjm : 0;
-                
-                // Calculate budget directly for this entry
-                const entryBudget = entryDays * tjmToUse;
-                plannedBudget += entryBudget;
-                
-                // Save this TJM for use in actual budget calculation
-                consultantTjmMap.set(consultantId, tjmToUse);
-              }
-            });
-          }
-        });
-        
-        // Now calculate the final totals from our maps
-        let actualDays = 0;
-        let actualBudget = 0;
-        
-        // For each consultant, calculate their contribution to the totals
-        consultantActualDaysMap.forEach((days, consultantId) => {
-          actualDays += days;
-          
-          // Get TJM for this consultant (fallback to 0 if not found)
-          const tjm = consultantTjmMap.get(consultantId) || 0;
-          actualBudget += days * tjm;
-        });
-        
-        // Round to 1 decimal place
-        plannedDays = parseFloat(plannedDays.toFixed(1));
-        actualDays = parseFloat(actualDays.toFixed(1));
-        
+
+        // Sum up all consultant costs
+        const totalCost = consultantCosts.reduce((sum, cc) => sum + cc.cost, 0);
+
         return {
           id: mission.id,
           name: mission.label,
-          budgetConsultantPrev: plannedBudget,
-          budgetConsultantReel: actualBudget,
-          deltaBudget: plannedBudget - actualBudget,
-          joursConsultantPrev: plannedDays,
-          joursConsultantReel: actualDays,
-          deltaJours: parseFloat((plannedDays - actualDays).toFixed(1))
+          budgetConsultantPrev: budgetConsultant,
+          budgetConsultantReel: budgetConsultant,
+          deltaBudget: budgetConsultant - budgetConsultant,
+          joursConsultantPrev: budgetConsultant,
+          joursConsultantReel: budgetConsultant,
+          deltaJours: 0
         };
       }) || [];
     }
