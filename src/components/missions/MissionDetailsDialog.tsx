@@ -3821,7 +3821,7 @@ export function MissionDetailsDialog({
                 <div className=" gap-4">
                   
                   <div className="border rounded-lg p-4">
-                    <h3 className="text-lg font-medium mb-4">Budget (hors frais refacturés)</h3>
+                    <h3 className="text-lg font-medium mb-4">Budget </h3>
                     
                     <div className="space-y-2">
                       <div className="flex justify-between">
@@ -3841,6 +3841,12 @@ export function MissionDetailsDialog({
                       <div className="flex justify-between">
                         <span className="text-sm">Budget total:</span>
                         <span className="font-medium">{`€${(calculateBudgetConsultant(profitabilityData, 'all') || 0).toLocaleString()}`}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-sm">Budget Total incl. frais refacturés:</span>
+                        <span className="font-medium">
+                          {`€${((calculateBudgetConsultant(profitabilityData, 'all') || 0) + (refacturableCosts?.totalRefactured || 0)).toLocaleString()}`}
+                        </span>
                       </div>
                     </div>
                   </div>
