@@ -132,8 +132,9 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
           id,
           label,
           start_date,
-          total_budget,
+          total_budget::numeric,
           consultant_cost,
+          status,
           client:clients (
             name
           ),
@@ -151,6 +152,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         .lt('start_date', `${selectedYear + 1}-01-01`)
         .ilike('label', `%${searchQuery}%`)
         .eq(selectedTeam ? 'mission_consultants.consultant.team' : '', selectedTeamName || '')
+        .in('status', ['signed', 'completed', 'Terminé', 'terminé'])
         .order('label') as { data: Mission[] | null; error: any };
 
       if (error) throw error;
@@ -499,7 +501,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
           id,
           label,
           start_date,
-          total_budget,
+          total_budget::numeric,
           consultant_cost,
           client:clients (
             name

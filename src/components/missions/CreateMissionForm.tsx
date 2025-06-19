@@ -299,6 +299,8 @@ export function CreateMissionForm({ onSuccess, onClose, mission, open }: Props) 
         consultant_days: {},
         consultant_tjm: {},
       });
+      setStep(1);
+      setConsultantExpertises({});
       form.clearErrors();
     }
   }, [open, mission, form]);
