@@ -126,7 +126,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
   const { data: missions } = useQuery({
     queryKey: ["missions-analyses", selectedYear, selectedMonth, selectedTeam, searchQuery],
     queryFn: async () => {
-      const { data, error } = await supabase
+      let query = supabase
         .from('missions')
         .select(`
           id,
@@ -151,9 +151,13 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         .gte('start_date', `${selectedYear}-01-01`)
         .lt('start_date', `${selectedYear + 1}-01-01`)
         .ilike('label', `%${searchQuery}%`)
-        .eq(selectedTeam ? 'mission_consultants.consultant.team' : '', selectedTeamName || '')
-        .in('status', ['signed', 'completed', 'Terminé', 'terminé'])
-        .order('label') as { data: Mission[] | null; error: any };
+        .in('status', ['signed', 'completed', 'Terminé', 'terminé']);
+
+      if (selectedTeam && selectedTeamName) {
+        query = query.eq('mission_consultants.consultant.team', selectedTeamName);
+      }
+
+      const { data, error } = await query.order('label') as { data: Mission[] | null; error: any };
 
       if (error) throw error;
 
@@ -450,7 +454,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
           id,
           label,
           start_date,
-          total_budget::numeric,
+          total_budget,
           consultant_cost,
           client:clients (
             name
@@ -468,11 +472,13 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         `)
         .gte('start_date', `${selectedYear}-01-01`)
         .lt('start_date', `${selectedYear + 1}-01-01`)
-        .ilike('label', `%${searchQuery}%`)
-        .eq(selectedTeam ? 'mission_consultants.consultant.team' : '', selectedTeamName || '')
-        .order('label');
+        .ilike('label', `%${searchQuery}%`);
+
+      if (selectedTeam && selectedTeamName) {
+        missionsQuery = missionsQuery.eq('mission_consultants.consultant.team', selectedTeamName);
+      }
       
-      const { data: missionsData, error: missionsError } = await missionsQuery;
+      const { data: missionsData, error: missionsError } = await missionsQuery.order('label');
       
       if (missionsError) {
         throw missionsError;
