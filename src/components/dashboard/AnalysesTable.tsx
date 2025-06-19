@@ -132,7 +132,7 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
           id,
           label,
           start_date,
-          total_budget::numeric,
+          total_budget,
           consultant_cost,
           status,
           client:clients (
