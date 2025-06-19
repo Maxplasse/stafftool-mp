@@ -7,77 +7,113 @@ interface Mission {
   id: string;
   label: string;
   client: string;
-  expertises: string[];
+  expertises: {
+    id: string;
+    subcategory: string;
+  }[];
 }
 
-const EXPERTISES = [
-  "Product Management",
-  "Product Build",
-  "Discovery",
-  "UX Design"
-];
+interface Expertise {
+    id: string;
+    subcategory: string;
+}
 
-export function MissionsList({ searchQuery }: { searchQuery: string }) {
+interface MissionsListProps {
+  searchQuery: string;
+  onMissionSelect: (mission: Mission) => void;
+}
+
+export function MissionsList({ searchQuery, onMissionSelect }: MissionsListProps) {
   const [missions, setMissions] = useState<Mission[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const fetchMissions = async () => {
+    const fetchMissionsAndExpertises = async () => {
+      setLoading(true);
+      setError(null);
       try {
-        const { data: missionsData, error: missionsError } = await supabase
-          .from('missions')
-          .select(`
-            id,
-            label,
-            clients (
-              name
-            )
-          `);
+        const [
+          { data: missionsData, error: missionsError },
+          { data: missionExpertisesData, error: missionExpertisesError },
+          { data: expertisesData, error: expertisesError }
+        ] = await Promise.all([
+          supabase.from('missions').select('id, label, clients (name)'),
+          supabase.from('mission_expertises').select('mission_id, expertise_id'),
+          supabase.from('expertises').select('id, subcategory')
+        ]);
 
-        if (missionsError) {
-          console.error('Missions error:', missionsError);
-          setError(missionsError.message);
-          return;
+        if (missionsError) throw missionsError;
+        if (missionExpertisesError) throw missionExpertisesError;
+        if (expertisesError) throw expertisesError;
+
+        if (!missionsData || !missionExpertisesData || !expertisesData) {
+            setMissions([]);
+            setLoading(false);
+            return;
         }
 
-        const missionsWithExpertises = missionsData.map(mission => ({
-          id: mission.id,
-          label: mission.label,
-          client: mission.clients?.[0]?.name || '',
-          // Randomly assign 1-3 expertises
-          expertises: EXPERTISES
-            .sort(() => 0.5 - Math.random())
-            .slice(0, Math.floor(Math.random() * 3) + 1)
-        }));
+        const expertisesMap = new Map<string, Expertise>(
+          expertisesData.map(e => [e.id, e])
+        );
 
-        setMissions(missionsWithExpertises);
-      } catch (err) {
-        console.error('Error:', err);
-        setError('Failed to fetch missions');
+        const missionsWithExpertisesMap = new Map<string, Mission>();
+
+        missionsData.forEach((mission: any) => {
+            missionsWithExpertisesMap.set(mission.id, {
+                id: mission.id,
+                label: mission.label,
+                client: mission.clients?.name || 'Client non spécifié',
+                expertises: []
+            });
+        });
+
+        missionExpertisesData.forEach((link: any) => {
+            const mission = missionsWithExpertisesMap.get(link.mission_id);
+            const expertise = expertisesMap.get(link.expertise_id);
+
+            if (mission && expertise) {
+                mission.expertises.push(expertise);
+            }
+        });
+        
+        const finalMissions = Array.from(missionsWithExpertisesMap.values());
+        setMissions(finalMissions);
+
+      } catch (err: any) {
+        console.error("Failed to fetch missions:", err);
+        setError(err.message);
       } finally {
         setLoading(false);
       }
     };
 
-    fetchMissions();
+    fetchMissionsAndExpertises();
   }, []);
 
+  if (loading) return <div>Chargement des missions...</div>;
   if (error) return <div>Error: {error}</div>;
-  if (missions.length === 0) return <div>No missions found</div>;
+  if (missions.length === 0) return <div>Aucune mission trouvée</div>;
 
   const filteredMissions = missions.filter(mission =>
     mission.label.toLowerCase().includes(searchQuery.toLowerCase()) ||
     mission.client.toLowerCase().includes(searchQuery.toLowerCase()) ||
     mission.expertises.some(exp => 
-      exp.toLowerCase().includes(searchQuery.toLowerCase())
+      exp.subcategory.toLowerCase().includes(searchQuery.toLowerCase())
     )
   );
+
+  if (filteredMissions.length === 0) return <div>Aucune mission ne correspond à votre recherche.</div>;
+
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mt-6">
       {filteredMissions.map(mission => (
-        <Card key={mission.id}>
+        <Card 
+          key={mission.id}
+          className="cursor-pointer hover:shadow-lg transition-shadow duration-200"
+          onClick={() => onMissionSelect(mission)}
+        >
           <CardContent className="pt-6">
             <div className="space-y-4">
               <div>
@@ -90,11 +126,11 @@ export function MissionsList({ searchQuery }: { searchQuery: string }) {
                 <div className="flex flex-wrap gap-2">
                   {mission.expertises.map(expertise => (
                     <Badge 
-                      key={expertise}
+                      key={expertise.id}
                       variant="default"
                       className="bg-primary/10 text-primary hover:bg-primary/20"
                     >
-                      {expertise}
+                      {expertise.subcategory}
                     </Badge>
                   ))}
                 </div>

@@ -35,6 +35,20 @@ interface Expertise {
   subcategory: string;
 }
 
+interface Mission {
+  id: string;
+  label: string;
+  client_id: string;
+  consultant_ids: string[];
+  clients: { name: string };
+}
+
+interface Resource {
+  title: string;
+  description: string;
+  referents: string[];
+}
+
 interface ConsultantsListProps {
   searchQuery: string;
   onProfileSelect: (profile: any) => void;
@@ -59,6 +73,8 @@ const getRandomColor = () => {
 export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsListProps) {
   const [consultants, setConsultants] = useState<Consultant[]>([]);
   const [expertisesList, setExpertisesList] = useState<Expertise[]>([]);
+  const [missions, setMissions] = useState<Mission[]>([]);
+  const [resources, setResources] = useState<Resource[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -99,6 +115,37 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
           setError(profilesError.message);
           return;
         }
+
+        const { data: missionsData, error: missionsError } = await supabase
+          .from('missions')
+          .select(`
+            id,
+            label,
+            client_id,
+            clients ( name ),
+            mission_consultants ( consultant_id )
+          `);
+
+        if (missionsError) {
+          setError(missionsError.message);
+          return;
+        }
+
+        const formattedMissions = missionsData.map(m => ({
+          ...m,
+          consultant_ids: m.mission_consultants.map((mc: any) => mc.consultant_id)
+        }));
+        setMissions(formattedMissions as any);
+
+        const { data: resourcesData, error: resourcesError } = await supabase
+          .from('ressources')
+          .select('title, description, referents');
+
+        if (resourcesError) {
+          setError(resourcesError.message);
+          return;
+        }
+        setResources(resourcesData || []);
 
         // DIAGNOSTIC: Compare expertises structure between teams
         console.log('=== TEAM EXPERTISE COMPARISON FOR DEBUGGING ===');
@@ -294,6 +341,20 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
     return expertisesList.find(exp => exp.id === expertiseId);
   };
 
+  const searchLower = searchQuery.toLowerCase();
+
+  const uniqueReferentIds = useMemo(() => {
+    if (!searchLower) return [];
+    const matchingResourceReferentIds = resources
+      .filter(resource =>
+        (resource.title?.toLowerCase().includes(searchLower) ||
+         resource.description?.toLowerCase().includes(searchLower)) &&
+         resource.referents
+      )
+      .flatMap(resource => resource.referents);
+    return [...new Set(matchingResourceReferentIds)];
+  }, [searchLower, resources]);
+
   const filteredConsultants = consultants.filter(consultant => {
     const searchLower = searchQuery.toLowerCase();
     
@@ -304,6 +365,20 @@ export function ConsultantsList({ searchQuery, onProfileSelect }: ConsultantsLis
     
     // First check name
     if (consultant.full_name.toLowerCase().includes(searchLower)) {
+      return true;
+    }
+
+    // Then check missions
+    const consultantMissions = missions.filter(m => m.consultant_ids.includes(consultant.id));
+    if (consultantMissions.some(m => 
+      m.label.toLowerCase().includes(searchLower) ||
+      (m.clients && m.clients.name.toLowerCase().includes(searchLower))
+    )) {
+      return true;
+    }
+
+    // Check if consultant is a referent for a searched resource
+    if (uniqueReferentIds.includes(consultant.id)) {
       return true;
     }
 

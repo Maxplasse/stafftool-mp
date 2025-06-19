@@ -2,14 +2,18 @@ import { Layout } from "@/components/layout/Layout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Search } from "lucide-react";
-import { MissionsList } from "@/components/expertises/MissionsList";
-import { ConsultantsList } from "@/components/expertises/ConsultantsList";
-import { ProfileShow } from "@/components/expertises/ProfileShow";
+import { 
+  MissionsList, 
+  ConsultantsList, 
+  ProfileShow, 
+  MissionShow 
+} from "@/components/expertises";
 import { useState } from "react";
 
 export default function Expertises() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedProfile, setSelectedProfile] = useState<any>(null);
+  const [selectedMission, setSelectedMission] = useState<any>(null);
 
   if (selectedProfile) {
     return (
@@ -24,21 +28,35 @@ export default function Expertises() {
     );
   }
 
+  if (selectedMission) {
+    return (
+      <Layout>
+        <div className="animate-fade-in p-6">
+          <MissionShow 
+            mission={selectedMission} 
+            onBack={() => setSelectedMission(null)} 
+          />
+        </div>
+      </Layout>
+    );
+  }
+
   return (
     <Layout>
       <div className="animate-fade-in space-y-4 p-6">
-        <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold">Expertises</h1>
-          <div className="relative w-72">
+        <div className="grid grid-cols-4 items-center gap-4">
+          <h1 className="text-2xl font-bold justify-self-start col-span-1">Expertises</h1>
+          <div className="relative w-full justify-self-center col-span-2">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
             <Input
-              placeholder="Rechercher une expertise"
+              placeholder="Rechercher par mission, client, expertise, ressources"
               className="w-full pl-10"
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
+          <div className="col-span-1" />
         </div>
 
         <Tabs defaultValue="consultants" className="w-full">
@@ -55,7 +73,10 @@ export default function Expertises() {
           </TabsContent>
 
           <TabsContent value="missions">
-            <MissionsList searchQuery={searchQuery} />
+            <MissionsList 
+              searchQuery={searchQuery} 
+              onMissionSelect={setSelectedMission}
+            />
           </TabsContent>
         </Tabs>
       </div>

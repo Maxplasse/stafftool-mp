@@ -2,9 +2,19 @@ import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+
+interface Resource {
+  id: string;
+  name: string;
+  url: string;
+  description?: string;
+  missionName?: string;
+}
 
 interface Expertise {
   id: string;
@@ -37,6 +47,13 @@ interface ProfileShowProps {
 
 export function ProfileShow({ profile, onBack }: ProfileShowProps) {
   const [expertiseDetails, setExpertiseDetails] = useState<Record<string, Expertise>>({});
+  const [referencedResources, setReferencedResources] = useState<Resource[]>([]);
+  const [loadingReferencedResources, setLoadingReferencedResources] = useState(true);
+  const [missions, setMissions] = useState<any[]>([]);
+  const [loadingMissions, setLoadingMissions] = useState(true);
+  const [ongoingPage, setOngoingPage] = useState(1);
+  const [pastPage, setPastPage] = useState(1);
+  const MISSIONS_PER_PAGE = 3;
 
   useEffect(() => {
     const fetchExpertiseDetails = async () => {
@@ -72,10 +89,104 @@ export function ProfileShow({ profile, onBack }: ProfileShowProps) {
       }
     };
 
+    const fetchReferencedResources = async () => {
+      setLoadingReferencedResources(true);
+      const { data, error } = await supabase
+        .from('ressources')
+        .select('id, title, url, description, missions ( label )')
+        .contains('referents', [profile.id]);
+
+      if (error) {
+        console.error("Error fetching referenced resources:", error);
+        setReferencedResources([]);
+      } else if (data) {
+        const formattedResources = data.map((r: any) => ({
+          id: r.id,
+          name: r.title,
+          url: r.url,
+          description: r.description,
+          missionName: r.missions?.label,
+        }));
+        setReferencedResources(formattedResources);
+      }
+      setLoadingReferencedResources(false);
+    };
+
+    const fetchMissions = async () => {
+      setLoadingMissions(true);
+
+      const { data: missionConsultants, error: mcError } = await supabase
+        .from('mission_consultants')
+        .select('mission_id')
+        .eq('consultant_id', profile.id);
+
+      if (mcError) {
+        console.error("Error fetching mission consultants:", mcError);
+        setMissions([]);
+        setLoadingMissions(false);
+        return;
+      }
+
+      const missionIds = missionConsultants.map(mc => mc.mission_id);
+
+      if (missionIds.length === 0) {
+        setMissions([]);
+        setLoadingMissions(false);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('missions')
+        .select(`
+          id,
+          label,
+          status,
+          end_date,
+          clients ( name )
+        `)
+        .in('id', missionIds);
+
+      if (error) {
+        console.error("Error fetching missions:", error);
+        setMissions([]);
+      } else if (data) {
+        setMissions(data);
+      }
+      setLoadingMissions(false);
+    };
+
     if (profile.expertises?.expertises?.length) {
       fetchExpertiseDetails();
     }
-  }, [profile.expertises]);
+    fetchReferencedResources();
+    fetchMissions();
+  }, [profile.id, profile.expertises]);
+
+  const ongoingMissions = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return missions.filter(m => {
+      if (!m.end_date) return true; // consider missions without an end date as ongoing
+      return new Date(m.end_date) >= today;
+    });
+  }, [missions]);
+
+  const pastMissions = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return missions.filter(m => {
+      if (!m.end_date) return false;
+      return new Date(m.end_date) < today;
+    });
+  }, [missions]);
+
+  const paginatedOngoingMissions = useMemo(() => {
+    return ongoingMissions.slice((ongoingPage - 1) * MISSIONS_PER_PAGE, ongoingPage * MISSIONS_PER_PAGE);
+  }, [ongoingMissions, ongoingPage]);
+
+  const paginatedPastMissions = useMemo(() => {
+    return pastMissions.slice((pastPage - 1) * MISSIONS_PER_PAGE, pastPage * MISSIONS_PER_PAGE);
+  }, [pastMissions, pastPage]);
 
   // Group expertises by category without filtering by grade
   const groupedByCategory = profile.expertises?.expertises
@@ -225,9 +336,132 @@ export function ProfileShow({ profile, onBack }: ProfileShowProps) {
         </div>
       )}
 
-      <div>
-        <h2 className="text-lg font-semibold mb-4">Ressources</h2>
-        {/* Add resources content here */}
+      {/* Missions Section */}
+      <div className="space-y-4">
+        <h2 className="text-xl font-bold">Missions</h2>
+        <Tabs defaultValue="ongoing" className="w-full">
+          <TabsList>
+            <TabsTrigger value="ongoing">Missions en cours</TabsTrigger>
+            <TabsTrigger value="past">Missions passées</TabsTrigger>
+          </TabsList>
+          <TabsContent value="ongoing">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mb-4">
+              {loadingMissions ? (
+                <p>Chargement...</p>
+              ) : paginatedOngoingMissions.length > 0 ? (
+                paginatedOngoingMissions.map(mission => (
+                  <Card key={mission.id}>
+                    <CardHeader>
+                      <CardTitle className="text-base">{mission.label}</CardTitle>
+                      <CardDescription>{mission.clients?.name || 'Client non spécifié'}</CardDescription>
+                    </CardHeader>
+                  </Card>
+                ))
+              ) : (
+                <p className="col-span-3 text-sm text-muted-foreground">Aucune mission en cours.</p>
+              )}
+            </div>
+            {ongoingMissions.length > MISSIONS_PER_PAGE && (
+              <div className="flex justify-center items-center gap-4">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setOngoingPage(p => Math.max(1, p - 1))}
+                  disabled={ongoingPage === 1}
+                >
+                  Précédent
+                </Button>
+                <span className="text-sm text-muted-foreground">
+                  Page {ongoingPage} sur {Math.ceil(ongoingMissions.length / MISSIONS_PER_PAGE)}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setOngoingPage(p => Math.min(Math.ceil(ongoingMissions.length / MISSIONS_PER_PAGE), p + 1))}
+                  disabled={ongoingPage === Math.ceil(ongoingMissions.length / MISSIONS_PER_PAGE)}
+                >
+                  Suivant
+                </Button>
+              </div>
+            )}
+          </TabsContent>
+          <TabsContent value="past">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mb-4">
+              {loadingMissions ? (
+                <p>Chargement...</p>
+              ) : paginatedPastMissions.length > 0 ? (
+                paginatedPastMissions.map(mission => (
+                  <Card key={mission.id}>
+                    <CardHeader>
+                      <CardTitle className="text-base">{mission.label}</CardTitle>
+                      <CardDescription>{mission.clients?.name || 'Client non spécifié'}</CardDescription>
+                    </CardHeader>
+                  </Card>
+                ))
+              ) : (
+                <p className="col-span-3 text-sm text-muted-foreground">Aucune mission passée.</p>
+              )}
+            </div>
+            {pastMissions.length > MISSIONS_PER_PAGE && (
+              <div className="flex justify-center items-center gap-4">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPastPage(p => Math.max(1, p - 1))}
+                  disabled={pastPage === 1}
+                >
+                  Précédent
+                </Button>
+                <span className="text-sm text-muted-foreground">
+                  Page {pastPage} sur {Math.ceil(pastMissions.length / MISSIONS_PER_PAGE)}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPastPage(p => Math.min(Math.ceil(pastMissions.length / MISSIONS_PER_PAGE), p + 1))}
+                  disabled={pastPage === Math.ceil(pastMissions.length / MISSIONS_PER_PAGE)}
+                >
+                  Suivant
+                </Button>
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
+      </div>
+
+      {/* Referenced Resources Section */}
+      <div className="space-y-4">
+        <h2 className="text-xl font-bold">Ressources</h2>
+        {loadingReferencedResources ? (
+          <p>Chargement des ressources...</p>
+        ) : referencedResources.length > 0 ? (
+          <div className="border rounded-lg">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Nom</TableHead>
+                  <TableHead>Mission</TableHead>
+                  <TableHead>Description</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {referencedResources.map(resource => (
+                  <TableRow key={resource.id}>
+                    <TableCell>
+                      <a href={resource.url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+                        {resource.name}
+                      </a>
+                    </TableCell>
+                    <TableCell>{resource.missionName || 'N/A'}</TableCell>
+                    <TableCell>{resource.description || 'N/A'}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Aucune ressource où ce consultant est référent.</p>
+        )}
       </div>
     </div>
   );

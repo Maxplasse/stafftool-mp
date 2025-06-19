@@ -3412,8 +3412,12 @@ export function MissionDetailsDialog({
     );
   }
 
+  // New type for resource types
+  const resourceTypes = ['Propale', 'Kick-off', 'REX', 'Autres', 'Document final'] as const;
+  type ResourceType = typeof resourceTypes[number];
+
   // 1. Ajouter le composant RessourcesBloc
-  function RessourcesBloc({ missionId, currentUserId }) {
+  function RessourcesBloc({ missionId, currentUserId, users }) {
     const { toast } = useToast();
     const queryClient = useQueryClient();
     const { data: ressources = [], isLoading } = useQuery({
@@ -3421,15 +3425,39 @@ export function MissionDetailsDialog({
       queryFn: async () => {
         const { data, error } = await supabase
           .from("ressources")
-          .select("id, url, title, description, consultant_id, created_at")
+          .select("id, url, title, description, consultant_id, created_at, type, referents")
           .eq("mission_id", missionId)
           .order("created_at", { ascending: false });
         if (error) throw error;
         return data;
       }
     });
-    const [form, setForm] = useState({ url: "", title: "", description: "" });
+    const [form, setForm] = useState({ url: "", title: "", description: "", type: "Autres" as ResourceType, referents: [] as string[] });
     const [isAdding, setIsAdding] = useState(false);
+    const [referentsOpen, setReferentsOpen] = useState(false);
+    const [referentSearch, setReferentSearch] = useState("");
+    const referentsDropdownRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+      const handleClickOutside = (event: MouseEvent) => {
+        if (referentsDropdownRef.current && !referentsDropdownRef.current.contains(event.target as Node)) {
+          setReferentsOpen(false);
+        }
+      };
+      document.addEventListener("mousedown", handleClickOutside);
+      return () => {
+        document.removeEventListener("mousedown", handleClickOutside);
+      };
+    }, []);
+
+    const filteredUsers = useMemo(() => {
+      if (!users) return [];
+      if (!referentSearch) return users;
+      return users.filter(user => 
+        user.full_name.toLowerCase().includes(referentSearch.toLowerCase())
+      );
+    }, [users, referentSearch]);
+
     const handleAdd = async () => {
       if (!form.url.trim()) {
         toast({ title: "URL requise", description: "Le champ URL est obligatoire.", variant: "destructive" });
@@ -3441,14 +3469,17 @@ export function MissionDetailsDialog({
         consultant_id: currentUserId,
         url: form.url,
         title: form.title,
-        description: form.description
+        description: form.description,
+        type: form.type,
+        referents: form.referents
       });
       setIsAdding(false);
       if (error) {
+        console.error("Error adding resource:", error);
         toast({ title: "Erreur", description: "Impossible d'ajouter la ressource.", variant: "destructive" });
         return;
       }
-      setForm({ url: "", title: "", description: "" });
+      setForm({ url: "", title: "", description: "", type: "Autres", referents: [] });
       queryClient.invalidateQueries({ queryKey: ["ressources", missionId] });
       toast({ title: "Ressource ajoutée" });
     };
@@ -3461,6 +3492,12 @@ export function MissionDetailsDialog({
       queryClient.invalidateQueries({ queryKey: ["ressources", missionId] });
       toast({ title: "Ressource supprimée" });
     };
+
+    const referentNames = (ids: string[]) => {
+        if (!ids || ids.length === 0) return '';
+        return ids.map(id => users.find(u => u.id === id)?.full_name || 'Inconnu').join(', ');
+    }
+
     return (
       <Card className="mb-6">
         <CardHeader>
@@ -3472,13 +3509,94 @@ export function MissionDetailsDialog({
           </div>
         </CardHeader>
         <CardContent>
-          <div className="mb-4 space-y-2">
-            <Label>URL *</Label>
-            <Input value={form.url} onChange={e => setForm(f => ({ ...f, url: e.target.value }))} placeholder="https://..." />
-            <Label>Titre</Label>
-            <Input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="Titre de la ressource" />
-            <Label>Description</Label>
-            <Textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Description facultative" />
+          <div className="mb-4 space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label>Type</Label>
+                <Select value={form.type} onValueChange={(value: ResourceType) => setForm(f => ({ ...f, type: value }))}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {resourceTypes.map(type => (
+                      <SelectItem key={type} value={type}>{type}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Référents (les contributeurs directs)</Label>
+                <div className="relative" ref={referentsDropdownRef}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full justify-between text-left font-normal"
+                    onClick={() => setReferentsOpen(!referentsOpen)}
+                  >
+                    <span className="truncate">
+                      {form.referents.length > 0 ? referentNames(form.referents) : "Sélectionner des référents"}
+                    </span>
+                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                  {referentsOpen && (
+                    <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover text-popover-foreground shadow-md outline-none">
+                      <div className="p-2">
+                        <Input
+                          placeholder="Rechercher..."
+                          value={referentSearch}
+                          onChange={e => setReferentSearch(e.target.value)}
+                          className="w-full"
+                          autoFocus
+                        />
+                      </div>
+                      <ScrollArea className="h-48">
+                        {filteredUsers.length === 0 ? (
+                          <div className="py-2 px-4 text-sm text-muted-foreground">Aucun utilisateur trouvé.</div>
+                        ) : (
+                          filteredUsers.map(user => (
+                            <div
+                              key={user.id}
+                              className="flex items-center px-3 py-2 text-sm cursor-pointer hover:bg-muted"
+                              onClick={() => {
+                                const selected = form.referents.includes(user.id);
+                                setForm(f => ({
+                                  ...f,
+                                  referents: selected ? f.referents.filter(id => id !== user.id) : [...f.referents, user.id]
+                                }));
+                              }}
+                            >
+                              <CheckIcon
+                                className={cn(
+                                  "mr-2 h-4 w-4",
+                                  form.referents.includes(user.id) ? "opacity-100" : "opacity-0"
+                                )}
+                              />
+                              {user.full_name}
+                            </div>
+                          ))
+                        )}
+                      </ScrollArea>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+            
+            <div className="space-y-2">
+              <Label>URL *</Label>
+              <Input value={form.url} onChange={e => setForm(f => ({ ...f, url: e.target.value }))} placeholder="https://..." />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Titre</Label>
+              <Input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="Titre de la ressource" />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Description</Label>
+              <Textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Description facultative" />
+            </div>
+            
             <Button onClick={handleAdd} disabled={isAdding} className="mt-2">
               <Plus className="h-4 w-4 mr-1" /> Ajouter
             </Button>
@@ -3492,12 +3610,23 @@ export function MissionDetailsDialog({
               {ressources.map(r => (
                 <li key={r.id} className="border rounded p-3 flex justify-between items-start">
                   <div>
-                    <a href={r.url} target="_blank" rel="noopener noreferrer" className="font-medium text-blue-700 hover:underline">
-                      {r.title || r.url}
-                    </a>
-                    {r.description && <div className="text-xs text-muted-foreground mt-1">{r.description}</div>}
+                    <div className="flex items-center gap-2">
+                      <a href={r.url} target="_blank" rel="noopener noreferrer" className="font-medium text-blue-700 hover:underline">
+                        {r.title || r.url}
+                      </a>
+                      {r.type && <span className="text-xs bg-gray-200 text-gray-700 px-2 py-0.5 rounded-full">{r.type}</span>}
+                    </div>
+
+                    {r.description && <div className="text-sm text-muted-foreground mt-1">{r.description}</div>}
+                    
+                    {r.referents && r.referents.length > 0 && (
+                        <div className="text-xs text-muted-foreground mt-1">
+                            <strong>Référents:</strong> {referentNames(r.referents)}
+                        </div>
+                    )}
+                    
                     <div className="text-xs text-muted-foreground mt-1">
-                      Ajouté le {new Date(r.created_at).toLocaleDateString()} par {r.consultant_id === currentUserId ? "vous" : r.consultant_id}
+                      Ajouté le {new Date(r.created_at).toLocaleDateString()}
                     </div>
                   </div>
                   {(r.consultant_id === currentUserId) && (
@@ -4148,7 +4277,7 @@ export function MissionDetailsDialog({
             <TabsContent value="livrables" className="flex-1 pr-2">
               <ScrollArea className="h-[calc(85vh-10rem)] pb-6">
                 {/* Bloc Ressources */}
-                <RessourcesBloc missionId={mission.id} currentUserId={userProfile?.id} />
+                <RessourcesBloc missionId={mission.id} currentUserId={userProfile?.id} users={users} />
                 {/* Encart REX existant (à garder sous le bloc ressources) */}
                 <div className="space-y-6 p-4 mb-16">
                   <div className="border rounded-lg p-4 space-y-4">
