@@ -222,12 +222,8 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
       const { data: allMissionsData, error: allMissionsError } = await query;
       
       if (allMissionsError) {
-        console.error("Missions query error:", allMissionsError);
         throw allMissionsError;
       }
-      
-      // Debug logging
-      console.log(`Total missions found: ${allMissionsData?.length || 0}`);
       
       // Filter for missions with pipeline status or at least one pipeline consultant
       const filteredMissions = allMissionsData?.filter(mission => {
@@ -235,27 +231,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         return mission.status === 'pipeline' || 
                mission.mission_consultants.some(mc => mc.status === 'pipeline');
       });
-      
-      console.log(`After filtering, pipeline missions count: ${filteredMissions?.length || 0}`);
-      
-      // Log detailed data for debugging
-      if (filteredMissions && filteredMissions.length > 0) {
-        // Log sample mission data
-        const sampleMission = filteredMissions[0];
-        console.log(`Sample mission: ${sampleMission.label}, status: ${sampleMission.status}`);
-        console.log(`Mission consultants count: ${sampleMission.mission_consultants.length}`);
-        
-        // Log pipeline consultants for this mission
-        const pipelineConsultants = sampleMission.mission_consultants.filter(mc => mc.status === 'pipeline');
-        console.log(`Pipeline consultants for this mission: ${pipelineConsultants.length}`);
-        
-        // Log monthly days data for first pipeline consultant if available
-        if (pipelineConsultants.length > 0 && pipelineConsultants[0].monthly_days?.length > 0) {
-          console.log('Sample monthly_days data:', JSON.stringify(pipelineConsultants[0].monthly_days, null, 2));
-        } else {
-          console.log('No monthly_days data found for pipeline consultants');
-        }
-      }
       
       // Transform data to match the expected format for the Pipe table
       return filteredMissions?.map(mission => {
@@ -268,16 +243,11 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         
         // Count pipeline consultants for logging
         const pipelineConsultantsCount = mission.mission_consultants.filter(mc => mc.status === 'pipeline').length;
-        if (pipelineConsultantsCount > 0) {
-          console.log(`Processing mission "${mission.label}" with ${pipelineConsultantsCount} pipeline consultants`);
-        }
         
         // Sum up monetary values (tjm * days) for each month from all consultants with pipeline status
         mission.mission_consultants.forEach(mc => {
           // Only process consultants with pipeline status
           if (mc.status === 'pipeline') {
-            // Log consultant data for debugging
-            console.log(`Processing consultant with ${mc.monthly_days?.length || 0} monthly entries`);
             
             // Process monthly days entries
             (mc.monthly_days || []).forEach(md => {
@@ -296,8 +266,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
                   const amount = days * tjm;
                   monthValues[monthIndex.toString()] += amount;
                   
-                  // Log for debugging when we have actual values
-                  console.log(`Month ${monthStr}: ${days} days × ${tjm}€ = ${amount}€`);
                 }
               }
             });
@@ -317,10 +285,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
   const { data: consultantRevenueData } = useQuery({
     queryKey: ["consultant-revenue", selectedYear, selectedTeam, searchQuery],
     queryFn: async () => {
-      console.log("Starting to fetch consultant revenue data for year:", selectedYear);
-      if (selectedTeam) {
-        console.log("Filtering by team:", selectedTeam, "Team name:", selectedTeamName);
-      }
       
       // Build query
       let query = supabase
@@ -368,11 +332,8 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
       const { data: missionConsultantsData, error } = await query.order('id');
       
       if (error) {
-        console.error("Error fetching consultant revenue data:", error);
         throw error;
       }
-      
-      console.log(`Fetched ${missionConsultantsData?.length || 0} mission consultant entries for year ${selectedYear}`);
       
       // Group by consultant
       const consultantMap = new Map<string, ConsultantRevenue>();
@@ -391,7 +352,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         const status = mcData.status;
         
         if (!consultant || !mission) {
-          console.log("Skipping entry - missing consultant or mission data");
           return;
         }
         
@@ -449,13 +409,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         consultantData.totalRevenue += revenue;
       });
       
-      console.log(`Processing summary:
-        - Total entries: ${entriesProcessed}
-        - Entries with matching year: ${entriesWithMatchingYear}
-        - Entries with revenue > 0: ${entriesWithRevenue}
-        - Unique consultants with revenue: ${consultantMap.size}
-      `);
-      
       // Convert map to array and sort by consultant name
       const result = Array.from(consultantMap.values())
         .sort((a, b) => a.consultantName.localeCompare(b.consultantName))
@@ -465,11 +418,8 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
           return consultant;
         });
       
-      console.log("Final processed consultant revenue data:", result);
-      
       // If no data was found, add a dummy consultant for troubleshooting
       if (result.length === 0) {
-        console.log("No consultant revenue data found - adding dummy data for troubleshooting");
         return [{
           consultantId: 'dummy-id',
           consultantName: 'Test Consultant',
@@ -492,7 +442,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
   const { data: missionBudgets, isLoading: isLoadingMissionBudgets } = useQuery({
     queryKey: ["mission-budgets", selectedYear, selectedMonth, selectedTeam, searchQuery],
     queryFn: async () => {
-      console.log("Fetching mission budgets data for year:", selectedYear, "month:", selectedMonth);
       
       // First fetch missions with their consultants
       let missionsQuery = supabase
@@ -526,7 +475,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
       const { data: missionsData, error: missionsError } = await missionsQuery;
       
       if (missionsError) {
-        console.error("Error fetching mission budgets data:", missionsError);
         throw missionsError;
       }
 
@@ -544,14 +492,11 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
       const { data: craData, error: craError } = await craQuery;
       
       if (craError) {
-        console.error("Error fetching CRA data:", craError);
         throw craError;
       }
       
       // Process and transform the data
-      console.log(`Calculating mission budgets for year=${selectedYear}, month=${selectedMonth}`);
       return missionsData?.map(mission => {
-        console.log(`Processing mission ${mission.label}, consultants count: ${mission.mission_consultants.length}`);
         // Calculate totals for consultants
         let plannedBudget = 0;
         
@@ -598,7 +543,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
                       userId, 
                       consultantActualDaysMap.get(userId) + value
                     );
-                    console.log(`✅ ADDING ${value} from date ${dateStr} for consultant ${userId}`);
                   }
                 }
               }
@@ -610,7 +554,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         mission.mission_consultants.forEach(mc => {
           // Skip pipeline mission consultants - they should not be included in the actual budget
           if (mc.status === 'pipeline') {
-            console.log(`Skipping pipeline consultant for mission ${mission.label}`);
             return;
           }
           
@@ -644,7 +587,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
               const yearToUse = nextMonth > 12 ? selectedYear + 1 : selectedYear;
               const expectedMonthPattern = `${yearToUse}-${monthStr}`;
               
-              console.log(`Filtering monthly_days: month=${md.month}, expected=${expectedMonthPattern}, matches=${md.month === expectedMonthPattern}`);
               return md.month === expectedMonthPattern;
             });
             
@@ -664,8 +606,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
                 
                 // Save this TJM for use in actual budget calculation
                 consultantTjmMap.set(consultantId, tjmToUse);
-                
-                console.log(`Mission ${mission.label}: Consultant ${consultantId} entry contributes ${entryDays} planned days at TJM ${tjmToUse} (original TJM: ${md.tjm}), budget: ${entryBudget}`);
               }
             });
           }
@@ -682,8 +622,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
           // Get TJM for this consultant (fallback to 0 if not found)
           const tjm = consultantTjmMap.get(consultantId) || 0;
           actualBudget += days * tjm;
-          
-          console.log(`Mission ${mission.label}: Consultant ${consultantId} contributed ${days} actual days at TJM ${tjm}`);
         });
         
         // Round to 1 decimal place
@@ -706,7 +644,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
 
   // Update fetchMissionDetails to include loading state
   const fetchMissionDetails = async (missionId: string) => {
-    console.log(`Fetching mission details for ID: ${missionId}, year=${selectedYear}, month=${selectedMonth}`);
     setIsLoadingConsultants(true);
     
     try {
@@ -732,7 +669,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         .single();
       
       if (missionError) {
-        console.error("Error fetching mission details:", missionError);
         setIsLoadingConsultants(false);
         return;
       }
@@ -749,7 +685,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         .eq('mission_id', missionId);
       
       if (craError) {
-        console.error("Error fetching CRA data:", craError);
         setIsLoadingConsultants(false);
         return;
       }
@@ -776,9 +711,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
                 const monthFromDate = dateParts[1]; // This is already padded with leading zero if needed
                 const monthNumber = parseInt(monthFromDate, 10);
                 
-                // IMPORTANT DEBUG INFO
-                console.log(`DETAIL DEBUG DATE: ${dateStr}, extracted month: ${monthFromDate}, selectedMonth: ${selectedMonth}`);
-                
                 // COMPENSATE FOR THE MONTH OFFSET
                 // When user selects March (3), we need to compare with March (3) + 1 = April (4)
                 let monthMatches;
@@ -801,13 +733,9 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
                   }
                 }
                 
-                console.log(`Detail month comparison: Date=${dateStr}, Month=${monthNumber}, Selected=${selectedMonth}, NextMonth=${selectedMonth + 1}, Matches=${monthMatches}`);
-                
                 if (monthMatches && typeof value === 'number') {
                   actualDays += value;
-                  console.log(`✅ DETAIL ADDING ${value} from date ${dateStr} for consultant ${userId}`);
                 } else {
-                  console.log(`❌ DETAIL SKIPPING date ${dateStr} - month doesn't match`);
                 }
               }
             }
@@ -816,7 +744,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         
         // Add to the consultant's actual days total
         consultantActualDaysMap.set(userId, consultantActualDaysMap.get(userId) + actualDays);
-        console.log(`Total actual days for consultant ${userId}: ${consultantActualDaysMap.get(userId)}`);
       });
       
       // Process consultant data
@@ -828,11 +755,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
           const monthlyDays = mc.monthly_days || [];
           const cjm = consultant.cjm || 0;
           const consultantId = consultant.id;
-          
-          console.log(`Processing consultant ${consultant.full_name}, CJM: ${cjm}, monthly_days count: ${monthlyDays.length}`);
-          if (monthlyDays.length > 0) {
-            console.log('Monthly days data:', JSON.stringify(monthlyDays));
-          }
           
           // Calculate planned days from monthly_days
           let plannedDays = 0;
@@ -846,7 +768,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
             
             // If no specific month is selected, include all months in the selected year
             if (selectedMonth === null) {
-              console.log(`Including month ${md.month} (all months for year ${selectedYear})`);
               return true;
             }
             
@@ -860,11 +781,8 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
             const expectedMonthPattern = `${yearToUse}-${monthStr}`;
             const monthMatches = md.month === expectedMonthPattern;
             
-            console.log(`Filtering monthly_days in details: month=${md.month}, expected=${expectedMonthPattern}, matches=${monthMatches}`);
             return monthMatches;
           });
-          
-          console.log(`Filtered monthly days for consultant ${consultant.full_name}:`, filteredMonthlyDays);
           
           // Get the TJM to display - ALWAYS use the monthly_days entry's TJM, even if it's 0
           // Only fall back to CJM if the TJM is completely undefined (not 0)
@@ -872,8 +790,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
             ? (filteredMonthlyDays[0].tjm !== undefined ? filteredMonthlyDays[0].tjm : 0)
             : cjm;
             
-          console.log(`Display TJM for ${consultant.full_name}: ${displayTjm} (using TJM from monthly_days, not CJM)`);
-          
           // Calculate planned days and budget from monthly_days
           filteredMonthlyDays.forEach((md: any) => {
             const days = typeof md.days === 'number' ? md.days : 0;
@@ -883,12 +799,10 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
             // This ensures consistent TJM display and calculations
             const entryTjm = md.tjm !== undefined ? md.tjm : 0;
             plannedBudget += days * entryTjm;
-            console.log(`Using TJM from monthly_days: ${entryTjm} for ${days} days (original TJM: ${md.tjm})`);
           });
           
           // Get actual days from our map instead of recalculating for each consultant instance
           const actualDays = consultantActualDaysMap.get(consultantId) || 0;
-          console.log(`Using actual days for ${consultant.full_name} (${consultantId}): ${actualDays}`);
           
           // Round days to 1 decimal place
           plannedDays = parseFloat(plannedDays.toFixed(1));
@@ -897,7 +811,6 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
           // Calculate actual budget using the same TJM as display TJM instead of CJM
           // This ensures consistency between displayed values and calculations
           const actualBudget = roundedActualDays * displayTjm;
-          console.log(`Actual budget calculation for ${consultant.full_name}: ${roundedActualDays} days × ${displayTjm} = ${actualBudget}`);
           
           return {
             id: consultant.id,
@@ -932,15 +845,12 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
           // For TJM conflicts, log the values but DO NOT change the TJM 
           // We want to keep the TJM that came from monthly_days, even if it's 0
           if (existing.tjm !== consultant.tjm) {
-            console.warn(`Different TJMs found for consultant ${id}: ${existing.tjm} and ${consultant.tjm}`);
-            console.warn(`Keeping original TJM: ${existing.tjm} for actual budget calculations`);
           }
         }
       });
       
       setMissionConsultants(Array.from(uniqueConsultants.values()));
     } catch (error) {
-      console.error("Error processing mission details:", error);
     } finally {
       setIsLoadingConsultants(false);
     }
