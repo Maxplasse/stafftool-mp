@@ -20,6 +20,16 @@ import {
 } from "@/components/ui/dialog";
 import { useEffect, useState } from "react";
 import { MissionExpertisesSelector } from "./MissionExpertisesSelector";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { X } from "lucide-react";
 
 const monthlyDaysSchema = z.object({
   month: z.string(),
@@ -111,19 +121,21 @@ function generateMonthOptions() {
   return options;
 }
 
-// Sélecteur d'expertises par consultant
-function ConsultantExpertiseSelectorPerConsultant({ consultants, expertises, value, onChange }) {
-  // consultants: [{id, full_name, team}]
+function ConsultantExpertiseSelector({ consultants, expertises, value, onChange }) {
   const [selectedConsultant, setSelectedConsultant] = useState(consultants[0]?.id || "");
   const [pole, setPole] = useState("");
   const [category, setCategory] = useState("");
   const [subcategory, setSubcategory] = useState("");
 
-  // Préselection du pôle selon la team du consultant
+  useEffect(() => {
+    if (consultants.length > 0 && !consultants.some(c => c.id === selectedConsultant)) {
+      setSelectedConsultant(consultants[0].id);
+    }
+  }, [consultants, selectedConsultant]);
+
   useEffect(() => {
     const consultant = consultants.find((c: any) => c.id === selectedConsultant);
     if (consultant && typeof consultant.team === 'string' && consultant.team.toLowerCase() !== 'transverse') {
-      // Si le pôle existe dans la liste des expertises, on le préselectionne
       const poleMatch = Array.from(new Set(expertises.map(e => e.pole as string))).find(
         p => typeof p === 'string' && p.toLowerCase() === consultant.team.toLowerCase()
       );
@@ -132,17 +144,16 @@ function ConsultantExpertiseSelectorPerConsultant({ consultants, expertises, val
     } else {
       setPole("");
     }
+    setCategory("");
+    setSubcategory("");
   }, [selectedConsultant, consultants, expertises]);
 
-  // Poles, categories, subcategories filtrés
   const poles = Array.from(new Set(expertises.map(e => e.pole as string)));
   const categories = pole ? Array.from(new Set(expertises.filter(e => e.pole === pole).map(e => e.category as string))) : [];
   const subcategories = pole && category ? Array.from(new Set(expertises.filter(e => e.pole === pole && e.category === category).map(e => e.subcategory as string))) : [];
 
-  // Trouver l'expertise sélectionnée
   const selectedExpertise = expertises.find(e => e.pole === pole && e.category === category && e.subcategory === subcategory);
 
-  // Ajout d'une expertise au consultant
   const handleAdd = () => {
     if (!selectedConsultant || !selectedExpertise) return;
     const current = value[selectedConsultant] || [];
@@ -155,79 +166,102 @@ function ConsultantExpertiseSelectorPerConsultant({ consultants, expertises, val
     setSubcategory("");
   };
 
-  // Suppression d'une expertise
-  const handleRemove = (expertiseId) => {
+  const handleRemove = (expertiseId: string) => {
     onChange({
       ...value,
       [selectedConsultant]: (value[selectedConsultant] || []).filter(id => id !== expertiseId)
     });
   };
 
-  // Affichage des expertises déjà ajoutées pour ce consultant
-  const tags = (value[selectedConsultant] || []).map((id: string) => {
+  const tags = selectedConsultant ? (value[selectedConsultant] || []).map((id: string) => {
     const exp = expertises.find((e: any) => e.id === id);
     return exp ? (
-      <span key={id} className="inline-flex items-center bg-blue-100 text-blue-800 rounded px-2 py-1 mr-2 mb-2 text-xs font-medium">
+      <span key={id} className="inline-flex items-center bg-blue-100 text-blue-800 rounded-full px-3 py-1 mr-2 mb-2 text-xs font-medium">
         {exp.pole} / {exp.category} / {exp.subcategory}
-        <button type="button" className="ml-1 text-blue-600 hover:text-red-600" onClick={() => handleRemove(id)}>×</button>
+        <button type="button" className="ml-2 text-blue-600 hover:text-red-600" onClick={() => handleRemove(id)}>
+          <X className="h-3 w-3" />
+        </button>
       </span>
     ) : null;
-  });
+  }) : [];
 
   return (
-    <div>
-      <div className="mb-4 flex flex-wrap gap-2">
-        {consultants.map((c: any) => (
-          <button
-            key={c.id}
-            type="button"
-            className={`px-3 py-1 rounded border ${selectedConsultant === c.id ? 'bg-blue-600 text-white' : 'bg-white text-blue-700 border-blue-300'} font-medium`}
-            onClick={() => setSelectedConsultant(c.id)}
-          >
-            {c.full_name}
-          </button>
-        ))}
+    <div className="space-y-6">
+      <div className="mb-4">
+        <Label className="font-semibold">Consultant</Label>
+        <div className="flex flex-wrap gap-2 mt-2">
+          {consultants.map((c: any) => (
+            <Button
+              key={c.id}
+              type="button"
+              variant={selectedConsultant === c.id ? 'default' : 'outline'}
+              onClick={() => setSelectedConsultant(c.id)}
+            >
+              {c.full_name}
+            </Button>
+          ))}
+        </div>
       </div>
+      
       {selectedConsultant && (
-        <>
-          {tags.length > 0 && (
-            <div className="mb-2">
-              <div className="text-xs font-semibold mb-1">Expertises ajoutées à ce consultant :</div>
-              <div>{tags}</div>
-            </div>
-          )}
-          <div className="mb-2">
-            <div className="font-medium text-sm mb-1">Sélectionner un pôle</div>
-            <div className="flex flex-wrap gap-2">
-              {poles.map((p: string) => (
-                <button key={p} type="button" className={`px-2 py-1 rounded border ${pole === p ? 'bg-blue-200' : 'bg-white'}`} onClick={() => { setPole(p); setCategory(""); setSubcategory(""); }}>{p}</button>
-              ))}
-            </div>
-          </div>
-          {pole && (
-            <div className="mb-2">
-              <div className="font-medium text-sm mb-1">Sélectionner une catégorie</div>
-              <div className="flex flex-wrap gap-2">
-                {categories.map((c: string) => (
-                  <button key={c} type="button" className={`px-2 py-1 rounded border ${category === c ? 'bg-blue-200' : 'bg-white'}`} onClick={() => { setCategory(c); setSubcategory(""); }}>{c}</button>
-                ))}
-              </div>
-            </div>
-          )}
-          {pole && category && (
-            <div className="mb-2">
-              <div className="font-medium text-sm mb-1">Sélectionner une sous-catégorie</div>
-              <div className="flex flex-wrap gap-2">
-                {subcategories.map((s: string) => (
-                  <button key={s} type="button" className={`px-2 py-1 rounded border ${subcategory === s ? 'bg-blue-200' : 'bg-white'}`} onClick={() => setSubcategory(s)}>{s}</button>
-                ))}
-              </div>
-            </div>
-          )}
-          {selectedExpertise && !tags.some(t => t && t.key === selectedExpertise.id) && (
-            <button type="button" className="mt-2 px-4 py-1 bg-blue-600 text-white rounded" onClick={handleAdd}>Ajouter cette expertise</button>
-          )}
-        </>
+        <Card>
+            <CardHeader>
+                <CardTitle>Ajouter une expertise</CardTitle>
+                <CardDescription>Sélectionnez un pôle, une catégorie puis une sous-catégorie.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                <div>
+                  <Label className="font-medium text-sm mb-1">Pôle</Label>
+                  <div className="flex flex-wrap gap-2 mt-1">
+                    {poles.map((p: string) => (
+                      <Button key={p} type="button" variant={pole === p ? 'secondary' : 'outline'} size="sm" onClick={() => { setPole(p); setCategory(""); setSubcategory(""); }}>{p}</Button>
+                    ))}
+                  </div>
+                </div>
+                {pole && (
+                  <div>
+                    <Label className="font-medium text-sm mb-1">Catégorie</Label>
+                    <div className="flex flex-wrap gap-2 mt-1">
+                      {categories.map((c: string) => (
+                        <Button key={c} type="button" variant={category === c ? 'secondary' : 'outline'} size="sm" onClick={() => { setCategory(c); setSubcategory(""); }}>{c}</Button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {pole && category && (
+                  <div>
+                    <Label className="font-medium text-sm mb-1">Sous-catégorie</Label>
+                    <div className="flex flex-wrap gap-2 mt-1">
+                      {subcategories.map((s: string) => (
+                        <Button key={s} type="button" variant={subcategory === s ? 'secondary' : 'outline'} size="sm" onClick={() => setSubcategory(s)}>{s}</Button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+            </CardContent>
+            <CardFooter>
+                {selectedExpertise && !(value[selectedConsultant] || []).includes(selectedExpertise.id) && (
+                    <Button type="button" onClick={handleAdd}>Ajouter cette expertise</Button>
+                )}
+            </CardFooter>
+        </Card>
+      )}
+
+      {selectedConsultant && (
+          <Card>
+              <CardHeader>
+                  <CardTitle>Expertises pour {consultants.find(c => c.id === selectedConsultant)?.full_name}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {tags.length > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                      {tags}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">Aucune expertise ajoutée pour ce consultant.</p>
+                )}
+              </CardContent>
+          </Card>
       )}
     </div>
   );
@@ -531,7 +565,7 @@ export function CreateMissionForm({ onSuccess, onClose, mission, open }: Props) 
                 {loadingExpertises || loadingConsultants ? (
                   <div className="text-center text-muted-foreground py-8">Chargement des expertises...</div>
                 ) : (
-                  <ConsultantExpertiseSelectorPerConsultant
+                  <ConsultantExpertiseSelector
                     consultants={form.watch('consultants').map((id: string) => {
                       const c = allConsultants.find((c: any) => c.id === id);
                       return c ? { id: c.id, full_name: c.full_name, team: c.team || "" } : { id, full_name: id, team: "" };
