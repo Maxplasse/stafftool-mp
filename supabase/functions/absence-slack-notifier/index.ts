@@ -61,7 +61,31 @@ serve(async (req) => {
         : 'https://digi.stafftool.fr/approbation';
 
       const fallbackText = `Une nouvelle demande d'absence de ${requesterProfile.full_name} attend votre approbation.`;
+
+      // Format dates for display
+      const formatDate = (dateString: string) => {
+        try {
+          return new Date(dateString).toLocaleDateString('fr-FR', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+          });
+        } catch (e) {
+          return dateString; // Return original string if formatting fails
+        }
+      };
       
+      const details = [
+        `*Type :* ${absence.type || 'N/A'}`,
+        `*Demandeur :* ${requesterProfile.full_name}`,
+        `*Du :* ${formatDate(absence.start_date)}`,
+        `*Au :* ${formatDate(absence.end_date)}`
+      ];
+
+      if (absence.reason) {
+        details.push(`*Motif :* ${absence.reason}`);
+      }
+
       const response = await fetch('https://slack.com/api/chat.postMessage', {
         method: 'POST',
         headers: {
@@ -73,12 +97,33 @@ serve(async (req) => {
           text: fallbackText, // Fallback for notifications
           blocks: [
             {
+              "type": "header",
+              "text": {
+                "type": "plain_text",
+                "text": "Nouvelle demande d'absence",
+                "emoji": true
+              }
+            },
+            {
               "type": "section",
               "text": {
                 "type": "mrkdwn",
-                "text": `Une nouvelle demande d'absence de *${requesterProfile.full_name}* attend votre approbation.`
+                "text": `Une demande de validation d'absence pour *${requesterProfile.full_name}* attend votre approbation.`
               }
             },
+            {
+			  "type": "divider"
+			},
+            {
+              "type": "section",
+              "text": {
+                "type": "mrkdwn",
+                "text": details.join('\n')
+              }
+            },
+            {
+			  "type": "divider"
+			},
             {
               "type": "actions",
               "elements": [

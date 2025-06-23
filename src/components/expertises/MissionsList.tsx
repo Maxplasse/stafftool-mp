@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
@@ -11,6 +10,10 @@ interface Mission {
     id: string;
     subcategory: string;
   }[];
+  consultants: {
+    id: string;
+    full_name: string;
+  }[];
 }
 
 interface Expertise {
@@ -21,76 +24,18 @@ interface Expertise {
 interface MissionsListProps {
   searchQuery: string;
   onMissionSelect: (mission: Mission) => void;
+  missions: Mission[];
+  loading: boolean;
+  error: string | null;
 }
 
-export function MissionsList({ searchQuery, onMissionSelect }: MissionsListProps) {
-  const [missions, setMissions] = useState<Mission[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const fetchMissionsAndExpertises = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const [
-          { data: missionsData, error: missionsError },
-          { data: missionExpertisesData, error: missionExpertisesError },
-          { data: expertisesData, error: expertisesError }
-        ] = await Promise.all([
-          supabase.from('missions').select('id, label, clients (name)'),
-          supabase.from('mission_expertises').select('mission_id, expertise_id'),
-          supabase.from('expertises').select('id, subcategory')
-        ]);
-
-        if (missionsError) throw missionsError;
-        if (missionExpertisesError) throw missionExpertisesError;
-        if (expertisesError) throw expertisesError;
-
-        if (!missionsData || !missionExpertisesData || !expertisesData) {
-            setMissions([]);
-            setLoading(false);
-            return;
-        }
-
-        const expertisesMap = new Map<string, Expertise>(
-          expertisesData.map(e => [e.id, e])
-        );
-
-        const missionsWithExpertisesMap = new Map<string, Mission>();
-
-        missionsData.forEach((mission: any) => {
-            missionsWithExpertisesMap.set(mission.id, {
-                id: mission.id,
-                label: mission.label,
-                client: mission.clients?.name || 'Client non spécifié',
-                expertises: []
-            });
-        });
-
-        missionExpertisesData.forEach((link: any) => {
-            const mission = missionsWithExpertisesMap.get(link.mission_id);
-            const expertise = expertisesMap.get(link.expertise_id);
-
-            if (mission && expertise) {
-                mission.expertises.push(expertise);
-            }
-        });
-        
-        const finalMissions = Array.from(missionsWithExpertisesMap.values());
-        setMissions(finalMissions);
-
-      } catch (err: any) {
-        console.error("Failed to fetch missions:", err);
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchMissionsAndExpertises();
-  }, []);
-
+export function MissionsList({ 
+  searchQuery, 
+  onMissionSelect,
+  missions,
+  loading,
+  error 
+}: MissionsListProps) {
   if (loading) return <div>Chargement des missions...</div>;
   if (error) return <div>Error: {error}</div>;
   if (missions.length === 0) return <div>Aucune mission trouvée</div>;
@@ -100,11 +45,13 @@ export function MissionsList({ searchQuery, onMissionSelect }: MissionsListProps
     mission.client.toLowerCase().includes(searchQuery.toLowerCase()) ||
     mission.expertises.some(exp => 
       exp.subcategory.toLowerCase().includes(searchQuery.toLowerCase())
+    ) ||
+    mission.consultants.some(consultant =>
+      consultant.full_name.toLowerCase().includes(searchQuery.toLowerCase())
     )
   );
 
   if (filteredMissions.length === 0) return <div>Aucune mission ne correspond à votre recherche.</div>;
-
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mt-6">
