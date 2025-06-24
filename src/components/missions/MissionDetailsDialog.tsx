@@ -3200,25 +3200,51 @@ export function MissionDetailsDialog({
     const [pole, setPole] = useState("");
     const [category, setCategory] = useState("");
     const [subcategory, setSubcategory] = useState("");
+    const [subcategorySearch, setSubcategorySearch] = useState("");
 
     useEffect(() => {
-      const consultant = missionConsultants.find((c: any) => c.id === selectedConsultant);
-      if (consultant && typeof consultant.team === 'string' && consultant.team.toLowerCase() !== 'transverse') {
-        const poleMatch = Array.from(new Set(allExpertises.map(e => e.pole as string))).find(
-          p => typeof p === 'string' && p.toLowerCase() === consultant.team.toLowerCase()
-        );
-        if (poleMatch) setPole(poleMatch as string);
-        else setPole("");
-      } else {
-        setPole("");
+      // This effect now only resets the selections if the user switches consultant while not searching
+      if (subcategorySearch.trim() === '') {
+        const consultant = missionConsultants.find((c: any) => c.id === selectedConsultant);
+        if (consultant && typeof consultant.team === 'string' && consultant.team.toLowerCase() !== 'transverse') {
+          const poleMatch = Array.from(new Set(allExpertises.map(e => e.pole as string))).find(
+            p => typeof p === 'string' && p.toLowerCase() === consultant.team.toLowerCase()
+          );
+          if (poleMatch) setPole(poleMatch as string);
+          else setPole("");
+        } else {
+          setPole("");
+        }
+        setCategory("");
+        setSubcategory("");
       }
-      setCategory("");
-      setSubcategory("");
-    }, [selectedConsultant, missionConsultants, allExpertises]);
+    }, [selectedConsultant, missionConsultants, allExpertises, subcategorySearch]);
 
     const poles = Array.from(new Set(allExpertises.map(e => e.pole as string)));
     const categories = pole ? Array.from(new Set(allExpertises.filter(e => e.pole === pole).map(e => e.category as string))) : [];
     const subcategories = pole && category ? Array.from(new Set(allExpertises.filter(e => e.pole === pole && e.category === category).map(e => e.subcategory as string))) : [];
+
+    const searchResults = useMemo(() => {
+      if (!subcategorySearch.trim()) return [];
+      return allExpertises.filter(e => 
+          e.subcategory.toLowerCase().includes(subcategorySearch.toLowerCase())
+      );
+    }, [subcategorySearch, allExpertises]);
+    
+    const handleSelectFromSearch = (expertise: any) => {
+      if (!selectedConsultant || !expertise) return;
+      const current = consultantExpertises[selectedConsultant] || [];
+      if (!current.includes(expertise.id)) {
+        setConsultantExpertises({
+          ...consultantExpertises,
+          [selectedConsultant]: [...current, expertise.id]
+        });
+      }
+      setSubcategorySearch("");
+      setPole("");
+      setCategory("");
+      setSubcategory("");
+    };
 
     const selectedExpertise = allExpertises.find(e => e.pole === pole && e.category === category && e.subcategory === subcategory);
 
@@ -3232,6 +3258,7 @@ export function MissionDetailsDialog({
         });
       }
       setSubcategory("");
+      setSubcategorySearch("");
     };
 
     const handleRemove = (expertiseId: string) => {
@@ -3343,46 +3370,86 @@ export function MissionDetailsDialog({
           <Card>
               <CardHeader>
                   <CardTitle>Ajouter une expertise</CardTitle>
-                  <CardDescription>Sélectionnez un pôle, une catégorie puis une sous-catégorie.</CardDescription>
+                  <CardDescription>Recherchez directement une expertise ou sélectionnez un pôle et une catégorie.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                  {/* Pole selector */}
+                  {/* Search Input always visible */}
                   <div>
-                    <Label className="font-medium text-sm mb-1">Pôle</Label>
-                    <div className="flex flex-wrap gap-2 mt-1">
-                      {poles.map((p: string) => (
-                        <Button key={p} variant={pole === p ? 'secondary' : 'outline'} size="sm" onClick={() => { setPole(p); setCategory(""); setSubcategory(""); }}>{p}</Button>
-                      ))}
-                    </div>
+                    <Label className="font-medium text-sm mb-1">Rechercher une expertise</Label>
+                    <Input
+                      placeholder="Rechercher une expertise"
+                      value={subcategorySearch}
+                      onChange={(e) => setSubcategorySearch(e.target.value)}
+                      className="my-2"
+                    />
                   </div>
-                  {/* Category selector */}
-                  {pole && (
+
+                  {/* Conditional rendering based on search */}
+                  {subcategorySearch.trim() ? (
+                    // Show search results
                     <div>
-                      <Label className="font-medium text-sm mb-1">Catégorie</Label>
-                      <div className="flex flex-wrap gap-2 mt-1">
-                        {categories.map((c: string) => (
-                          <Button key={c} variant={category === c ? 'secondary' : 'outline'} size="sm" onClick={() => { setCategory(c); setSubcategory(""); }}>{c}</Button>
-                        ))}
-                      </div>
+                        <Label className="font-medium text-sm mb-1">Résultats de recherche</Label>
+                        <div className="flex flex-col gap-2 mt-1 max-h-60 overflow-y-auto border rounded-md p-2">
+                            {searchResults.length > 0 ? searchResults.map(exp => (
+                                <Button 
+                                    key={exp.id} 
+                                    variant="outline" 
+                                    size="sm" 
+                                    className="justify-start h-auto text-left"
+                                    onClick={() => handleSelectFromSearch(exp)}
+                                >
+                                  <div>
+                                    {exp.pole} / {exp.category} / <span className="font-bold">{exp.subcategory}</span>
+                                  </div>
+                                </Button>
+                            )) : (
+                                <p className="text-sm text-muted-foreground text-center p-2">Aucun résultat</p>
+                            )}
+                        </div>
                     </div>
-                  )}
-                  {/* Subcategory selector */}
-                  {pole && category && (
-                    <div>
-                      <Label className="font-medium text-sm mb-1">Sous-catégorie</Label>
-                      <div className="flex flex-wrap gap-2 mt-1">
-                        {subcategories.map((s: string) => (
-                          <Button key={s} variant={subcategory === s ? 'secondary' : 'outline'} size="sm" onClick={() => setSubcategory(s)}>{s}</Button>
-                        ))}
+                  ) : (
+                    <>
+                      {/* Pole selector */}
+                      <div>
+                        <Label className="font-medium text-sm mb-1">Pôle</Label>
+                        <div className="flex flex-wrap gap-2 mt-1">
+                          {poles.map((p: string) => (
+                            <Button key={p} variant={pole === p ? 'secondary' : 'outline'} size="sm" onClick={() => { setPole(p); setCategory(""); setSubcategory(""); }}>{p}</Button>
+                          ))}
+                        </div>
                       </div>
-                    </div>
+                      {/* Category selector */}
+                      {pole && (
+                        <div>
+                          <Label className="font-medium text-sm mb-1">Catégorie</Label>
+                          <div className="flex flex-wrap gap-2 mt-1">
+                            {categories.map((c: string) => (
+                              <Button key={c} variant={category === c ? 'secondary' : 'outline'} size="sm" onClick={() => { setCategory(c); setSubcategory(""); }}>{c}</Button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {/* Subcategory selector */}
+                      {pole && category && (
+                        <div>
+                          <Label className="font-medium text-sm mb-1">Sous-catégorie</Label>
+                          <div className="flex flex-wrap gap-2 mt-1 max-h-48 overflow-y-auto">
+                            {subcategories.map((s: string) => (
+                              <Button key={s} variant={subcategory === s ? 'secondary' : 'outline'} size="sm" onClick={() => setSubcategory(s)}>{s}</Button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </>
                   )}
               </CardContent>
-              <CardFooter>
-                  {selectedExpertise && !(consultantExpertises[selectedConsultant] || []).includes(selectedExpertise.id) && (
-                      <Button onClick={handleAdd}>Ajouter cette expertise</Button>
-                  )}
-              </CardFooter>
+              {!subcategorySearch.trim() && (
+                <CardFooter>
+                    {selectedExpertise && !(consultantExpertises[selectedConsultant] || []).includes(selectedExpertise.id) && (
+                        <Button onClick={handleAdd}>Ajouter cette expertise</Button>
+                    )}
+                </CardFooter>
+              )}
           </Card>
         )}
 
