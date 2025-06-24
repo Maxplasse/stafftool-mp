@@ -101,6 +101,12 @@ export default function Expertises() {
   const [currentUserTeam, setCurrentUserTeam] = useState<string | null>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
 
+  const handleMissionSelect = (mission: Mission) => {
+    const fullMission = missions.find(m => m.id === mission.id);
+    setSelectedMission(fullMission || mission);
+    setSelectedProfile(null);
+  };
+
   useEffect(() => {
     const fetchData = async () => {
       setLoading(true);
@@ -319,7 +325,8 @@ export default function Expertises() {
         <div className="animate-fade-in p-6">
           <ProfileShow 
             profile={selectedProfile} 
-            onBack={() => setSelectedProfile(null)} 
+            onBack={() => setSelectedProfile(null)}
+            onMissionSelect={handleMissionSelect} 
           />
         </div>
       </Layout>

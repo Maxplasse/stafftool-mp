@@ -43,9 +43,10 @@ interface ProfileShowProps {
     expertises: ProfileExpertises;
   };
   onBack: () => void;
+  onMissionSelect: (mission: any) => void;
 }
 
-export function ProfileShow({ profile, onBack }: ProfileShowProps) {
+export function ProfileShow({ profile, onBack, onMissionSelect }: ProfileShowProps) {
   const [expertiseDetails, setExpertiseDetails] = useState<Record<string, Expertise>>({});
   const [referencedResources, setReferencedResources] = useState<Resource[]>([]);
   const [loadingReferencedResources, setLoadingReferencedResources] = useState(true);
@@ -350,7 +351,7 @@ export function ProfileShow({ profile, onBack }: ProfileShowProps) {
                 <p>Chargement...</p>
               ) : paginatedOngoingMissions.length > 0 ? (
                 paginatedOngoingMissions.map(mission => (
-                  <Card key={mission.id}>
+                  <Card key={mission.id} onClick={() => onMissionSelect(mission)} className="cursor-pointer hover:shadow-lg transition-shadow">
                     <CardHeader>
                       <CardTitle className="text-base">{mission.label}</CardTitle>
                       <CardDescription>{mission.clients?.name || 'Client non spécifié'}</CardDescription>
@@ -391,7 +392,7 @@ export function ProfileShow({ profile, onBack }: ProfileShowProps) {
                 <p>Chargement...</p>
               ) : paginatedPastMissions.length > 0 ? (
                 paginatedPastMissions.map(mission => (
-                  <Card key={mission.id}>
+                  <Card key={mission.id} onClick={() => onMissionSelect(mission)} className="cursor-pointer hover:shadow-lg transition-shadow">
                     <CardHeader>
                       <CardTitle className="text-base">{mission.label}</CardTitle>
                       <CardDescription>{mission.clients?.name || 'Client non spécifié'}</CardDescription>
