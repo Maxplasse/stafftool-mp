@@ -107,6 +107,12 @@ export default function Expertises() {
     setSelectedProfile(null);
   };
 
+  const handleConsultantSelect = (consultant: { id: string }) => {
+    const fullProfile = consultants.find(c => c.id === consultant.id);
+    setSelectedProfile(fullProfile);
+    setSelectedMission(null);
+  };
+
   useEffect(() => {
     const fetchData = async () => {
       setLoading(true);
@@ -340,6 +346,7 @@ export default function Expertises() {
           <MissionShow 
             mission={selectedMission} 
             onBack={() => setSelectedMission(null)} 
+            onConsultantSelect={handleConsultantSelect}
           />
         </div>
       </Layout>

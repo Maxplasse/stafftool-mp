@@ -35,6 +35,7 @@ interface ExpertiseWithConsultants {
 interface MissionShowProps {
   mission: Mission;
   onBack: () => void;
+  onConsultantSelect: (consultant: Consultant) => void;
 }
 
 interface Resource {
@@ -44,7 +45,7 @@ interface Resource {
     description?: string;
 }
 
-export function MissionShow({ mission, onBack }: MissionShowProps) {
+export function MissionShow({ mission, onBack, onConsultantSelect }: MissionShowProps) {
     const [expertisesWithConsultants, setExpertisesWithConsultants] = useState<ExpertiseWithConsultants[]>([]);
     const [resources, setResources] = useState<Resource[]>([]);
     const [loading, setLoading] = useState(true);
@@ -228,7 +229,7 @@ export function MissionShow({ mission, onBack }: MissionShowProps) {
                                     <TableCell>
                                         <div className="flex flex-wrap gap-2">
                                             {exp.consultants.map(consultant => (
-                                                <div key={consultant.id} className="flex items-center gap-2">
+                                                <div key={consultant.id} className="flex items-center gap-2 p-1 rounded-md hover:bg-muted cursor-pointer transition-colors" onClick={() => onConsultantSelect(consultant)}>
                                                     <Avatar className="h-6 w-6">
                                                         <AvatarImage src={consultant.avatar_url} />
                                                         <AvatarFallback>{consultant.full_name.charAt(0)}</AvatarFallback>
