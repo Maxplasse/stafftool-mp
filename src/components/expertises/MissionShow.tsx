@@ -13,6 +13,7 @@ interface Mission {
     id: string;
     label: string;
     client: string;
+    client_sector?: string;
     expertises: {
         id: string;
         subcategory: string;
@@ -181,6 +182,11 @@ export function MissionShow({ mission, onBack, onConsultantSelect }: MissionShow
         <div>
           <h1 className="text-3xl font-bold">{mission.label}</h1>
           <p className="text-lg text-muted-foreground">{mission.client}</p>
+          {mission.client_sector && (
+            <div className="mt-2">
+              <Badge variant="outline">Secteur : {mission.client_sector}</Badge>
+            </div>
+          )}
         </div>
 
         <div>

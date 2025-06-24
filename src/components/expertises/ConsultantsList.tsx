@@ -248,49 +248,33 @@ export function ConsultantsList({
                             const details = getExpertiseDetails(exp.id);
                             const name = exp.name;
                             const grade = exp.grade;
-                            const displayName = details?.subcategory || name;
-                            
-                            const isClementPlanDeTracking = 
-                              consultant.id === '38c857c9-ac56-40a8-bf6b-018c8b8d709f' && 
-                              exp.id === 'aba1a7f7-fd68-4da0-96e7-6766f9fe5b8c';
-                              
-                            const correctedGrade = isClementPlanDeTracking ? 2 : grade;
-                            const isTopGrade = correctedGrade === 5;
-                            
+
+                            // Skip rendering if grade is below a certain threshold, e.g., 3
+                            if (grade < 3) return null;
+
                             return (
-                              <Badge
-                                key={exp.id}
+                              <Badge 
+                                key={exp.id} 
+                                variant={grade === 5 ? "outline" : "secondary"}
                                 className={cn(
-                                  "max-w-full whitespace-nowrap font-normal",
-                                  isTopGrade && details?.category
-                                    ? getCategoryColor(details.category) 
-                                    : "bg-gray-100 text-gray-800 border-gray-200",
-                                  isTopGrade && "border-[rgb(47,42,137)] border"
+                                  "inline-flex items-center gap-2 px-2.5 py-1 whitespace-nowrap text-xs",
+                                  grade === 5 && "bg-primary/10 border-primary/20 text-primary"
                                 )}
-                                style={{ cursor: 'pointer' }}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onProfileSelect(consultant);
-                                }}
                               >
-                                {isTopGrade && <span className="mr-1.5">⭐</span>}
-                                <span className="truncate">
-                                  {highlightMatch(displayName, searchQuery)}
-                                </span>
-                                <span className={cn(
-                                  "ml-1.5 font-bold text-xs rounded-full px-1.5 py-0.5",
-                                  isTopGrade ? "bg-white/20" : "bg-gray-300/50"
-                                )}>
-                                  {correctedGrade}
+                                {grade === 5 && (
+                                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3 text-primary">
+                                    <path fillRule="evenodd" d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.007 5.404.433c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.433 2.082-5.006z" clipRule="evenodd" />
+                                  </svg>
+                                )}
+                                <span className="font-medium max-w-[150px] truncate" title={name}>
+                                  {highlightMatch(name, searchQuery)}
                                 </span>
                               </Badge>
                             );
                           })}
                         </div>
                       ) : (
-                        <p className="text-sm text-muted-foreground italic">
-                          Pas encore d'expertise
-                        </p>
+                        <p className="text-sm text-muted-foreground">Pas encore d'expertise</p>
                       )}
                     </div>
                   </div>

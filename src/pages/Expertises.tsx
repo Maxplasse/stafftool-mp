@@ -33,6 +33,7 @@ interface Mission {
   id: string;
   label: string;
   client: string; // Simplified client name
+  client_sector?: string;
   created_at: string;
   expertises: { id: string; subcategory: string }[];
   consultants: { id: string, full_name: string }[];
@@ -101,7 +102,7 @@ export default function Expertises() {
   const [currentUserTeam, setCurrentUserTeam] = useState<string | null>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
 
-  const handleMissionSelect = (mission: Mission) => {
+  const handleMissionSelect = (mission: { id: string }) => {
     const fullMission = missions.find(m => m.id === mission.id);
     setSelectedMission(fullMission || mission);
     setSelectedProfile(null);
@@ -158,7 +159,7 @@ export default function Expertises() {
             `)
             .or('departure_date.is.null,departure_date.gte.today()'),
           supabase.from('expertises').select('*'),
-          supabase.from('missions').select('id, label, created_at, clients (name)'),
+          supabase.from('missions').select('id, label, created_at, clients (name, sector)'),
           supabase.from('mission_expertises').select('mission_id, expertise_id'),
           supabase.from('mission_consultants').select('mission_id, consultant_id'),
           supabase.from('ressources').select('title, description, referents')
@@ -198,6 +199,7 @@ export default function Expertises() {
             id: mission.id,
             label: mission.label,
             client: (mission.clients as any)?.name || 'N/A',
+            client_sector: (mission.clients as any)?.sector,
             created_at: mission.created_at,
             expertises: relatedExpertises,
             consultants: relatedConsultants

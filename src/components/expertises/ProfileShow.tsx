@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 
 interface Resource {
   id: string;
@@ -43,7 +44,7 @@ interface ProfileShowProps {
     expertises: ProfileExpertises;
   };
   onBack: () => void;
-  onMissionSelect: (mission: any) => void;
+  onMissionSelect: (mission: { id: string }) => void;
 }
 
 export function ProfileShow({ profile, onBack, onMissionSelect }: ProfileShowProps) {
@@ -143,16 +144,37 @@ export function ProfileShow({ profile, onBack, onMissionSelect }: ProfileShowPro
           label,
           status,
           end_date,
-          clients ( name )
+          clients ( name, sector )
         `)
         .in('id', missionIds);
 
       if (error) {
         console.error("Error fetching missions:", error);
         setMissions([]);
-      } else if (data) {
-        setMissions(data);
+        return;
       }
+      
+      const { data: missionExpertiseLinks, error: linksError } = await supabase
+        .from('mission_expertises')
+        .select('mission_id, expertise_id')
+        .in('mission_id', missionIds);
+
+      if (linksError) {
+        console.error("Error fetching mission expertise links:", linksError);
+        setMissions(data as any); // Set missions even if expertises fail
+        return;
+      }
+
+      const missionsWithExpertises = data.map(mission => {
+        const expertises = (missionExpertiseLinks || []).filter(link => link.mission_id === mission.id);
+        return {
+          ...mission,
+          mission_expertises: expertises,
+        };
+      });
+
+      setMissions(missionsWithExpertises as any);
+
       setLoadingMissions(false);
     };
 
@@ -168,7 +190,8 @@ export function ProfileShow({ profile, onBack, onMissionSelect }: ProfileShowPro
     today.setHours(0, 0, 0, 0);
     return missions.filter(m => {
       if (!m.end_date) return true; // consider missions without an end date as ongoing
-      return new Date(m.end_date) >= today;
+      const endDate = new Date(m.end_date);
+      return !isNaN(endDate.getTime()) && endDate >= today;
     });
   }, [missions]);
 
@@ -177,7 +200,8 @@ export function ProfileShow({ profile, onBack, onMissionSelect }: ProfileShowPro
     today.setHours(0, 0, 0, 0);
     return missions.filter(m => {
       if (!m.end_date) return false;
-      return new Date(m.end_date) < today;
+      const endDate = new Date(m.end_date);
+      return !isNaN(endDate.getTime()) && endDate < today;
     });
   }, [missions]);
 
@@ -189,30 +213,33 @@ export function ProfileShow({ profile, onBack, onMissionSelect }: ProfileShowPro
     return pastMissions.slice((pastPage - 1) * MISSIONS_PER_PAGE, pastPage * MISSIONS_PER_PAGE);
   }, [pastMissions, pastPage]);
 
-  // Group expertises by category without filtering by grade
+  const sectorExpertises: Array<any> = [];
   const groupedByCategory = profile.expertises?.expertises
     ?.reduce((acc, exp) => {
       const details = expertiseDetails[exp.id];
-      if (!details) return acc;
-
-      // Only include expertises with grade 3 or higher
-      if (exp.grade < 3) return acc;
-
-      const category = details.category || 'Uncategorized';
-      
-      if (!acc[category]) {
-        acc[category] = [];
+      // Only include expertises with a grade of 3 or higher
+      if (!details || exp.grade < 3) {
+        return acc;
       }
-      
-      // Use the expertise name and grade directly from the profile data
-      acc[category].push({ 
-        id: exp.id, 
+
+      const expertiseData = {
+        id: exp.id,
         grade: exp.grade,
         name: exp.name,
-        details, 
-        // Use the subcategory from details for display if available, otherwise fall back to name
-        displayName: details.subcategory || exp.name 
-      });
+        details,
+        displayName: details.subcategory || exp.name,
+      };
+
+      // Separate "Secteurs" category from other expertises
+      if (details.category === 'SECTEURS') {
+        sectorExpertises.push(expertiseData);
+      } else {
+        const category = details.category || 'Uncategorized';
+        if (!acc[category]) {
+          acc[category] = [];
+        }
+        acc[category].push(expertiseData);
+      }
       
       return acc;
     }, {} as Record<string, Array<any>>) || {};
@@ -260,6 +287,7 @@ export function ProfileShow({ profile, onBack, onMissionSelect }: ProfileShowPro
 
       {sortedCategories.length > 0 ? (
         <div className="space-y-6">
+          <h2 className="text-xl font-bold">Expertises</h2>
           <Table>
             <TableHeader>
               <TableRow>
@@ -273,57 +301,28 @@ export function ProfileShow({ profile, onBack, onMissionSelect }: ProfileShowPro
                   <TableCell className="font-medium">{category}</TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-2">
-                      {groupedByCategory[category].map(exp => (
-                        exp.grade === 5 ? (
+                      {groupedByCategory[category].map(exp => {
+                        if (exp.grade < 3) return null;
+                        return (
                           <Badge 
                             key={exp.id} 
-                            variant="outline"
-                            className="inline-flex items-center gap-2 px-2 py-1 whitespace-nowrap bg-primary/10 border-primary/20 text-primary text-xs"
+                            variant={exp.grade === 5 ? "outline" : "secondary"}
+                            className={cn(
+                              "inline-flex items-center gap-2 px-2.5 py-1 whitespace-nowrap text-xs",
+                              exp.grade === 5 && "bg-primary/10 border-primary/20 text-primary"
+                            )}
                           >
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3 text-primary">
-                              <path fillRule="evenodd" d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.007 5.404.433c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.433 2.082-5.006z" clipRule="evenodd" />
-                            </svg>
-                            <span className="font-medium max-w-[120px] truncate" title={exp.displayName}>
-                              {exp.displayName.length > 20 
-                                ? exp.displayName.substring(0, 20) + "..." 
-                                : exp.displayName}
-                            </span>
-                            <span className="inline-flex items-center justify-center min-w-[18px] h-4 rounded-full bg-primary text-primary-foreground text-xs font-semibold">
-                              {exp.grade}
+                            {exp.grade === 5 && (
+                              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3 text-primary">
+                                <path fillRule="evenodd" d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.007 5.404.433c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.433 2.082-5.006z" clipRule="evenodd" />
+                              </svg>
+                            )}
+                            <span className="font-medium max-w-[150px] truncate" title={exp.displayName}>
+                              {exp.displayName}
                             </span>
                           </Badge>
-                        ) : exp.grade >= 3 ? (
-                          <Badge 
-                            key={exp.id} 
-                            variant="secondary"
-                            className="inline-flex items-center gap-1 px-2 py-0.5 whitespace-nowrap text-xs"
-                          >
-                            <span className="font-medium max-w-[120px] truncate" title={exp.displayName}>
-                              {exp.displayName.length > 20 
-                                ? exp.displayName.substring(0, 20) + "..." 
-                                : exp.displayName}
-                            </span>
-                            <span className="ml-1 px-1 py-0.5 rounded-full bg-muted text-muted-foreground text-[10px] font-medium">
-                              {exp.grade}
-                            </span>
-                          </Badge>
-                        ) : (
-                          <Badge 
-                            key={exp.id} 
-                            variant="outline"
-                            className="inline-flex items-center gap-1 px-2 py-0.5 whitespace-nowrap text-xs opacity-70"
-                          >
-                            <span className="font-medium max-w-[120px] truncate" title={exp.displayName}>
-                              {exp.displayName.length > 20 
-                                ? exp.displayName.substring(0, 20) + "..." 
-                                : exp.displayName}
-                            </span>
-                            <span className="ml-1 px-1 py-0.5 rounded-full bg-muted text-muted-foreground text-[10px] font-medium">
-                              {exp.grade}
-                            </span>
-                          </Badge>
-                        )
-                      ))}
+                        );
+                      })}
                     </div>
                   </TableCell>
                 </TableRow>
@@ -336,6 +335,28 @@ export function ProfileShow({ profile, onBack, onMissionSelect }: ProfileShowPro
           Aucune expertise trouvée
         </div>
       )}
+
+      {/* Sectors Section */}
+      <div className="space-y-4">
+        <h2 className="text-xl font-bold">Secteurs d'activité</h2>
+        {sectorExpertises.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            {sectorExpertises.map((exp: any) => (
+              <Badge 
+                key={exp.id} 
+                variant="secondary"
+                className="inline-flex items-center px-2.5 py-1 whitespace-nowrap text-xs"
+              >
+                <span className="font-medium max-w-[120px] truncate" title={exp.displayName}>
+                  {exp.displayName}
+                </span>
+              </Badge>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Aucun secteur d'activité pour ce consultant.</p>
+        )}
+      </div>
 
       {/* Missions Section */}
       <div className="space-y-4">
