@@ -91,6 +91,63 @@ function StarRating({ rating, onRatingChange }) {
   );
 }
 
+function EditExpertiseGradeDialog({ open, onOpenChange, profile, expertise, onSaveSuccess }) {
+  if (!expertise) return null;
+
+  const [grade, setGrade] = useState(expertise.grade);
+  const { toast } = useToast();
+
+  useEffect(() => {
+    if (expertise) {
+      setGrade(expertise.grade);
+    }
+  }, [expertise]);
+
+  const handleSave = async () => {
+    const updatedExpertisesData = {
+      ...profile.expertises,
+      expertises: profile.expertises.expertises.map(e => 
+        e.id === expertise.id ? { ...e, grade } : e
+      )
+    };
+
+    const { error } = await supabase
+      .from('profiles')
+      .update({ expertises: updatedExpertisesData })
+      .eq('id', profile.id);
+
+    if (error) {
+      toast({ title: "Erreur", description: "La mise à jour de la note a échoué.", variant: "destructive" });
+      console.error("Grade update error:", error);
+      return;
+    }
+
+    toast({ title: "Succès", description: "La note de l'expertise a été mise à jour." });
+    onSaveSuccess(updatedExpertisesData);
+    onOpenChange(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Modifier la note de "{expertise.displayName}"</DialogTitle>
+          <DialogDescription>
+            Ajustez la note de cette compétence pour {profile.full_name}.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="py-6 flex justify-center">
+          <StarRating rating={grade} onRatingChange={setGrade} />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button>
+          <Button onClick={handleSave}>Enregistrer</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function AddExpertiseForManagedDialog({ open, onOpenChange, profile, onSaveSuccess }) {
   const [expertises, setExpertises] = useState<DialogExpertise[]>([]);
   const [sectors, setSectors] = useState<DialogExpertise[]>([]);
@@ -318,6 +375,7 @@ export function ProfileShow({ profile: initialProfile, onBack, onMissionSelect }
   const [pastPage, setPastPage] = useState(1);
   const [isManager, setIsManager] = useState(false);
   const [isAddExpertiseDialogOpen, setIsAddExpertiseDialogOpen] = useState(false);
+  const [editingExpertise, setEditingExpertise] = useState<any>(null);
   const MISSIONS_PER_PAGE = 3;
 
   useEffect(() => {
@@ -598,12 +656,13 @@ export function ProfileShow({ profile: initialProfile, onBack, onMissionSelect }
                     <div className="flex flex-wrap gap-2">
                       {groupedByCategory[category].map(exp => {
                         if (exp.grade < 3) return null;
-                        return (
+                        const badgeContent = (
                           <Badge 
                             key={exp.id} 
                             variant={exp.grade === 5 ? "outline" : "secondary"}
                             className={cn(
                               "inline-flex items-center gap-2 px-2.5 py-1 whitespace-nowrap text-xs",
+                              isManager && "cursor-pointer hover:ring-2 hover:ring-primary/50",
                               exp.grade === 5 && "bg-primary/10 border-primary/20 text-primary"
                             )}
                           >
@@ -617,6 +676,14 @@ export function ProfileShow({ profile: initialProfile, onBack, onMissionSelect }
                             </span>
                           </Badge>
                         );
+                        if (isManager) {
+                          return (
+                            <button key={exp.id} onClick={() => setEditingExpertise(exp)}>
+                              {badgeContent}
+                            </button>
+                          );
+                        }
+                        return badgeContent;
                       })}
                     </div>
                   </TableCell>
@@ -636,25 +703,36 @@ export function ProfileShow({ profile: initialProfile, onBack, onMissionSelect }
         <h2 className="text-xl font-bold">Secteurs d'activité</h2>
         {sectorExpertises.length > 0 ? (
           <div className="flex flex-wrap gap-2">
-            {sectorExpertises.map((exp: any) => (
-              <Badge 
-                key={exp.id} 
-                variant={exp.grade === 5 ? "outline" : "secondary"}
-                className={cn(
-                  "inline-flex items-center gap-2 px-2.5 py-1 whitespace-nowrap text-xs",
-                  exp.grade === 5 && "bg-primary/10 border-primary/20 text-primary"
-                )}
-              >
-                {exp.grade === 5 && (
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3 text-primary">
-                    <path fillRule="evenodd" d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.007 5.404.433c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.433 2.082-5.006z" clipRule="evenodd" />
-                  </svg>
-                )}
-                <span className="font-medium max-w-[120px] truncate" title={exp.displayName}>
-                  {exp.displayName}
-                </span>
-              </Badge>
-            ))}
+            {sectorExpertises.map((exp: any) => {
+              const badgeContent = (
+                <Badge 
+                  key={exp.id} 
+                  variant={exp.grade === 5 ? "outline" : "secondary"}
+                  className={cn(
+                    "inline-flex items-center gap-2 px-2.5 py-1 whitespace-nowrap text-xs",
+                    isManager && "cursor-pointer hover:ring-2 hover:ring-primary/50",
+                    exp.grade === 5 && "bg-primary/10 border-primary/20 text-primary"
+                  )}
+                >
+                  {exp.grade === 5 && (
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3 text-primary">
+                      <path fillRule="evenodd" d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.007 5.404.433c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.433 2.082-5.006z" clipRule="evenodd" />
+                    </svg>
+                  )}
+                  <span className="font-medium max-w-[120px] truncate" title={exp.displayName}>
+                    {exp.displayName}
+                  </span>
+                </Badge>
+              );
+              if (isManager) {
+                return (
+                  <button key={exp.id} onClick={() => setEditingExpertise(exp)}>
+                    {badgeContent}
+                  </button>
+                );
+              }
+              return badgeContent;
+            })}
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">Aucun secteur d'activité pour ce consultant.</p>
@@ -795,6 +873,15 @@ export function ProfileShow({ profile: initialProfile, onBack, onMissionSelect }
         profile={profile}
         onSaveSuccess={(updatedFields) => {
           setProfile(prev => ({ ...prev, ...updatedFields }));
+        }}
+      />
+      <EditExpertiseGradeDialog
+        open={!!editingExpertise}
+        onOpenChange={() => setEditingExpertise(null)}
+        profile={profile}
+        expertise={editingExpertise}
+        onSaveSuccess={(updatedExpertises) => {
+          setProfile(prev => ({ ...prev, expertises: updatedExpertises }));
         }}
       />
     </div>
