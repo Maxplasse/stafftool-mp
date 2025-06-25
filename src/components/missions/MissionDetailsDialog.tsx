@@ -442,22 +442,24 @@ export function MissionDetailsDialog({
     fetchClients();
   }, []);
 
-  useEffect(() => {
-    setFormData({
-      label: mission.label,
-      client: mission.client_id,
-      type: mission.type,
-      status: mission.status,
-      pipeline_budget: mission.pipeline_budget,
-      signed_budget: mission.signed_budget,
-      margin_revenue: mission.margin_revenue,
-      total_budget: mission.total_budget,
-      responsable_id: mission.responsable_id || '',
-      manager_id: mission.manager_id || '',
-      start_date: mission.start_date || '',  // Add start_date
-      end_date: mission.end_date || '',      // Add end_date
-    });
-  }, [mission]);
+  /* This useEffect is causing the form to reset on every data refetch,
+     wiping user input. The form state should be independent after initialization. */
+  // useEffect(() => {
+  //   setFormData({
+  //     label: mission.label,
+  //     client: mission.client_id,
+  //     type: mission.type,
+  //     status: mission.status,
+  //     pipeline_budget: mission.pipeline_budget,
+  //     signed_budget: mission.signed_budget,
+  //     margin_revenue: mission.margin_revenue,
+  //     total_budget: mission.total_budget,
+  //     responsable_id: mission.responsable_id || '',
+  //     manager_id: mission.manager_id || '',
+  //     start_date: mission.start_date || '',
+  //     end_date: mission.end_date || '',
+  //   });
+  // }, [mission]);
 
   useEffect(() => {
     const fetchAllConsultants = async () => {
@@ -1537,7 +1539,7 @@ export function MissionDetailsDialog({
       // Create new mission_consultant with the confirmed TJM
       const { error: insertError } = await supabase
         .from('mission_consultants')
-        .insert({
+        .insert([{
           mission_id: mission.id,
           consultant_id: selectedConsultant.id,
           daily_rate: tjm,
@@ -1546,7 +1548,7 @@ export function MissionDetailsDialog({
           validated: false,
           year: year, // Add the year field
           status: 'pipeline' // Add default status to satisfy not-null constraint
-        });
+        }]);
       if (insertError) {
         console.error('Insert error:', insertError);
         toast({
@@ -2159,14 +2161,14 @@ export function MissionDetailsDialog({
         console.log('Saving feedback to database...');
         const { error } = await supabase
           .from('mission_feedbacks')
-          .insert({
+          .insert([{
             mission_id: mission.id,
             user_id: session.user.id,
             content: feedbackContent,
             attachments: attachmentUrls.length > 0 ? attachmentUrls : null,
             rating: feedbackRating,
             status: 'published'
-          });
+          }]);
 
         if (error) {
           console.error('Error saving feedback to database:', error);
@@ -2254,14 +2256,14 @@ export function MissionDetailsDialog({
       
       const { error } = await supabase
         .from('couts_refacturables')
-        .insert({
+        .insert([{
           id: id,
           label: newCost.label,
           mission_id: mission.id,
           amount: newCost.amount,
           amount_refacture: newCost.amount_refacture,
           type: newCost.type
-        });
+        }]);
 
       if (error) throw error;
 
@@ -2701,6 +2703,7 @@ export function MissionDetailsDialog({
             return total + craCost;
           }, 0);
 
+          console.log("Net Profitability: Total calculated cost:", totalCost);
           setActualCost(totalCost);
         } catch (error) {
           console.error('Error in fetchActualCosts for net profitability:', error);
@@ -2711,6 +2714,7 @@ export function MissionDetailsDialog({
       // Calculate budget (same for both columns)
       const calculatedBudget = calculateBudgetConsultant(consultants, month) || 0;
       setBudget(calculatedBudget);
+      console.log("Net Profitability: Budget for calculation:", calculatedBudget);
       
       fetchActualCosts();
     }, [consultants, month, mission.id]);
@@ -3142,7 +3146,8 @@ export function MissionDetailsDialog({
           .eq('mission_id', mission.id);
 
         if (error) throw error;
-        return data.map(mc => {
+
+        const mappedConsultants = data.map(mc => {
           let consultant: any = mc.consultant;
           if (Array.isArray(consultant)) {
             consultant = consultant.length > 0 ? consultant[0] : { id: '', full_name: '', team: '' };
@@ -3153,6 +3158,11 @@ export function MissionDetailsDialog({
             team: consultant.team
           };
         });
+        
+        // Deduplicate consultants by ID
+        const uniqueConsultants = Array.from(new Map(mappedConsultants.filter(c => c.id).map(c => [c.id, c])).values());
+        
+        return uniqueConsultants;
       }
     });
 
@@ -3480,8 +3490,15 @@ export function MissionDetailsDialog({
   }
 
   // New type for resource types
-  const resourceTypes = ['Propale', 'Feedback client', 'Kick-off', 'REX', 'Autres', 'Document final'] as const;
-  type ResourceType = typeof resourceTypes[number];
+  const resourceTypeMap = {
+    'Document final': 'Document final',
+    'Feedback client': 'Feedback client',
+    'Kick-off': 'Kick-off',
+    'REX': 'REX',
+    'Autres': 'Autres',
+    'Propale': 'Propale'
+  } as const;
+  type ResourceType = keyof typeof resourceTypeMap;
 
   // 1. Ajouter le composant RessourcesBloc
   function RessourcesBloc({ missionId, currentUserId, users }) {
@@ -3504,11 +3521,19 @@ export function MissionDetailsDialog({
     const [referentsOpen, setReferentsOpen] = useState(false);
     const [referentSearch, setReferentSearch] = useState("");
     const referentsDropdownRef = useRef<HTMLDivElement>(null);
+    const [editingRessource, setEditingRessource] = useState<any | null>(null);
+    const [isUpdating, setIsUpdating] = useState(false);
+    const [editReferentsOpen, setEditReferentsOpen] = useState(false);
+    const [editReferentSearch, setEditReferentSearch] = useState("");
+    const editReferentsDropdownRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
       const handleClickOutside = (event: MouseEvent) => {
         if (referentsDropdownRef.current && !referentsDropdownRef.current.contains(event.target as Node)) {
           setReferentsOpen(false);
+        }
+        if (editReferentsDropdownRef.current && !editReferentsDropdownRef.current.contains(event.target as Node)) {
+          setEditReferentsOpen(false);
         }
       };
       document.addEventListener("mousedown", handleClickOutside);
@@ -3531,7 +3556,7 @@ export function MissionDetailsDialog({
         return;
       }
       setIsAdding(true);
-      const { error } = await supabase.from("ressources").insert({
+      const { error } = await supabase.from("ressources").insert([{
         mission_id: missionId,
         consultant_id: currentUserId,
         url: form.url,
@@ -3539,17 +3564,43 @@ export function MissionDetailsDialog({
         description: form.description,
         type: form.type,
         referents: form.referents
-      });
+      }]);
       setIsAdding(false);
       if (error) {
         console.error("Error adding resource:", error);
         toast({ title: "Erreur", description: "Impossible d'ajouter la ressource.", variant: "destructive" });
         return;
       }
-      setForm({ url: "", title: "", description: "", type: "Autres", referents: [] });
+      setForm({ url: "", title: "", description: "", type: "Autres" as ResourceType, referents: [] });
       queryClient.invalidateQueries({ queryKey: ["ressources", missionId] });
       toast({ title: "Ressource ajoutée" });
     };
+
+    const handleUpdate = async () => {
+      if (!editingRessource) return;
+      setIsUpdating(true);
+      const { error } = await supabase
+        .from("ressources")
+        .update({
+          url: editingRessource.url,
+          title: editingRessource.title,
+          description: editingRessource.description,
+          type: editingRessource.type,
+          referents: editingRessource.referents,
+        })
+        .eq("id", editingRessource.id);
+      setIsUpdating(false);
+
+      if (error) {
+        console.error("Error updating resource:", error);
+        toast({ title: "Erreur", description: "Impossible de modifier la ressource.", variant: "destructive" });
+        return;
+      }
+      setEditingRessource(null);
+      queryClient.invalidateQueries({ queryKey: ["ressources", missionId] });
+      toast({ title: "Ressource modifiée" });
+    };
+
     const handleDelete = async (id) => {
       const { error } = await supabase.from("ressources").delete().eq("id", id);
       if (error) {
@@ -3585,8 +3636,8 @@ export function MissionDetailsDialog({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {resourceTypes.map(type => (
-                      <SelectItem key={type} value={type}>{type}</SelectItem>
+                    {Object.entries(resourceTypeMap).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>{label}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -3681,7 +3732,7 @@ export function MissionDetailsDialog({
                       <a href={r.url} target="_blank" rel="noopener noreferrer" className="font-medium text-blue-700 hover:underline">
                         {r.title || r.url}
                       </a>
-                      {r.type && <span className="text-xs bg-gray-200 text-gray-700 px-2 py-0.5 rounded-full">{r.type}</span>}
+                      {r.type && <span className="text-xs bg-gray-200 text-gray-700 px-2 py-0.5 rounded-full">{resourceTypeMap[r.type as ResourceType] || r.type}</span>}
                     </div>
 
                     {r.description && <div className="text-sm text-muted-foreground mt-1">{r.description}</div>}
@@ -3697,15 +3748,148 @@ export function MissionDetailsDialog({
                     </div>
                   </div>
                   {(r.consultant_id === currentUserId) && (
-                    <Button variant="ghost" size="icon" onClick={() => handleDelete(r.id)}>
-                      <Trash2 className="h-4 w-4 text-destructive" />
-                    </Button>
+                      <div className="flex items-center">
+                        <Button variant="ghost" size="icon" onClick={() => setEditingRessource({ ...r, referents: r.referents || [] })}>
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button variant="ghost" size="icon" onClick={() => handleDelete(r.id)}>
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
                   )}
                 </li>
               ))}
             </ul>
           )}
         </CardContent>
+        {editingRessource && (
+          <Dialog open={!!editingRessource} onOpenChange={(open) => !open && setEditingRessource(null)}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Modifier la ressource</DialogTitle>
+              </DialogHeader>
+              <div className="py-4 space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label>Type</Label>
+                    <Select
+                      value={editingRessource.type}
+                      onValueChange={(value: ResourceType) =>
+                        setEditingRessource((f: any) => ({ ...f, type: value }))
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue>
+                          {editingRessource.type ? resourceTypeMap[editingRessource.type as ResourceType] : "Sélectionnez un type"}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Object.entries(resourceTypeMap).map(([value, label]) => (
+                          <SelectItem key={value} value={value}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>Référents</Label>
+                    <div className="relative" ref={editReferentsDropdownRef}>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full justify-between text-left font-normal"
+                        onClick={() => setEditReferentsOpen(!editReferentsOpen)}
+                      >
+                        <span className="truncate">
+                          {editingRessource.referents.length > 0 ? referentNames(editingRessource.referents) : "Sélectionner des référents"}
+                        </span>
+                        <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                      </Button>
+                      {editReferentsOpen && (
+                        <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover text-popover-foreground shadow-md outline-none">
+                          <div className="p-2">
+                            <Input
+                              placeholder="Rechercher..."
+                              value={editReferentSearch}
+                              onChange={e => setEditReferentSearch(e.target.value)}
+                              className="w-full"
+                              autoFocus
+                            />
+                          </div>
+                          <ScrollArea className="h-48">
+                            {filteredUsers.length === 0 ? (
+                              <div className="py-2 px-4 text-sm text-muted-foreground">Aucun utilisateur trouvé.</div>
+                            ) : (
+                              filteredUsers.map(user => (
+                                <div
+                                  key={user.id}
+                                  className="flex items-center px-3 py-2 text-sm cursor-pointer hover:bg-muted"
+                                  onClick={() => {
+                                    const selected = editingRessource.referents.includes(user.id);
+                                    setEditingRessource((f: any) => ({
+                                      ...f,
+                                      referents: selected ? f.referents.filter((id: string) => id !== user.id) : [...f.referents, user.id]
+                                    }));
+                                  }}
+                                >
+                                  <CheckIcon
+                                    className={cn(
+                                      "mr-2 h-4 w-4",
+                                      editingRessource.referents.includes(user.id) ? "opacity-100" : "opacity-0"
+                                    )}
+                                  />
+                                  {user.full_name}
+                                </div>
+                              ))
+                            )}
+                          </ScrollArea>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>URL *</Label>
+                  <Input
+                    value={editingRessource.url}
+                    onChange={(e) =>
+                      setEditingRessource((f: any) => ({ ...f, url: e.target.value }))
+                    }
+                    placeholder="https://..."
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Titre</Label>
+                  <Input
+                    value={editingRessource.title}
+                    onChange={(e) =>
+                      setEditingRessource((f: any) => ({ ...f, title: e.target.value }))
+                    }
+                    placeholder="Titre de la ressource"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Description</Label>
+                  <Textarea
+                    value={editingRessource.description}
+                    onChange={(e) =>
+                      setEditingRessource((f: any) => ({ ...f, description: e.target.value }))
+                    }
+                    placeholder="Description facultative"
+                  />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setEditingRessource(null)}>Annuler</Button>
+                <Button onClick={handleUpdate} disabled={isUpdating}>
+                  {isUpdating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Enregistrer
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        )}
       </Card>
     );
   }
@@ -3792,7 +3976,7 @@ export function MissionDetailsDialog({
                       </Select>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-2">
                         <Label>Responsable</Label>
                         <div className="relative" ref={responsableDropdownRef}>
@@ -3937,18 +4121,18 @@ export function MissionDetailsDialog({
                             type: value as "billable" | "internal"
                           }))}
                         >
-                          <SelectTrigger>
+                            <SelectTrigger>
                             <SelectValue placeholder="Sélectionner un type" />
-                          </SelectTrigger>
-                          <SelectContent>
+                            </SelectTrigger>
+                            <SelectContent>
                             {MISSION_TYPES.map((type) => (
                               <SelectItem key={type.value} value={type.value}>
                                 {type.label}
                               </SelectItem>
-                            ))}
-                          </SelectContent>
+                                ))}
+                            </SelectContent>
                         </Select>
-                      </div>
+                    </div>
 
                       <div className="space-y-2">
                         <Label>Statut</Label>
@@ -4076,7 +4260,7 @@ export function MissionDetailsDialog({
                   {(!refacturableCosts || refacturableCosts.items?.length === 0) && (
                     <div className="py-8 flex flex-col items-center justify-center text-center space-y-2 bg-muted/20 rounded-lg border border-dashed">
                       <CreditCard className="h-8 w-8 text-muted-foreground opacity-50" />
-                      <div>
+                    <div>
                         <h4 className="text-sm font-medium">Aucun frais refacturable</h4>
                         <p className="text-xs text-muted-foreground max-w-sm">
                           Vous pouvez ajouter des frais refacturables comme de la sous-traitance ou des licences d'outils.
@@ -4363,9 +4547,9 @@ export function MissionDetailsDialog({
                               className="hidden"
                               ref={rexFileInputRef}
                             />
-                            <Button 
-                              type="button" 
-                              variant="outline" 
+                          <Button
+                              type="button"
+                              variant="outline"
                               onClick={() => rexFileInputRef.current?.click()}
                               className="mb-2"
                             >
