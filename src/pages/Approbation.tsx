@@ -162,7 +162,7 @@ export default function Approbation() {
         const consultantsWithStatus = await Promise.all(profiles?.map(async (consultant) => {
           const { data: cras } = await supabase
             .from('cra')
-            .select('status, days_values')
+            .select('status, days_values, date')
             .eq('user_id', consultant.id);
 
           // Create a status map for each month
@@ -170,13 +170,8 @@ export default function Approbation() {
           for (let month = 1; month <= 12; month++) {
             const monthStr = `${selectedYear}-${String(month).padStart(2, '0')}`;
             
-            // Filter CRAs for this month
-            const monthCRAs = cras?.filter(cra => {
-              const daysInMonth = Object.entries(cra.days_values || {})
-                .filter(([date]) => date.startsWith(monthStr))
-                .reduce((sum, [_, value]) => sum + Number(value), 0);
-              return daysInMonth > 0;
-            });
+            // Filter CRAs for this month using the date column
+            const monthCRAs = cras?.filter(cra => cra.date?.startsWith(monthStr));
 
             if (!monthCRAs?.length) {
               statuses[month - 1] = null;
