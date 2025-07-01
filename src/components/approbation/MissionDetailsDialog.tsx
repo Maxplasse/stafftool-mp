@@ -91,7 +91,7 @@ export function MissionDetailsDialog({
       // Get all CRAs for this consultant that have days in this month
       const { data: cras, error } = await supabase
         .from('cra')
-        .select('id, status, days_values, user_id')
+        .select('id, status, days_values, user_id, date')
         .eq('user_id', consultantId);
 
       if (error) {
@@ -102,11 +102,7 @@ export function MissionDetailsDialog({
       console.log('All CRAs:', cras);
 
       // Filter CRAs that have days in this month
-      const relevantCRAs = cras?.filter(cra => {
-        const daysInMonth = Object.entries(cra.days_values || {})
-          .filter(([date, value]) => date.startsWith(month) && Number(value) > 0);
-        return daysInMonth.length > 0;
-      });
+      const relevantCRAs = cras?.filter(cra => cra.date?.startsWith(month));
 
       console.log('Relevant CRAs:', relevantCRAs);
       
@@ -136,7 +132,7 @@ export function MissionDetailsDialog({
       // Get all CRAs for this consultant
       const { data: cras, error: fetchError } = await supabase
         .from('cra')
-        .select('id, status, days_values, mission_id')
+        .select('id, status, days_values, mission_id, date')
         .eq('user_id', consultantId)
         .eq('status', 'soumis');
 
@@ -148,12 +144,7 @@ export function MissionDetailsDialog({
       console.log('Found CRAs before filtering:', cras);
 
       // Filter CRAs that have days in this month
-      const relevantCRAs = cras?.filter(cra => {
-        const daysInMonth = Object.entries(cra.days_values || {})
-          .filter(([date]) => date.startsWith(month))
-          .reduce((sum, [_, value]) => sum + Number(value), 0);
-        return daysInMonth > 0;
-      });
+      const relevantCRAs = cras?.filter(cra => cra.date?.startsWith(month));
 
       console.log('Relevant CRAs to validate:', relevantCRAs);
 
@@ -249,7 +240,7 @@ export function MissionDetailsDialog({
       // Get all CRAs for this consultant that are in 'soumis' status
       const { data: cras, error: fetchError } = await supabase
         .from('cra')
-        .select('id, status, days_values, mission_id')
+        .select('id, status, days_values, mission_id, date')
         .eq('user_id', consultantId)
         .eq('status', 'soumis');
 
@@ -261,12 +252,7 @@ export function MissionDetailsDialog({
       console.log('Found CRAs before filtering:', cras);
 
       // Filter CRAs that have days in this month
-      const relevantCRAs = cras?.filter(cra => {
-        const daysInMonth = Object.entries(cra.days_values || {})
-          .filter(([date]) => date.startsWith(month))
-          .reduce((sum, [_, value]) => sum + Number(value), 0);
-        return daysInMonth > 0;
-      });
+      const relevantCRAs = cras?.filter(cra => cra.date?.startsWith(month));
 
       console.log('Relevant CRAs to reject:', relevantCRAs);
 
