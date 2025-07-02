@@ -2,15 +2,18 @@ import React from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { useAuth } from "@/hooks/useAuth";
 
 const STATUS_OPTIONS = [
   { value: "all", label: "Tous les statuts" },
   { value: "soumis", label: "Soumis" },
   { value: "validé", label: "Validés" },
-  { value: "rejeté", label: "Rejetés" },
+  { value: "a_corriger", label: "À corriger" },
 ];
 
 export default function ValidatorExpensesView() {
+  const { user } = useAuth();
   const [reports, setReports] = React.useState<any[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [search, setSearch] = React.useState("");
@@ -19,6 +22,11 @@ export default function ValidatorExpensesView() {
   const [quarters, setQuarters] = React.useState<string[]>([]);
   const [actionLoading, setActionLoading] = React.useState<string | null>(null);
   const [actionError, setActionError] = React.useState<{ [key: string]: string | null }>({});
+  const [correctionModalOpen, setCorrectionModalOpen] = React.useState(false);
+  const [correctionComment, setCorrectionComment] = React.useState("");
+  const [correctionLoading, setCorrectionLoading] = React.useState(false);
+  const [correctionError, setCorrectionError] = React.useState("");
+  const [currentReportId, setCurrentReportId] = React.useState<string | null>(null);
   const navigate = useNavigate();
 
   React.useEffect(() => {
@@ -63,30 +71,32 @@ export default function ValidatorExpensesView() {
     return name.toLowerCase().includes(search.toLowerCase());
   });
 
-  const handleValidateOrReject = async (reportId: string, newStatus: 'validé' | 'rejeté') => {
+  const handleValidateOrCorrect = async (reportId: string, newStatus: 'validé' | 'a_corriger', comment?: string) => {
     setActionLoading(reportId + newStatus);
     setActionError(prev => ({ ...prev, [reportId]: null }));
     try {
-      const { error } = await supabase
+      await supabase
         .from('expense_reports')
         .update({ status: newStatus, updated_at: new Date().toISOString() })
         .eq('id', reportId);
+      if (newStatus === 'a_corriger' && comment) {
+        await supabase.from('expense_comments').insert({
+          expense_report_id: reportId,
+          comment: comment.trim(),
+        });
+      }
+      // Rafraîchir la liste
+      let query = supabase
+        .from("expense_reports")
+        .select("*, profiles:profiles(full_name)")
+        .order("created_at", { ascending: false });
+      if (status !== "all") query = query.eq("status", status);
+      if (quarter !== "all") query = query.eq("quarter", quarter);
+      const { data, error } = await query;
       if (error) {
-        setActionError(prev => ({ ...prev, [reportId]: error.message || 'Erreur lors de la mise à jour' }));
+        setReports([]);
       } else {
-        // Rafraîchir la liste
-        let query = supabase
-          .from("expense_reports")
-          .select("*, profiles:profiles(full_name)")
-          .order("created_at", { ascending: false });
-        if (status !== "all") query = query.eq("status", status);
-        if (quarter !== "all") query = query.eq("quarter", quarter);
-        const { data, error } = await query;
-        if (error) {
-          setReports([]);
-        } else {
-          setReports(data || []);
-        }
+        setReports(data || []);
       }
     } catch (e: any) {
       setActionError(prev => ({ ...prev, [reportId]: e.message || 'Erreur inconnue' }));
@@ -150,9 +160,9 @@ export default function ValidatorExpensesView() {
                   <span className={`px-2 py-1 rounded-full text-xs text-white ${
                     report.status === "soumis" ? "bg-blue-500" :
                     report.status === "validé" ? "bg-green-500" :
-                    report.status === "rejeté" ? "bg-red-500" : "bg-gray-400"
+                    report.status === "a_corriger" ? "bg-yellow-500" : "bg-gray-400"
                   }`}>
-                    {report.status}
+                    {report.status === 'a_corriger' ? 'à corriger' : report.status}
                   </span>
                 </td>
                 <td className="p-2">{report.created_at ? new Date(report.created_at).toLocaleDateString("fr-FR") : "-"}</td>
@@ -164,21 +174,18 @@ export default function ValidatorExpensesView() {
                         size="sm"
                         className="bg-green-500 text-white"
                         disabled={actionLoading === report.id + 'validé'}
-                        onClick={() => handleValidateOrReject(report.id, 'validé')}
+                        onClick={() => handleValidateOrCorrect(report.id, 'validé')}
                       >
                         {actionLoading === report.id + 'validé' ? 'Validation...' : 'Valider'}
                       </Button>
                       <Button
                         size="sm"
-                        className="bg-red-500 text-white"
-                        disabled={actionLoading === report.id + 'rejeté'}
-                        onClick={() => handleValidateOrReject(report.id, 'rejeté')}
+                        className="bg-yellow-500 text-white"
+                        disabled={actionLoading === report.id + 'a_corriger'}
+                        onClick={() => { setCurrentReportId(report.id); setCorrectionModalOpen(true); }}
                       >
-                        {actionLoading === report.id + 'rejeté' ? 'Rejet...' : 'Rejeter'}
+                        {actionLoading === report.id + 'a_corriger' ? 'Envoi...' : 'A corriger'}
                       </Button>
-                      {actionError[report.id] && (
-                        <div className="text-red-600 text-xs w-full mt-1">{actionError[report.id]}</div>
-                      )}
                     </>
                   )}
                 </td>
@@ -187,6 +194,60 @@ export default function ValidatorExpensesView() {
           </tbody>
         </table>
       </div>
+      <Dialog open={correctionModalOpen} onOpenChange={(open) => { setCorrectionModalOpen(open); setCorrectionError(""); if (!open) setCurrentReportId(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Demander une correction</DialogTitle>
+            <DialogDescription>Expliquez à l'utilisateur ce qu'il doit corriger. Ce commentaire sera visible par le consultant.</DialogDescription>
+          </DialogHeader>
+          <textarea
+            className="w-full border rounded p-2 min-h-[80px]"
+            placeholder="Votre commentaire (obligatoire)"
+            value={correctionComment}
+            onChange={e => setCorrectionComment(e.target.value)}
+            disabled={correctionLoading}
+          />
+          {correctionError && <div className="text-red-600 text-sm mt-1">{correctionError}</div>}
+          <div className="flex justify-end gap-2 mt-4">
+            <Button variant="outline" onClick={() => setCorrectionModalOpen(false)} disabled={correctionLoading}>Annuler</Button>
+            <Button className="bg-yellow-500 text-white" disabled={correctionLoading} onClick={async () => {
+              if (!correctionComment.trim()) {
+                setCorrectionError("Le commentaire est obligatoire.");
+                return;
+              }
+              setCorrectionLoading(true);
+              setCorrectionError("");
+              if (currentReportId) {
+                await supabase.from('expense_reports').update({ status: 'a_corriger', updated_at: new Date().toISOString() }).eq('id', currentReportId);
+                await supabase.from('expense_comments').insert({
+                  expense_report_id: currentReportId,
+                  user_id: user.id,
+                  comment: correctionComment.trim(),
+                });
+                // Rafraîchir la liste
+                let query = supabase
+                  .from("expense_reports")
+                  .select("*, profiles:profiles(full_name)")
+                  .order("created_at", { ascending: false });
+                if (status !== "all") query = query.eq("status", status);
+                if (quarter !== "all") query = query.eq("quarter", quarter);
+                const { data, error } = await query;
+                if (error) {
+                  setReports([]);
+                } else {
+                  setReports(data || []);
+                }
+              }
+              setCorrectionLoading(false);
+              setCorrectionModalOpen(false);
+              setCorrectionComment("");
+              setCurrentReportId(null);
+            }}>
+              Envoyer
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 } 

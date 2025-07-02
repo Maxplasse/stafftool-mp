@@ -37,6 +37,10 @@ export default function Expenses() {
   const [profileLoading, setProfileLoading] = React.useState(true);
   const [actionLoading, setActionLoading] = React.useState<string | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
+  const [guests, setGuests] = React.useState("");
+  const [mealContext, setMealContext] = React.useState<"solo" | "client_team" | null>(null);
+  const [contextError, setContextError] = React.useState<string | null>(null);
+  const [createdExpenseLine, setCreatedExpenseLine] = React.useState<any>(null);
 
   // Gestion manuelle des URLs de l'Edge Function (pas de variable d'environnement)
   const SUPABASE_FUNCTION_URL =
@@ -152,6 +156,15 @@ export default function Expenses() {
 
   const handleUpload = async () => {
     if (!selectedFile || !user?.id) return;
+    // Validation contexte restaurant
+    if (
+      ["restaurant", "repas"].includes(analysisResult?.category?.toLowerCase()) &&
+      !mealContext
+    ) {
+      setContextError("Veuillez sélectionner le contexte du repas.");
+      return;
+    }
+    setContextError(null);
     setUploading(true);
     setUploadError(null);
     setAnalysisResult(null);
@@ -165,7 +178,7 @@ export default function Expenses() {
       setAnalysisResult(data);
       
       // 3. Créer l'entrée en base de données
-      await createExpenseLine(data, fileUrl, selectedFile.name);
+      await createExpenseLine(data, fileUrl, selectedFile.name, guests, mealContext);
       
     } catch (e: any) {
       console.error('Upload error:', e);
@@ -176,7 +189,7 @@ export default function Expenses() {
   };
 
   // Nouvelle fonction pour créer l'entrée en base
-  async function createExpenseLine(analysisData: any, receiptUrl: string, fileName: string) {
+  async function createExpenseLine(analysisData: any, receiptUrl: string, fileName: string, guests?: string, mealContext?: "solo" | "client_team") {
     if (!user?.id) return;
     
     try {
@@ -233,8 +246,19 @@ export default function Expenses() {
         isPdfAnalysis: analysisData.isPdfAnalysis || false,
         isImageAnalysis: analysisData.isImageAnalysis || false,
         fileName: fileName,
-        analysisTimestamp: new Date().toISOString()
+        analysisTimestamp: new Date().toISOString(),
+        guests: guests || null,
+        mealContext: mealContext || null,
       };
+
+      // Gestion TVA restaurant
+      let taxValue = analysisData.tax || 0;
+      if (["restaurant", "repas"].includes(analysisData.category?.toLowerCase())) {
+        if (mealContext === "solo") {
+          taxValue = 0;
+        }
+        // sinon, garder la valeur extraite
+      }
 
       // Créer l'entrée expense_line
       const { data: expenseLine, error: insertError } = await supabase
@@ -244,12 +268,14 @@ export default function Expenses() {
           date: analysisData.date || new Date().toISOString().split('T')[0],
           category: analysisData.category || 'autre',
           amount_before_tax: analysisData.amountBeforeTax || 0,
-          tax: analysisData.tax || 0,
+          tax: taxValue,
           total_amount: analysisData.totalAmount || 0,
           receipt_url: receiptUrl,
           format: selectedFile.type,
           supplier: analysisData.supplier || 'Fournisseur inconnu',
-          metadata: metadata
+          metadata: metadata,
+          guests: guests || null,
+          meal_context: mealContext || null
         })
         .select()
         .single();
@@ -271,6 +297,7 @@ export default function Expenses() {
         expenseLineId: expenseLine.id,
         expenseReportId: expenseReportId
       });
+      setCreatedExpenseLine(expenseLine);
 
     } catch (error) {
       console.error('Error in createExpenseLine:', error);
@@ -283,6 +310,7 @@ export default function Expenses() {
     setSelectedFile(null);
     setUploadError(null);
     setAnalysisResult(null);
+    setCreatedExpenseLine(null);
   };
 
   // Fonction pour trier les rapports
@@ -300,6 +328,9 @@ export default function Expenses() {
   ));
   const submittedReports = sortReports(expenseReports.filter(report => 
     report.status === 'soumis'
+  ));
+  const correctionReports = sortReports(expenseReports.filter(report => 
+    report.status === 'a_corriger'
   ));
   const validatedReports = sortReports(expenseReports.filter(report => 
     report.status === 'validé'
@@ -467,6 +498,18 @@ export default function Expenses() {
             )}
           </div>
 
+          {/* Section A corriger */}
+          <div>
+            <h2 className="text-xl font-bold mb-4">A corriger</h2>
+            {correctionReports.length === 0 ? (
+              <div className="text-muted-foreground">Aucune note de frais à corriger</div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                {correctionReports.map(renderReportCard)}
+              </div>
+            )}
+          </div>
+
           {/* Section Validées */}
           <div>
             <h2 className="text-xl font-bold mb-4">Validées</h2>
@@ -608,6 +651,52 @@ export default function Expenses() {
                   </h3>
                 </div>
                 
+                {/* Champs spécifiques restaurant */}
+                {["restaurant", "repas"].includes(analysisResult.category?.toLowerCase()) && (
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700">
+                        Liste des invités (optionnel)
+                      </label>
+                      <input
+                        type="text"
+                        className="mt-1 block w-full border rounded p-2"
+                        placeholder="Ex: Jean Dupont, Alice Martin"
+                        value={guests}
+                        onChange={e => setGuests(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Contexte du repas <span className="text-red-500">*</span>
+                      </label>
+                      <div className="flex flex-col gap-2">
+                        <label className="flex items-center">
+                          <input
+                            type="radio"
+                            name="mealContext"
+                            value="solo"
+                            checked={mealContext === "solo"}
+                            onChange={() => setMealContext("solo")}
+                          />
+                          <span className="ml-2">Déplacement professionnel seul (pas de TVA récupérable)</span>
+                        </label>
+                        <label className="flex items-center">
+                          <input
+                            type="radio"
+                            name="mealContext"
+                            value="client_team"
+                            checked={mealContext === "client_team"}
+                            onChange={() => setMealContext("client_team")}
+                          />
+                          <span className="ml-2">Repas client ou équipe (TVA récupérable)</span>
+                        </label>
+                      </div>
+                      {contextError && <div className="text-red-500 text-xs mt-1">{contextError}</div>}
+                    </div>
+                  </div>
+                )}
+                
                 {/* Message de succès si sauvegardé */}
                 {analysisResult.saved && (
                   <div className="bg-green-50 border border-green-200 rounded-lg p-4">
@@ -703,6 +792,24 @@ export default function Expenses() {
                     {analysisResult.note}
                   </div>
                 )}
+
+                {/* Affichage des champs repas/restaurant si présents (après création) */}
+                {createdExpenseLine && ["restaurant", "repas"].includes(createdExpenseLine.category?.toLowerCase()) && (createdExpenseLine.guests || createdExpenseLine.meal_context) && (
+                  <div className="space-y-1 text-sm mt-2">
+                    {createdExpenseLine.guests && (
+                      <div>
+                        <span className="text-gray-500">Invités :</span>
+                        <span className="ml-2 font-medium">{createdExpenseLine.guests}</span>
+                      </div>
+                    )}
+                    {createdExpenseLine.meal_context && (
+                      <div>
+                        <span className="text-gray-500">Contexte :</span>
+                        <span className="ml-2 font-medium">{createdExpenseLine.meal_context === "solo" ? "Déplacement professionnel seul" : "Repas client ou équipe"}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -729,9 +836,20 @@ export default function Expenses() {
                 </Button>
               </>
             ) : (
-              <Button onClick={handleCloseModal} className="w-full bg-primary text-white">
-                Fermer
-              </Button>
+              <>
+                <Button 
+                  onClick={handleCloseModal} 
+                  className="w-full bg-primary text-white"
+                  disabled={
+                    ["restaurant", "repas"].includes(analysisResult.category?.toLowerCase()) && !mealContext
+                  }
+                >
+                  Fermer
+                </Button>
+                {(["restaurant", "repas"].includes(analysisResult.category?.toLowerCase()) && !mealContext) && (
+                  <div className="text-red-500 text-xs mt-2 text-center w-full">Veuillez renseigner le contexte du repas pour finaliser l'ajout.</div>
+                )}
+              </>
             )}
           </DialogFooter>
         </DialogContent>

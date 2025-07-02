@@ -5,6 +5,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
+import * as XLSX from "xlsx";
+import JSZip from "jszip";
 
 export default function ExpenseDetail() {
   const navigate = useNavigate();
@@ -29,6 +31,13 @@ export default function ExpenseDetail() {
   const [newComment, setNewComment] = React.useState("");
   const [commentLoading, setCommentLoading] = React.useState(false);
   const [validatorComment, setValidatorComment] = React.useState<any>(null);
+  const [correctionModalOpen, setCorrectionModalOpen] = React.useState(false);
+  const [correctionComment, setCorrectionComment] = React.useState("");
+  const [correctionLoading, setCorrectionLoading] = React.useState(false);
+  const [correctionError, setCorrectionError] = React.useState("");
+  const [correctionComments, setCorrectionComments] = React.useState<any[]>([]);
+  const [deleteError, setDeleteError] = React.useState<string | null>(null);
+  const [deleteSuccess, setDeleteSuccess] = React.useState<string | null>(null);
 
   // URLs de l'Edge Function
   const SUPABASE_FUNCTION_URL =
@@ -39,22 +48,20 @@ export default function ExpenseDetail() {
 
   const fetchExpenseData = async () => {
     if (!id || !user?.id) return;
-    
     setLoading(true);
     try {
-      // Récupérer le rapport de frais
-      const { data: report, error: reportError } = await supabase
+      let query = supabase
         .from("expense_reports")
         .select("*")
-        .eq("id", id)
-        .eq("user_id", user.id)
-        .single();
-
+        .eq("id", id);
+      if (profile?.role !== "validateur" && profile?.role !== "admin") {
+        query = query.eq("user_id", user.id);
+      }
+      const { data: report, error: reportError } = await query.single();
       if (reportError) {
         console.error('Error fetching expense report:', reportError);
         return;
       }
-
       setExpenseReport(report);
 
       // Récupérer les lignes de frais
@@ -78,8 +85,10 @@ export default function ExpenseDetail() {
   };
 
   React.useEffect(() => {
-    fetchExpenseData();
-  }, [id, user]);
+    if (profile) {
+      fetchExpenseData();
+    }
+  }, [id, user, profile]);
 
   React.useEffect(() => {
     const fetchProfile = async () => {
@@ -113,6 +122,22 @@ export default function ExpenseDetail() {
       }
     };
     fetchValidatorComment();
+  }, [id]);
+
+  React.useEffect(() => {
+    const fetchCorrectionComments = async () => {
+      if (!id) return;
+      // Récupère tous les commentaires pour cette note de frais
+      const { data, error } = await supabase
+        .from("expense_comments")
+        .select("*, profiles:profiles(full_name, role)")
+        .eq("expense_report_id", id)
+        .order("created_at", { ascending: false });
+      if (data) {
+        setCorrectionComments(data);
+      }
+    };
+    fetchCorrectionComments();
   }, [id]);
 
   // Fonctions d'upload (similaires à Expenses.tsx)
@@ -196,7 +221,9 @@ export default function ExpenseDetail() {
           receipt_url: receiptUrl,
           format: selectedFile?.type,
           supplier: analysisData.supplier || 'Fournisseur inconnu',
-          metadata: metadata
+          metadata: metadata,
+          guests: analysisData.guests || null,
+          meal_context: analysisData.mealContext || null
         })
         .select()
         .single();
@@ -294,6 +321,8 @@ export default function ExpenseDetail() {
           tax: parseFloat(updatedLine.tax) || 0,
           total_amount: parseFloat(updatedLine.total_amount) || 0,
           supplier: updatedLine.supplier,
+          guests: updatedLine.guests || null,
+          meal_context: updatedLine.mealContext || null,
           updated_at: new Date().toISOString()
         })
         .eq("id", updatedLine.id);
@@ -316,7 +345,8 @@ export default function ExpenseDetail() {
 
   const handleDeleteLine = async (lineId: string) => {
     if (!confirm('Êtes-vous sûr de vouloir supprimer cette ligne de frais ?')) return;
-    
+    setDeleteError(null);
+    setDeleteSuccess(null);
     try {
       const { error } = await supabase
         .from("expense_lines")
@@ -325,14 +355,15 @@ export default function ExpenseDetail() {
 
       if (error) {
         console.error('Error deleting expense line:', error);
-        throw new Error('Erreur lors de la suppression de la ligne de frais');
+        setDeleteError('Erreur lors de la suppression de la ligne de frais : ' + (error.message || ''));
+        return;
       }
-
+      setDeleteSuccess('Ligne de frais supprimée avec succès.');
       // Rafraîchir les données
       await fetchExpenseData();
-      
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error in handleDeleteLine:', error);
+      setDeleteError('Erreur inattendue lors de la suppression.');
     }
   };
 
@@ -399,34 +430,55 @@ export default function ExpenseDetail() {
             <ArrowLeft className="h-6 w-6 text-muted-foreground" />
           </button>
           <h1 className="text-2xl font-bold">Note de frais - {expenseReport.quarter || expenseReport.month || 'Sans titre'}</h1>
-          <span className={`text-white text-sm font-semibold rounded-full px-4 py-1 border shadow-sm ${
-            expenseReport.status === 'soumis' 
-              ? 'bg-blue-500 border-blue-400' 
-              : expenseReport.status === 'validé'
-              ? 'bg-green-500 border-green-400'
-              : 'bg-orange-400 border-orange-300'
-          }`}>
-            {expenseReport.status}
-          </span>
+          <div className="flex items-center gap-2 mb-4">
+            <span className={`text-white text-sm font-semibold rounded-full px-4 py-1 border shadow-sm ${
+              expenseReport.status === 'soumis' 
+                ? 'bg-blue-500 border-blue-400' 
+                : expenseReport.status === 'validé'
+                ? 'bg-green-500 border-green-400'
+                : expenseReport.status === 'a_corriger'
+                ? 'bg-orange-400 border-orange-300'
+                : 'bg-orange-400 border-orange-300'
+            }`}>
+              {expenseReport.status === 'a_corriger' ? 'à corriger' : expenseReport.status}
+            </span>
+          </div>
         </div>
       </div>
-      {validatorComment && (
-        <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 my-4 rounded">
-          <div className="flex items-center gap-2 mb-1">
-            <span className="font-semibold text-yellow-800">Commentaire du validateur</span>
-            <span className="text-xs text-gray-500">{validatorComment.profiles?.full_name || 'Validateur'} • {new Date(validatorComment.created_at).toLocaleString('fr-FR')}</span>
+      {/* Bloc commentaires de la note de frais */}
+      {correctionComments.length > 0 && (
+        <div className="mb-6">
+          <div className="rounded divide-y">
+            <div className="flex items-center mb-2 font-semibold text-gray-700">
+              <MessageCircle className="w-5 h-5 mr-2 text-primary" />
+              Commentaires sur la note de frais
+            </div>
+            <ul className="space-y-2 mt-2">
+              {correctionComments.map((c: any) => (
+                <li key={c.id} className={`text-sm rounded p-3 ${c.profiles?.role === 'validateur' ? 'bg-yellow-50 border-l-4 border-yellow-400 text-yellow-900' : 'bg-gray-50 border-l-4 border-gray-300 text-gray-900'}`}>
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="font-medium">{c.profiles?.full_name || 'Utilisateur'}</span>
+                    <span className={`text-xs ${c.profiles?.role === 'validateur' ? 'text-yellow-600' : 'text-gray-500'}`}>{c.profiles?.role || 'consultant'}</span>
+                    <span className="text-xs text-gray-400">{new Date(c.created_at).toLocaleString()}</span>
+                  </div>
+                  <div className="ml-2">{c.comment}</div>
+                </li>
+              ))}
+            </ul>
           </div>
-          <div className="text-yellow-900 text-sm">{validatorComment.comment}</div>
         </div>
       )}
       <div className="bg-white rounded-xl border p-6 flex flex-col gap-6 w-full shadow-sm">
+        {/* Affichage des messages de suppression */}
+        {deleteError && <div className="bg-red-100 border border-red-300 text-red-700 rounded p-2 mb-2">{deleteError}</div>}
+        {deleteSuccess && <div className="bg-green-100 border border-green-300 text-green-700 rounded p-2 mb-2">{deleteSuccess}</div>}
         <div>
           <h2 className="text-xl font-bold mb-2">Détails</h2>
           <div className="text-muted-foreground text-sm mb-4">
             Créée le {new Date(expenseReport.created_at).toLocaleDateString('fr-FR')}
           </div>
           
-          {(expenseReport.status === 'draft' || expenseReport.status === 'en cours') && (
+          {(['draft', 'en cours', 'a_corriger'].includes(expenseReport.status)) && (
             <>
               <h3 className="text-lg font-semibold mb-2">Ajouter des factures</h3>
               <div className="flex items-center justify-between mb-4">
@@ -460,7 +512,62 @@ export default function ExpenseDetail() {
         </div>
         <div>
           <h3 className="text-lg font-semibold mb-2">Lignes de la note de frais</h3>
-          <div className="text-muted-foreground text-sm mb-4">Toutes les dépenses ajoutées à cette note de frais</div>
+          <div className="flex flex-wrap gap-2 mb-4">
+            <div className="text-muted-foreground text-sm flex-1">Toutes les dépenses ajoutées à cette note de frais</div>
+            <Button
+              className="flex items-center gap-2 bg-blue-600 text-white font-semibold px-4 py-2 rounded shadow hover:bg-blue-700 transition-colors"
+              onClick={async () => {
+                if (!expenseLines.length) return;
+                const zip = new JSZip();
+                const folder = zip.folder("justificatifs");
+                await Promise.all(
+                  expenseLines.filter(l => l.receipt_url).map(async (line, idx) => {
+                    try {
+                      const response = await fetch(line.receipt_url);
+                      const blob = await response.blob();
+                      const ext = line.receipt_url.split('.').pop()?.split('?')[0] || 'pdf';
+                      const filename = `PJ-${idx + 1}-${line.supplier || 'justificatif'}.${ext}`;
+                      folder?.file(filename, blob);
+                    } catch (e) {}
+                  })
+                );
+                const content = await zip.generateAsync({ type: "blob" });
+                const link = document.createElement("a");
+                link.href = URL.createObjectURL(content);
+                link.download = `justificatifs-note-frais-${expenseReport.id}.zip`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+              }}
+              disabled={!expenseLines.length}
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" /></svg>
+              Télécharger toutes les pièces jointes (zip)
+            </Button>
+            <Button
+              className="flex items-center gap-2 bg-green-600 text-white font-semibold px-4 py-2 rounded shadow hover:bg-green-700 transition-colors"
+              onClick={() => {
+                if (!expenseLines.length) return;
+                const worksheet = XLSX.utils.json_to_sheet(
+                  expenseLines.map(line => ({
+                    "Catégorie": line.category,
+                    "Date": line.date,
+                    "Fournisseur": line.supplier,
+                    "Montant HT": line.amount_before_tax,
+                    "TVA": line.tax,
+                    "Total TTC": line.total_amount,
+                  }))
+                );
+                const workbook = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(workbook, worksheet, "Lignes de frais");
+                XLSX.writeFile(workbook, `note-de-frais-${expenseReport.id}.xlsx`);
+              }}
+              disabled={!expenseLines.length}
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+              Exporter le tableau Excel
+            </Button>
+          </div>
           <div className="overflow-x-auto">
             <table className="min-w-full text-sm border rounded-lg">
               <thead>
@@ -476,67 +583,63 @@ export default function ExpenseDetail() {
                 </tr>
               </thead>
               <tbody>
-                {expenseLines.map((line) => (
-                  <tr key={line.id} className="border-b">
-                    <td className="p-2">{line.category}</td>
-                    <td className="p-2">{new Date(line.date).toLocaleDateString('fr-FR')}</td>
-                    <td className="p-2">{line.supplier}</td>
-                    <td className="text-right p-2">{line.amount_before_tax?.toFixed(2)} €</td>
-                    <td className="text-right p-2">{line.tax?.toFixed(2)} €</td>
-                    <td className="text-right p-2">{line.total_amount?.toFixed(2)} €</td>
-                    <td className="text-center p-2">
-                      {line.receipt_url && (
-                        <a href={line.receipt_url} target="_blank" rel="noopener noreferrer">
-                          <FileText className="inline h-5 w-5 mr-1 align-middle" />Voir
-                        </a>
-                      )}
-                    </td>
-                    <td className="text-center p-2">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Commentaires"
-                        title="Commentaires"
-                        onClick={() => openCommentModal(line.id)}
-                        className="mb-1 text-blue-600 hover:bg-blue-100"
-                      >
-                        <MessageCircle className="h-4 w-4" />
-                      </Button>
-                      {(expenseReport.status === 'draft' || expenseReport.status === 'en cours') && (
-                        <>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label="Modifier"
-                            title="Modifier"
-                            className="ml-1 text-gray-600 hover:bg-gray-200"
-                            onClick={() => handleEditLine(line)}
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label="Supprimer"
-                            title="Supprimer"
-                            className="ml-1 text-red-600 hover:bg-red-100"
-                            onClick={() => handleDeleteLine(line.id)}
-                          >
-                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2" />
-                            </svg>
-                          </Button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-                {expenseLines.length === 0 && (
+                {expenseLines.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="text-center p-4 text-muted-foreground">
-                      Aucune ligne de frais ajoutée
-                    </td>
+                    <td colSpan={7} className="text-center text-muted-foreground py-8">Aucune ligne de frais</td>
                   </tr>
+                ) : (
+                  expenseLines.map((line) => (
+                    <tr key={line.id} className="border-b last:border-0">
+                      <td>{line.category}</td>
+                      <td>{line.date}</td>
+                      <td>{line.supplier}</td>
+                      <td>{line.amount_before_tax?.toFixed(2)} €</td>
+                      <td>{line.tax?.toFixed(2)} €</td>
+                      <td className="font-semibold">{line.total_amount?.toFixed(2)} €</td>
+                      <td>
+                        {line.receipt_url ? (
+                          <a href={line.receipt_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-blue-600 hover:underline">
+                            <FileText className="h-4 w-4" /> Voir
+                          </a>
+                        ) : (
+                          <span className="text-muted-foreground">-</span>
+                        )}
+                      </td>
+                      <td className="flex gap-2 items-center">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => openCommentModal(line.id)}
+                          title="Commentaires"
+                        >
+                          <MessageCircle className="h-4 w-4" />
+                        </Button>
+                        {/* Actions édition/suppression si consultant et statut à corriger ou draft */}
+                        {profile?.role === 'consultant' && ['a_corriger', 'draft'].includes(expenseReport.status) && (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleEditLine(line)}
+                              title="Modifier"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleDeleteLine(line.id)}
+                              title="Supprimer"
+                            >
+                              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                              </svg>
+                            </Button>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  ))
                 )}
               </tbody>
             </table>
@@ -550,18 +653,58 @@ export default function ExpenseDetail() {
           {/* Boutons Valider/Rejeter pour validateur */}
           {profile?.role === 'validateur' && expenseReport.status === 'soumis' && (
             <>
-              <Button className="bg-red-500 text-white" onClick={async () => {
-                await supabase.from('expense_reports').update({ status: 'rejeté' }).eq('id', expenseReport.id);
-                fetchExpenseData();
-              }}>Rejeter</Button>
+              <Button className="bg-yellow-500 text-white" onClick={() => setCorrectionModalOpen(true)}>
+                A corriger
+              </Button>
               <Button className="bg-green-500 text-white" onClick={async () => {
                 await supabase.from('expense_reports').update({ status: 'validé' }).eq('id', expenseReport.id);
                 fetchExpenseData();
               }}>Valider</Button>
+              <Dialog open={correctionModalOpen} onOpenChange={(open) => { setCorrectionModalOpen(open); setCorrectionError(""); }}>
+                <DialogContent className="sm:max-w-md">
+                  <DialogHeader>
+                    <DialogTitle>Demander une correction</DialogTitle>
+                    <DialogDescription>Expliquez à l'utilisateur ce qu'il doit corriger. Ce commentaire sera visible par le consultant.</DialogDescription>
+                  </DialogHeader>
+                  <textarea
+                    className="w-full border rounded p-2 min-h-[80px]"
+                    placeholder="Votre commentaire (obligatoire)"
+                    value={correctionComment}
+                    onChange={e => setCorrectionComment(e.target.value)}
+                    disabled={correctionLoading}
+                  />
+                  {correctionError && <div className="text-red-600 text-sm mt-1">{correctionError}</div>}
+                  <DialogFooter>
+                    <Button variant="outline" onClick={() => setCorrectionModalOpen(false)} disabled={correctionLoading}>Annuler</Button>
+                    <Button className="bg-yellow-500 text-white" disabled={correctionLoading} onClick={async () => {
+                      if (!correctionComment.trim()) {
+                        setCorrectionError("Le commentaire est obligatoire.");
+                        return;
+                      }
+                      setCorrectionLoading(true);
+                      setCorrectionError("");
+                      // 1. Mettre à jour le statut
+                      await supabase.from('expense_reports').update({ status: 'a_corriger' }).eq('id', expenseReport.id);
+                      // 2. Ajouter le commentaire
+                      await supabase.from('expense_comments').insert({
+                        expense_report_id: expenseReport.id,
+                        user_id: user.id,
+                        comment: correctionComment.trim(),
+                      });
+                      setCorrectionLoading(false);
+                      setCorrectionModalOpen(false);
+                      setCorrectionComment("");
+                      fetchExpenseData();
+                    }}>
+                      Envoyer
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
             </>
           )}
           {/* Flow classique pour consultant */}
-          {profile?.role !== 'validateur' && expenseReport.status !== 'soumis' && expenseReport.status !== 'validé' && (
+          {profile?.role !== 'validateur' && !['soumis', 'validé'].includes(expenseReport.status) && (
             <Button 
               className="bg-primary text-white flex items-center gap-2" 
               onClick={handleSubmit}
@@ -592,7 +735,7 @@ export default function ExpenseDetail() {
         </div>
       </div>
 
-      {(expenseReport.status === 'draft' || expenseReport.status === 'en cours') && (
+      {(['draft', 'en cours', 'a_corriger'].includes(expenseReport.status)) && (
         <Dialog open={importModalOpen} onOpenChange={handleCloseModal}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
@@ -883,10 +1026,13 @@ const EditExpenseLineForm = ({ line, onSave, onCancel }: {
     supplier: line.supplier,
     amount_before_tax: line.amount_before_tax?.toString() || '0',
     tax: line.tax?.toString() || '0',
-    total_amount: line.total_amount?.toString() || '0'
+    total_amount: line.total_amount?.toString() || '0',
   });
+  const [guests, setGuests] = React.useState(line.guests ?? line.metadata?.guests ?? "");
+  const [mealContext, setMealContext] = React.useState<"solo" | "client_team" | null>(line.meal_context ?? line.metadata?.mealContext ?? null);
+  const [contextError, setContextError] = React.useState<string | null>(null);
 
-  const categories = [
+  const baseCategories = [
     'transport',
     'hebergement', 
     'restauration',
@@ -895,6 +1041,9 @@ const EditExpenseLineForm = ({ line, onSave, onCancel }: {
     'outils',
     'autre'
   ];
+  const categories = baseCategories.includes(line.category)
+    ? baseCategories
+    : [line.category, ...baseCategories];
 
   const handleChange = (field: string, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }));
@@ -902,7 +1051,19 @@ const EditExpenseLineForm = ({ line, onSave, onCancel }: {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSave(formData);
+    // Validation contexte repas obligatoire
+    if (["restaurant", "repas"].includes(formData.category?.toLowerCase()) && !mealContext) {
+      setContextError("Veuillez sélectionner le contexte du repas.");
+      return;
+    }
+    setContextError(null);
+    // Ajout des champs au metadata
+    const newMetadata = {
+      ...line.metadata,
+      guests: guests || null,
+      mealContext: mealContext || null,
+    };
+    onSave({ ...formData, metadata: newMetadata, guests, mealContext });
   };
 
   return (
@@ -931,6 +1092,52 @@ const EditExpenseLineForm = ({ line, onSave, onCancel }: {
           ))}
         </select>
       </div>
+      
+      {/* Champs spécifiques restaurant/repas */}
+      {["restaurant", "repas"].includes(formData.category?.toLowerCase()) && (
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700">
+              Liste des invités (optionnel)
+            </label>
+            <input
+              type="text"
+              className="mt-1 block w-full border rounded p-2"
+              placeholder="Ex: Jean Dupont, Alice Martin"
+              value={guests}
+              onChange={e => setGuests(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Contexte du repas <span className="text-red-500">*</span>
+            </label>
+            <div className="flex flex-col gap-2">
+              <label className="flex items-center">
+                <input
+                  type="radio"
+                  name="mealContext"
+                  value="solo"
+                  checked={mealContext === "solo"}
+                  onChange={() => setMealContext("solo")}
+                />
+                <span className="ml-2">Déplacement professionnel seul (pas de TVA récupérable)</span>
+              </label>
+              <label className="flex items-center">
+                <input
+                  type="radio"
+                  name="mealContext"
+                  value="client_team"
+                  checked={mealContext === "client_team"}
+                  onChange={() => setMealContext("client_team")}
+                />
+                <span className="ml-2">Repas client ou équipe (TVA récupérable)</span>
+              </label>
+            </div>
+            {contextError && <div className="text-red-500 text-xs mt-1">{contextError}</div>}
+          </div>
+        </div>
+      )}
       
       <div>
         <label className="block text-sm font-medium mb-1">Fournisseur</label>
