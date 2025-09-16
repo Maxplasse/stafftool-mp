@@ -736,8 +736,21 @@ export function MissionDetailsDialog({
       staleTime: 60000, // Cache the role data for 1 minute
     });
 
+    // Get current user ID
+    const { data: currentUserId } = useQuery({
+      queryKey: ['current-user-id-detail'],
+      queryFn: async () => {
+        const { data: { session } } = await supabase.auth.getSession();
+        return session?.user?.id || null;
+      },
+      staleTime: 60000,
+    });
+    
+    // Check if current user is the mission responsable
+    const isResponsable = currentUserId && mission.responsable_id === currentUserId;
+    
     // Check if user has permission to modify consultants
-    const canModifyConsultants = userRole !== 'consultant';
+    const canModifyConsultants = userRole !== 'consultant' || isResponsable;
     
     // Add state for delete confirmation inside this component
     const [monthToDelete, setMonthToDelete] = useState<string | null>(null);
@@ -1364,7 +1377,21 @@ export function MissionDetailsDialog({
         return data?.role || null;
       }
     });
-    const canModifyConsultants = userRole !== 'consultant';
+    
+    // Get current user ID
+    const { data: currentUserId } = useQuery({
+      queryKey: ['current-user-id'],
+      queryFn: async () => {
+        const { data: { session } } = await supabase.auth.getSession();
+        return session?.user?.id || null;
+      }
+    });
+    
+    // Check if current user is the mission responsable
+    const isResponsable = currentUserId && mission.responsable_id === currentUserId;
+    
+    // Allow modification if user is admin, manager, or the mission responsable
+    const canModifyConsultants = userRole !== 'consultant' || isResponsable;
     const { data: missionConsultants, error, refetch } = useQuery({
       queryKey: ['mission-consultants', mission.id],
       queryFn: async () => {
