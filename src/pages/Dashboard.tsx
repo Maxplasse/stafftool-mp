@@ -162,7 +162,7 @@ export default function Dashboard() {
                       </p>
                       <div className="items-baseline justify-between">
                         <p className="text-4xl font-bold">
-                          {((kpiData?.cava?.[12] || 0) / 1000).toLocaleString(undefined, {
+                          {((kpiData?.cavaWithAF?.[12] || 0) / 1000).toLocaleString(undefined, {
                             maximumFractionDigits: 0
                           })}k€
                         </p>
