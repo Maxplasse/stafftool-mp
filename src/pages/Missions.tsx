@@ -61,9 +61,9 @@ export default function Missions() {
   const [viewFilter, setViewFilter] = useState<ViewFilter>('all');
   const queryClient = useQueryClient();
 
-  // Generate years (current year, previous year, and year before)
+  // Generate years (current year, previous year, year before, and next year)
   const currentYear = new Date().getFullYear();
-  const years = [currentYear - 2, currentYear - 1, currentYear];
+  const years = [currentYear - 2, currentYear - 1, currentYear, currentYear + 1];
 
   // Set default view filter based on user role
   const { data: userProfile } = useQuery({
