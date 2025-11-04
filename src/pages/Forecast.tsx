@@ -104,10 +104,19 @@ export default function Forecast() {
         
         const calculateMetrics = (consultant: ConsultantWithMissions, year: number) => {
           const workingDays = calculateWorkingDaysForYear(year);
+          console.log(`Calcul pour ${consultant.full_name} - Jours ouvrés: ${workingDays}`);
           
           // Calculate days for each mission type
           const missionDays = consultant.missions.reduce((acc, mission) => {
-            const days = mission.monthly_days.reduce((sum, md) => sum + (md.days || 0), 0);
+            // Log each mission's monthly days
+            console.log(`Mission ${mission.mission.label} (${mission.mission.type}):`, mission.monthly_days);
+            
+            const days = mission.monthly_days.reduce((sum, md) => {
+              console.log(`  Mois ${md.month}: ${md.days || 0} jours`);
+              return sum + (md.days || 0);
+            }, 0);
+            
+            console.log(`  Total jours pour cette mission: ${days}`);
             
             switch (mission.mission.type) {
               case 'billable':
@@ -123,6 +132,14 @@ export default function Forecast() {
           }, { billable: 0, internal: 0, other: 0 });
         
           const totalDays = missionDays.billable + missionDays.internal + missionDays.other;
+          
+          console.log(`Résumé pour ${consultant.full_name}:`, {
+            billableDays: missionDays.billable,
+            internalDays: missionDays.internal,
+            otherDays: missionDays.other,
+            totalDays: totalDays,
+            workingDays: workingDays
+          });
         
           return {
             productionRate: (totalDays / workingDays) * 100,
@@ -134,7 +151,24 @@ export default function Forecast() {
         
         // Recalculate metrics for each consultant
         allConsultants.forEach(consultant => {
+          console.log(`Avant recalcul - Consultant ${consultant.full_name}:`, {
+            missions: consultant.missions.length,
+            missionDetails: consultant.missions.map(m => ({
+              label: m.mission.label,
+              type: m.mission.type,
+              monthlyDays: m.monthly_days
+            })),
+            metrics: consultant.metrics
+          });
+          
           consultant.metrics = calculateMetrics(consultant, year);
+          
+          console.log(`Après recalcul - Consultant ${consultant.full_name}:`, {
+            productionRate: consultant.metrics.productionRate,
+            billingRateExclPipe: consultant.metrics.billingRateExclPipe,
+            billingRateInclPipe: consultant.metrics.billingRateInclPipe,
+            workingDays: consultant.metrics.workingDays
+          });
         });
         
         // Create combined metrics
@@ -199,9 +233,27 @@ export default function Forecast() {
   const displayData = (view === "digi" && selectedTeam === "all") 
     ? allTeamsData 
     : forecastData;
+    
+  // Log pour déboguer les données affichées et le mois sélectionné
+  console.log("Données pour l'affichage:", {
+    view,
+    selectedTeam,
+    selectedMonth,
+    year,
+    monthStr: selectedMonth > 0 ? `${year}-${String(selectedMonth).padStart(2, '0')}` : "année entière",
+    consultantsCount: displayData?.consultants?.length || 0,
+    // Afficher les détails pour quelques consultants si disponibles
+    sampleConsultants: displayData?.consultants?.slice(0, 3).map(c => ({
+      name: c.full_name,
+      missions: c.missions.length,
+      productionRate: c.metrics.productionRate,
+      billingRateExclPipe: c.metrics.billingRateExclPipe
+    }))
+  });
   
   // Month change handler
   const handleMonthChange = (month: number) => {
+    console.log(`[Forecast] Changement de mois: ${month}`);
     setSelectedMonth(month);
   };
 

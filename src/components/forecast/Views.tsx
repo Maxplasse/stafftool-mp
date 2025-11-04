@@ -1375,14 +1375,20 @@ export function TeamForecastView({
       // Calculate working days for the selected month or year
       let workingDaysInPeriod = 0;
       
+      console.log(`[DigiView] Calcul des jours ouvrés pour ${selectedMonth > 0 ? `mois ${selectedMonth}` : 'année entière'} ${year}`);
+      
       if (selectedMonth > 0) {
         // For a specific month, get working days using the utility function
         workingDaysInPeriod = getWorkingDaysInMonth(year, selectedMonth - 1); // -1 because the function expects 0-indexed month
+        console.log(`[DigiView] Jours ouvrés pour ${year}-${selectedMonth}: ${workingDaysInPeriod}`);
       } else {
         // For the entire year, sum up working days for each month
         for (let month = 0; month < 12; month++) {
-          workingDaysInPeriod += getWorkingDaysInMonth(year, month);
+          const monthDays = getWorkingDaysInMonth(year, month);
+          workingDaysInPeriod += monthDays;
+          console.log(`[DigiView] Mois ${month+1}: ${monthDays} jours ouvrés`);
         }
+        console.log(`[DigiView] Total jours ouvrés pour ${year}: ${workingDaysInPeriod}`);
       }
       
       // FIRST fetch absences data for all consultants
@@ -1591,12 +1597,36 @@ export function TeamForecastView({
                 let missionDays = 0;
                 
                 if (selectedMonth > 0) {
+                  // Correction du format du mois pour s'assurer qu'il a toujours 2 chiffres
                   const monthStr = `${year}-${String(selectedMonth).padStart(2, '0')}`;
-                  missionDays = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+                  
+                  // Recherche plus flexible des données mensuelles
+                  let monthlyData = mission.monthly_days.find(md => md.month === monthStr);
+                  
+                  // Si aucune donnée n'est trouvée, essayons de rechercher sans le padding
+                  if (!monthlyData) {
+                    const altMonthStr = `${year}-${selectedMonth}`;
+                    monthlyData = mission.monthly_days.find(md => md.month === altMonthStr);
+                  }
+                  
+                  missionDays = monthlyData?.days || 0;
+                  
+                  // Log pour déboguer les jours mensuels
+                  console.log(`[DigiView] Mission ${mission.mission.label} pour ${consultant.full_name} en ${monthStr}:`, {
+                    monthStr,
+                    monthlyData,
+                    missionDays,
+                    allMonthlyDays: mission.monthly_days.map(md => ({ month: md.month, days: md.days }))
+                  });
                 } else {
                   mission.monthly_days.forEach(md => {
                     if (md.month.startsWith(`${year}-`)) {
                       missionDays += md.days;
+                      console.log(`[DigiView] Ajout de jours pour ${mission.mission.label}:`, {
+                        month: md.month,
+                        days: md.days,
+                        totalSoFar: missionDays
+                      });
                     }
                   });
                 }
@@ -1613,9 +1643,26 @@ export function TeamForecastView({
                 }
               });
 
+              // Log des données avant calcul des taux
+              console.log(`[DigiView] Données pour calcul des taux - ${consultant.full_name}:`, {
+                totalMissionDays,
+                totalBillableDays,
+                totalBillableDaysWithPipe,
+                adjustedWorkingDays,
+                selectedMonth,
+                year
+              });
+              
               productionRates[consultantId] = adjustedWorkingDays > 0 ? (totalMissionDays / adjustedWorkingDays) * 100 : 0;
               invoicingRatesExclPipe[consultantId] = adjustedWorkingDays > 0 ? (totalBillableDays / adjustedWorkingDays) * 100 : 0;
               invoicingRatesInclPipe[consultantId] = adjustedWorkingDays > 0 ? (totalBillableDaysWithPipe / adjustedWorkingDays) * 100 : 0;
+              
+              // Log des taux calculés
+              console.log(`[DigiView] Taux calculés - ${consultant.full_name}:`, {
+                productionRate: productionRates[consultantId],
+                invoicingRateExclPipe: invoicingRatesExclPipe[consultantId],
+                invoicingRateInclPipe: invoicingRatesInclPipe[consultantId]
+              });
             }
           });
           
