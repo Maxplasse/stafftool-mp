@@ -88,6 +88,55 @@ export default function Forecast() {
           }
         }
         
+        // Import the calculateMetrics function from forecast.ts
+        // We need to recalculate metrics for each consultant to ensure they're correct
+        const calculateWorkingDaysForYear = (year: number): number => {
+          const currentYear = new Date().getFullYear();
+          const currentMonth = new Date().getMonth(); // 0-11
+        
+          if (year < currentYear) {
+            return 252; // Full year
+          }
+        
+          // For current year, calculate up to current month
+          return Math.min(252 * ((currentMonth + 1) / 12), 252);
+        };
+        
+        const calculateMetrics = (consultant: ConsultantWithMissions, year: number) => {
+          const workingDays = calculateWorkingDaysForYear(year);
+          
+          // Calculate days for each mission type
+          const missionDays = consultant.missions.reduce((acc, mission) => {
+            const days = mission.monthly_days.reduce((sum, md) => sum + (md.days || 0), 0);
+            
+            switch (mission.mission.type) {
+              case 'billable':
+                acc.billable += days;
+                break;
+              case 'internal':
+                acc.internal += days;
+                break;
+              default:
+                acc.other += days;
+            }
+            return acc;
+          }, { billable: 0, internal: 0, other: 0 });
+        
+          const totalDays = missionDays.billable + missionDays.internal + missionDays.other;
+        
+          return {
+            productionRate: (totalDays / workingDays) * 100,
+            billingRateExclPipe: (missionDays.billable / workingDays) * 100,
+            billingRateInclPipe: ((missionDays.billable + missionDays.internal) / workingDays) * 100,
+            workingDays
+          };
+        };
+        
+        // Recalculate metrics for each consultant
+        allConsultants.forEach(consultant => {
+          consultant.metrics = calculateMetrics(consultant, year);
+        });
+        
         // Create combined metrics
         const combinedMetrics = {
           occupancyRate: 0,
