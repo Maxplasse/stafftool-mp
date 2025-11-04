@@ -400,12 +400,41 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
         // Calculate billable days per month (excluding internal missions)
         const totalDaysBilled = Array(12).fill(0).map((_, index) => {
           const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
-          return uniqueMissions
+          
+          // Pour les mois passés avec des données CRA, utiliser les jours rapportés
+          if (isPastMonth(index)) {
+            const billableDays = uniqueMissions
+              .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
+              .reduce((total, mission) => {
+                // Utiliser les jours rapportés dans le CRA si disponibles
+                if (mission.mission?.id && reportedDays[mission.mission.id]) {
+                  const reportedDaysValue = reportedDays[mission.mission.id][index] || 0;
+                  console.log(`[Modal] Mission ${mission.mission.label} - Mois ${monthStr} - Jours rapportés CRA: ${reportedDaysValue}`);
+                  return total + reportedDaysValue;
+                }
+                // Sinon utiliser les jours alloués
+                const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+                console.log(`[Modal] Mission ${mission.mission.label} - Mois ${monthStr} - Jours alloués (pas de CRA): ${days}`);
+                return total + days;
+              }, 0);
+              
+            console.log(`[Modal] Total jours facturés pour ${monthStr} (mois passé): ${billableDays}`);
+            return billableDays;
+          }
+          
+          // Pour les mois futurs, utiliser les jours alloués
+          const billableDays = uniqueMissions
             .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
             .reduce((total, mission) => {
               const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+              if (days > 0) {
+                console.log(`[Modal] Mission ${mission.mission.label} - Mois ${monthStr} - Jours alloués: ${days}`);
+              }
               return total + days;
             }, 0);
+            
+          console.log(`[Modal] Total jours facturés pour ${monthStr} (mois futur): ${billableDays}`);
+          return billableDays;
         });
         
         // Calculate pipeline days per month (only billable missions with pipeline status)
