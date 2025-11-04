@@ -409,7 +409,9 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
       daysToUse = Math.max(0, daysToUse - pipelineDays);
     }
     
-    return adjustedWorkingDays > 0 ? (daysToUse / adjustedWorkingDays) * 100 : 0;
+    // Calculer le taux et capper à 100% maximum
+    const rate = adjustedWorkingDays > 0 ? (daysToUse / adjustedWorkingDays) * 100 : 0;
+    return Math.min(rate, 100);
   });
   
   // Calculate billing rate (excluding pipeline)
@@ -426,7 +428,9 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
         return total + days;
       }, 0);
 
-    return adjustedWorkingDays > 0 ? (billableDays / adjustedWorkingDays) * 100 : 0;
+    // Calculer le taux et capper à 100% maximum
+    const rate = adjustedWorkingDays > 0 ? (billableDays / adjustedWorkingDays) * 100 : 0;
+    return Math.min(rate, 100);
   });
   
   // Calculate billing rate (including pipeline for current and future months)
@@ -462,7 +466,9 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
         }, 0);
     }
     
-    return adjustedWorkingDays > 0 ? (billableDays / adjustedWorkingDays) * 100 : 0;
+    // Calculer le taux et capper à 100% maximum
+    const rate = adjustedWorkingDays > 0 ? (billableDays / adjustedWorkingDays) * 100 : 0;
+    return Math.min(rate, 100);
   });
   
   // Calculate invoicing rate (excluding pipeline)
@@ -478,7 +484,9 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
         return total + days;
       }, 0);
     
-    return adjustedWorkingDays > 0 ? (billableDays / adjustedWorkingDays) * 100 : 0;
+    // Calculer le taux et capper à 100% maximum
+    const rate = adjustedWorkingDays > 0 ? (billableDays / adjustedWorkingDays) * 100 : 0;
+    return Math.min(rate, 100);
   });
   
   // Calculate invoicing rate (including pipeline for current and future months)
@@ -514,7 +522,9 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
         }, 0);
     }
     
-    return adjustedWorkingDays > 0 ? (billableDays / adjustedWorkingDays) * 100 : 0;
+    // Calculer le taux et capper à 100% maximum
+    const rate = adjustedWorkingDays > 0 ? (billableDays / adjustedWorkingDays) * 100 : 0;
+    return Math.min(rate, 100);
   });
 
   // Helper function to style past vs. future months
@@ -708,7 +718,7 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
                 className={isPastMonth(i) ? 'bg-blue-100 rounded px-1 py-0.5 cursor-help' : ''}
                 title={isPastMonth(i) ? "Valeur basée sur les données CRA" : ""}
               >
-                {Math.round(rate)}%
+                {Math.min(Math.round(rate), 100)}%
               </span>
             </td>
           ))}
@@ -722,7 +732,7 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
                 className={isPastMonth(i) ? 'bg-blue-100 rounded px-1 py-0.5 cursor-help' : ''}
                 title={isPastMonth(i) ? "Valeur basée sur les données CRA" : ""}
               >
-                {Math.round(rate)}%
+                {Math.min(Math.round(rate), 100)}%
               </span>
             </td>
           ))}
@@ -736,7 +746,7 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
                 className={isPastMonth(i) ? 'bg-blue-100 rounded px-1 py-0.5 cursor-help' : ''}
                 title={isPastMonth(i) ? "Valeur basée sur les données CRA" : ""}
               >
-                {Math.round(rate)}%
+                {Math.min(Math.round(rate), 100)}%
               </span>
             </td>
           ))}
@@ -1373,16 +1383,23 @@ export function TeamForecastView({
       });
       
       // Calculate working days for the selected month or year
+      // Utiliser exactement la même méthode que dans la modal
       let workingDaysInPeriod = 0;
       
       console.log(`[DigiView] Calcul des jours ouvrés pour ${selectedMonth > 0 ? `mois ${selectedMonth}` : 'année entière'} ${year}`);
       
       if (selectedMonth > 0) {
-        // For a specific month, get working days using the utility function
-        workingDaysInPeriod = getWorkingDaysInMonth(year, selectedMonth - 1); // -1 because the function expects 0-indexed month
-        console.log(`[DigiView] Jours ouvrés pour ${year}-${selectedMonth}: ${workingDaysInPeriod}`);
+        // Pour un mois spécifique, utiliser getWorkingDaysInMonth
+        // IMPORTANT: getWorkingDaysInMonth attend un index de mois (0-11)
+        workingDaysInPeriod = getWorkingDaysInMonth(year, selectedMonth - 1); // -1 car la fonction attend un index 0-based
+        console.log(`[DigiView] Jours ouvrés pour ${year}-${selectedMonth}: ${workingDaysInPeriod} (mois ${selectedMonth-1} en index 0-based)`);
+        
+        // Double vérification avec la méthode de la modal
+        const workingDaysArray = Array(12).fill(0).map((_, index) => getWorkingDaysInMonth(year, index));
+        console.log(`[DigiView] Vérification - Jours ouvrés pour tous les mois:`, workingDaysArray);
+        console.log(`[DigiView] Vérification - Jours ouvrés pour ${year}-${selectedMonth}: ${workingDaysArray[selectedMonth-1]}`);
       } else {
-        // For the entire year, sum up working days for each month
+        // Pour l'année entière, somme des jours ouvrés de chaque mois
         for (let month = 0; month < 12; month++) {
           const monthDays = getWorkingDaysInMonth(year, month);
           workingDaysInPeriod += monthDays;
@@ -1606,7 +1623,7 @@ export function TeamForecastView({
                 let missionDays = 0;
                 
                 if (selectedMonth > 0) {
-                  // Correction du format du mois pour s'assurer qu'il a toujours 2 chiffres
+                  // Utiliser exactement la même méthode que dans la modal pour la recherche des jours par mois
                   const monthStr = `${year}-${String(selectedMonth).padStart(2, '0')}`;
                   
                   // Recherche plus flexible des données mensuelles avec plusieurs formats possibles
@@ -1624,7 +1641,7 @@ export function TeamForecastView({
                     const found = mission.monthly_days.find(md => md.month === format);
                     if (found) {
                       monthlyData = found;
-                      console.log(`[DigiView] Format de mois trouvé pour ${mission.mission.label}: ${format}`);
+                      console.log(`[DigiView] Format de mois trouvé pour ${mission.mission.label}: ${format} - ${found.days} jours`);
                       break;
                     }
                   }
@@ -1640,7 +1657,7 @@ export function TeamForecastView({
                     );
                     
                     if (monthlyData) {
-                      console.log(`[DigiView] Format de mois trouvé par recherche souple: ${monthlyData.month}`);
+                      console.log(`[DigiView] Format de mois trouvé par recherche souple: ${monthlyData.month} - ${monthlyData.days} jours`);
                     }
                   }
                   
@@ -1670,10 +1687,38 @@ export function TeamForecastView({
                 
                 totalMissionDays += missionDays;
                 
+                // CALCUL IDENTIQUE À LA MODAL
+                
+                // Dans la modal:
+                // Pour totalDaysBilled (utilisé pour billingRateWithoutPipe):
+                // uniqueMissions
+                //   .filter(mission => mission.mission.type === 'billable' && mission.status !== 'pipeline')
+                //   .reduce((total, mission) => {
+                //     const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+                //     return total + days;
+                //   }, 0);
+                
+                // Pour totalValidMissionDays (utilisé pour billingRateWithPipe):
+                // uniqueMissions
+                //   .filter(mission => mission.mission.type === 'billable')
+                //   .reduce((total, mission) => {
+                //     const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;
+                //     return total + days;
+                //   }, 0);
+                
                 if (mission.mission.type === 'billable') {
+                  // Pour les missions facturables, ajouter les jours au total avec pipe
+                  // (utilisé pour billingRateWithPipe)
                   totalBillableDaysWithPipe += missionDays;
+                  console.log(`[DigiView] Mission facturable ${mission.mission.label} pour ${consultant.full_name}: ${missionDays} jours (ajouté à totalBillableDaysWithPipe)`);
+                  
+                  // Pour les missions facturables non-pipeline, ajouter les jours au total sans pipe
+                  // (utilisé pour billingRateWithoutPipe)
                   if (missionWithStatus.status !== 'pipeline') {
                     totalBillableDays += missionDays;
+                    console.log(`[DigiView] Mission facturable (non-pipeline) ${mission.mission.label} pour ${consultant.full_name}: ${missionDays} jours (ajouté à totalBillableDays)`);
+                  } else {
+                    console.log(`[DigiView] Mission facturable (pipeline) ${mission.mission.label} pour ${consultant.full_name}: ${missionDays} jours (non ajouté à totalBillableDays)`);
                   }
                 }
               });
@@ -1688,9 +1733,59 @@ export function TeamForecastView({
                 year
               });
               
-              productionRates[consultantId] = adjustedWorkingDays > 0 ? (totalMissionDays / adjustedWorkingDays) * 100 : 0;
-              invoicingRatesExclPipe[consultantId] = adjustedWorkingDays > 0 ? (totalBillableDays / adjustedWorkingDays) * 100 : 0;
-              invoicingRatesInclPipe[consultantId] = adjustedWorkingDays > 0 ? (totalBillableDaysWithPipe / adjustedWorkingDays) * 100 : 0;
+              // UTILISER EXACTEMENT LES MÊMES CALCULS QUE DANS LA MODAL
+              
+              // ===== CALCUL DU TAUX DE PRODUCTION (staffingRate dans la modal) =====
+              // Dans la modal:
+              // const staffingRate = workingDays.map((days, index) => {
+              //   const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+              //   return adjustedWorkingDays > 0 ? (totalDaysDeclared[index] / adjustedWorkingDays) * 100 : 0;
+              // });
+              
+              // Calcul du taux de production
+              let productionRate = adjustedWorkingDays > 0 ? (totalMissionDays / adjustedWorkingDays) * 100 : 0;
+              // Capper à 100% maximum
+              productionRate = Math.min(productionRate, 100);
+              
+              // ===== CALCUL DU TAUX DE FACTURATION HORS PIPE (billingRateWithoutPipe dans la modal) =====
+              // Dans la modal:
+              // const billingRateWithoutPipe = workingDays.map((days, index) => {
+              //   const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+              //   return adjustedWorkingDays > 0 ? (totalDaysBilled[index] / adjustedWorkingDays) * 100 : 0;
+              // });
+              
+              // Calcul du taux de facturation hors pipe
+              let invoicingRateExclPipe = adjustedWorkingDays > 0 ? (totalBillableDays / adjustedWorkingDays) * 100 : 0;
+              // Capper à 100% maximum
+              invoicingRateExclPipe = Math.min(invoicingRateExclPipe, 100);
+              
+              // ===== CALCUL DU TAUX DE FACTURATION AVEC PIPE (billingRateWithPipe dans la modal) =====
+              // Dans la modal:
+              // const billingRateWithPipe = workingDays.map((days, index) => {
+              //   const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
+              //   return adjustedWorkingDays > 0 ? (totalValidMissionDays[index] / adjustedWorkingDays) * 100 : 0;
+              // });
+              
+              // Calcul du taux de facturation avec pipe
+              let invoicingRateInclPipe = adjustedWorkingDays > 0 ? (totalBillableDaysWithPipe / adjustedWorkingDays) * 100 : 0;
+              // Capper à 100% maximum
+              invoicingRateInclPipe = Math.min(invoicingRateInclPipe, 100);
+              
+              // Log des calculs détaillés pour vérification
+              console.log(`[DigiView] Calculs détaillés pour ${consultant.full_name}:`, {
+                totalMissionDays,
+                totalBillableDays,
+                totalBillableDaysWithPipe,
+                adjustedWorkingDays,
+                productionRate: `${totalMissionDays} / ${adjustedWorkingDays} * 100 = ${productionRate.toFixed(1)}%`,
+                invoicingRateExclPipe: `${totalBillableDays} / ${adjustedWorkingDays} * 100 = ${invoicingRateExclPipe.toFixed(1)}%`,
+                invoicingRateInclPipe: `${totalBillableDaysWithPipe} / ${adjustedWorkingDays} * 100 = ${invoicingRateInclPipe.toFixed(1)}%`
+              });
+              
+              // Mise à jour des taux
+              productionRates[consultantId] = productionRate;
+              invoicingRatesExclPipe[consultantId] = invoicingRateExclPipe;
+              invoicingRatesInclPipe[consultantId] = invoicingRateInclPipe;
               
               // Log des taux calculés
               console.log(`[DigiView] Taux calculés - ${consultant.full_name}:`, {
@@ -2029,9 +2124,9 @@ export function TeamForecastView({
                           </Tooltip>
                         </TooltipProvider>
                       </td>
-                      <td className="text-right py-1.5 px-2.5">{(productionRates[consultantStringId] || 0).toFixed(1)}%</td>
-                      <td className="text-right py-1.5 px-2.5">{(invoicingRatesExclPipe[consultantStringId] || 0).toFixed(1)}%</td>
-                      <td className="text-right py-1.5 px-2.5">{(invoicingRatesInclPipe[consultantStringId] || 0).toFixed(1)}%</td>
+                      <td className="text-right py-1.5 px-2.5">{(Math.min(productionRates[consultantStringId] || 0, 100)).toFixed(1)}%</td>
+                      <td className="text-right py-1.5 px-2.5">{(Math.min(invoicingRatesExclPipe[consultantStringId] || 0, 100)).toFixed(1)}%</td>
+                      <td className="text-right py-1.5 px-2.5">{(Math.min(invoicingRatesInclPipe[consultantStringId] || 0, 100)).toFixed(1)}%</td>
                     </tr>
                   );
                 })}
@@ -2148,22 +2243,22 @@ export function TeamForecastView({
                             {(() => {
                               // Vérification et log des taux avant affichage
                               const rate = productionRates[consultantStringId] || 0;
-                              console.log(`[DigiView] Taux final affiché pour ${consultant.full_name} - Production: ${rate.toFixed(1)}%`);
-                              return `${rate.toFixed(1)}%`;
+                              console.log(`[DigiView] Taux final affiché pour ${consultant.full_name} - Production: ${rate.toFixed(1)}% (devrait correspondre au taux de production dans la modal)`);
+                              return `${Math.min(rate, 100).toFixed(1)}%`;
                             })()}
                           </td>
                           <td className="text-right py-1.5 px-2.5">
                             {(() => {
                               const rate = invoicingRatesExclPipe[consultantStringId] || 0;
-                              console.log(`[DigiView] Taux final affiché pour ${consultant.full_name} - Facturation (hors pipe): ${rate.toFixed(1)}%`);
-                              return `${rate.toFixed(1)}%`;
+                              console.log(`[DigiView] Taux final affiché pour ${consultant.full_name} - Facturation (hors pipe): ${rate.toFixed(1)}% (devrait correspondre au taux de facturation hors pipe dans la modal)`);
+                              return `${Math.min(rate, 100).toFixed(1)}%`;
                             })()}
                           </td>
                           <td className="text-right py-1.5 px-2.5">
                             {(() => {
                               const rate = invoicingRatesInclPipe[consultantStringId] || 0;
-                              console.log(`[DigiView] Taux final affiché pour ${consultant.full_name} - Facturation (avec pipe): ${rate.toFixed(1)}%`);
-                              return `${rate.toFixed(1)}%`;
+                              console.log(`[DigiView] Taux final affiché pour ${consultant.full_name} - Facturation (avec pipe): ${rate.toFixed(1)}% (devrait correspondre au taux de facturation avec pipe dans la modal)`);
+                              return `${Math.min(rate, 100).toFixed(1)}%`;
                             })()}
                           </td>
                         </tr>

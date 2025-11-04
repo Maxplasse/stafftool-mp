@@ -141,10 +141,15 @@ export default function Forecast() {
             workingDays: workingDays
           });
         
+          // Calculer les taux et les capper à 100% maximum
+          const productionRate = Math.min((totalDays / workingDays) * 100, 100);
+          const billingRateExclPipe = Math.min((missionDays.billable / workingDays) * 100, 100);
+          const billingRateInclPipe = Math.min(((missionDays.billable + missionDays.internal) / workingDays) * 100, 100);
+          
           return {
-            productionRate: (totalDays / workingDays) * 100,
-            billingRateExclPipe: (missionDays.billable / workingDays) * 100,
-            billingRateInclPipe: ((missionDays.billable + missionDays.internal) / workingDays) * 100,
+            productionRate,
+            billingRateExclPipe,
+            billingRateInclPipe,
             workingDays
           };
         };

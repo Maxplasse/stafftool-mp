@@ -647,17 +647,23 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
         
         const staffingRate = workingDays.map((days, index) => {
           const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
-          return adjustedWorkingDays > 0 ? (totalDaysDeclared[index] / adjustedWorkingDays) * 100 : 0;
+          // Calcul du taux et cap à 100% maximum
+          const rate = adjustedWorkingDays > 0 ? (totalDaysDeclared[index] / adjustedWorkingDays) * 100 : 0;
+          return Math.min(rate, 100);
         });
         
         const billingRateWithoutPipe = workingDays.map((days, index) => {
           const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
-          return adjustedWorkingDays > 0 ? (totalDaysBilled[index] / adjustedWorkingDays) * 100 : 0;
+          // Calcul du taux et cap à 100% maximum
+          const rate = adjustedWorkingDays > 0 ? (totalDaysBilled[index] / adjustedWorkingDays) * 100 : 0;
+          return Math.min(rate, 100);
         });
         
         const billingRateWithPipe = workingDays.map((days, index) => {
           const adjustedWorkingDays = Math.max(0, days - absenceDays[index]);
-          return adjustedWorkingDays > 0 ? (totalValidMissionDays[index] / adjustedWorkingDays) * 100 : 0;
+          // Calcul du taux et cap à 100% maximum
+          const rate = adjustedWorkingDays > 0 ? (totalValidMissionDays[index] / adjustedWorkingDays) * 100 : 0;
+          return Math.min(rate, 100);
         });
         
         setMetrics({
@@ -1202,7 +1208,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                         className={isCraData ? "bg-blue-100 px-1 py-0.5 rounded" : ""}
                         title={isCraData ? "Valeur basée sur les données CRA" : undefined}
                       >
-                        {rate.toFixed(1)}%
+                        {Math.min(rate, 100).toFixed(1)}%
                       </span>
                     </td>
                   );
@@ -1222,7 +1228,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                         className={isCraData ? "bg-blue-100 px-1 py-0.5 rounded" : ""}
                         title={isCraData ? "Valeur basée sur les données CRA" : undefined}
                       >
-                        {rate.toFixed(1)}%
+                        {Math.min(rate, 100).toFixed(1)}%
                       </span>
                     </td>
                   );
@@ -1247,7 +1253,7 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                         className={isCraData ? "bg-blue-100 px-1 py-0.5 rounded" : ""}
                         title={isCraData ? "Valeur basée sur les données CRA" : undefined}
                       >
-                        {rate.toFixed(1)}%
+                        {Math.min(rate, 100).toFixed(1)}%
                       </span>
                     </td>
                   );
