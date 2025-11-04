@@ -240,6 +240,7 @@ export default function Forecast() {
     selectedTeam,
     selectedMonth,
     year,
+    environment: process.env.NODE_ENV, // Afficher l'environnement (development ou production)
     monthStr: selectedMonth > 0 ? `${year}-${String(selectedMonth).padStart(2, '0')}` : "année entière",
     consultantsCount: displayData?.consultants?.length || 0,
     // Afficher les détails pour quelques consultants si disponibles
@@ -247,7 +248,13 @@ export default function Forecast() {
       name: c.full_name,
       missions: c.missions.length,
       productionRate: c.metrics.productionRate,
-      billingRateExclPipe: c.metrics.billingRateExclPipe
+      billingRateExclPipe: c.metrics.billingRateExclPipe,
+      missionsSample: c.missions.slice(0, 2).map(m => ({
+        label: m.mission.label,
+        type: m.mission.type,
+        status: m.status,
+        monthlyDays: m.monthly_days.filter(md => md.month.includes(`${year}-09`) || md.month.includes(`${year}-10`))
+      }))
     }))
   });
   

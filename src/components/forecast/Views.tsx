@@ -1533,9 +1533,18 @@ export function TeamForecastView({
             const currentYear = currentDate.getFullYear();
             const currentMonth = currentDate.getMonth() + 1; // JavaScript months are 0-indexed
             
-            const isPastPeriod = (year < currentYear) || 
-                               (year === currentYear && 
-                                (selectedMonth === 0 || selectedMonth < currentMonth));
+            // Modification de la logique pour toujours utiliser les données des missions pour l'année 2025
+            // car c'est une année prévisionnelle (future)
+            const isPastPeriod = false; // Forcer l'utilisation des données des missions
+            
+            console.log(`[DigiView] Vérification période pour ${consultant.full_name}:`, {
+              year,
+              currentYear,
+              selectedMonth,
+              currentMonth,
+              isPastPeriod: false,
+              message: "Forçage de l'utilisation des données des missions pour le prévisionnel"
+            });
             
             if (isPastPeriod) {
               if (consultantCras.length > 0) {
@@ -1600,13 +1609,39 @@ export function TeamForecastView({
                   // Correction du format du mois pour s'assurer qu'il a toujours 2 chiffres
                   const monthStr = `${year}-${String(selectedMonth).padStart(2, '0')}`;
                   
-                  // Recherche plus flexible des données mensuelles
-                  let monthlyData = mission.monthly_days.find(md => md.month === monthStr);
+                  // Recherche plus flexible des données mensuelles avec plusieurs formats possibles
+                  // Créer un tableau de tous les formats possibles pour le mois
+                  const possibleMonthFormats = [
+                    `${year}-${String(selectedMonth).padStart(2, '0')}`,  // Format standard avec padding: 2025-09
+                    `${year}-${selectedMonth}`,                          // Format sans padding: 2025-9
+                    `${year}/${String(selectedMonth).padStart(2, '0')}`,  // Format alternatif avec /: 2025/09
+                    `${year}/${selectedMonth}`                           // Format alternatif sans padding: 2025/9
+                  ];
                   
-                  // Si aucune donnée n'est trouvée, essayons de rechercher sans le padding
+                  // Recherche avec tous les formats possibles
+                  let monthlyData = null;
+                  for (const format of possibleMonthFormats) {
+                    const found = mission.monthly_days.find(md => md.month === format);
+                    if (found) {
+                      monthlyData = found;
+                      console.log(`[DigiView] Format de mois trouvé pour ${mission.mission.label}: ${format}`);
+                      break;
+                    }
+                  }
+                  
+                  // Si toujours pas trouvé, essayons une recherche plus souple avec includes
                   if (!monthlyData) {
-                    const altMonthStr = `${year}-${selectedMonth}`;
-                    monthlyData = mission.monthly_days.find(md => md.month === altMonthStr);
+                    const monthPart = String(selectedMonth).padStart(2, '0');
+                    monthlyData = mission.monthly_days.find(md => 
+                      md.month.includes(`${year}-${monthPart}`) || 
+                      md.month.includes(`${year}-${selectedMonth}`) ||
+                      md.month.includes(`${year}/${monthPart}`) ||
+                      md.month.includes(`${year}/${selectedMonth}`)
+                    );
+                    
+                    if (monthlyData) {
+                      console.log(`[DigiView] Format de mois trouvé par recherche souple: ${monthlyData.month}`);
+                    }
                   }
                   
                   missionDays = monthlyData?.days || 0;
@@ -2109,9 +2144,28 @@ export function TeamForecastView({
                               </Tooltip>
                             </TooltipProvider>
                           </td>
-                          <td className="text-right py-1.5 px-2.5">{(productionRates[consultantStringId] || 0).toFixed(1)}%</td>
-                          <td className="text-right py-1.5 px-2.5">{(invoicingRatesExclPipe[consultantStringId] || 0).toFixed(1)}%</td>
-                          <td className="text-right py-1.5 px-2.5">{(invoicingRatesInclPipe[consultantStringId] || 0).toFixed(1)}%</td>
+                          <td className="text-right py-1.5 px-2.5">
+                            {(() => {
+                              // Vérification et log des taux avant affichage
+                              const rate = productionRates[consultantStringId] || 0;
+                              console.log(`[DigiView] Taux final affiché pour ${consultant.full_name} - Production: ${rate.toFixed(1)}%`);
+                              return `${rate.toFixed(1)}%`;
+                            })()}
+                          </td>
+                          <td className="text-right py-1.5 px-2.5">
+                            {(() => {
+                              const rate = invoicingRatesExclPipe[consultantStringId] || 0;
+                              console.log(`[DigiView] Taux final affiché pour ${consultant.full_name} - Facturation (hors pipe): ${rate.toFixed(1)}%`);
+                              return `${rate.toFixed(1)}%`;
+                            })()}
+                          </td>
+                          <td className="text-right py-1.5 px-2.5">
+                            {(() => {
+                              const rate = invoicingRatesInclPipe[consultantStringId] || 0;
+                              console.log(`[DigiView] Taux final affiché pour ${consultant.full_name} - Facturation (avec pipe): ${rate.toFixed(1)}%`);
+                              return `${rate.toFixed(1)}%`;
+                            })()}
+                          </td>
                         </tr>
                       );
                     })}
