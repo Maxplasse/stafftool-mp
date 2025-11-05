@@ -1572,12 +1572,15 @@ export function TeamForecastView({
             const consultantAbsenceDays = absenceDays[consultantId] || 0;
             const adjustedWorkingDays = Math.max(0, workingDaysInPeriod - consultantAbsenceDays);
 
+            // Correction pour éviter le problème en production
+            // Utiliser la date actuelle pour déterminer si la période est passée
             const currentDate = new Date();
             const currentYear = currentDate.getFullYear();
             const currentMonth = currentDate.getMonth() + 1; // JavaScript months are 0-indexed
             
             // Vérifier si c'est une période passée pour utiliser les données CRA
-            const isPastPeriod = (year < currentYear) || (year === currentYear && selectedMonth < currentMonth);
+            // En prod, on force à utiliser les données des missions pour 2025
+            const isPastPeriod = year < 2025 || (year === currentYear && year < 2025 && selectedMonth < currentMonth);
             
             console.log(`[DigiView] Vérification période pour ${consultant.full_name}:`, {
               year,
