@@ -1686,7 +1686,13 @@ export function TeamForecastView({
                     }
                   }
                   
+                  // S'assurer que days est un nombre
                   missionDays = monthlyData?.days || 0;
+                  
+                  // Vérifier si les jours sont définis et sont un nombre
+                  if (typeof missionDays !== 'number') {
+                    missionDays = parseFloat(missionDays as any) || 0;
+                  }
                   
                   // Log pour déboguer les jours mensuels
                   console.log(`[DigiView] Mission ${mission.mission.label} pour ${consultant.full_name} en ${monthStr}:`, {
@@ -1697,11 +1703,12 @@ export function TeamForecastView({
                   });
                 } else {
                   mission.monthly_days.forEach(md => {
-                    if (md.month.startsWith(`${year}-`)) {
-                      missionDays += md.days;
+                    // Vérifier si le mois commence par l'année (plusieurs formats possibles)
+                    if (md.month.startsWith(`${year}-`) || md.month.startsWith(`${year}/`)) {
+                      missionDays += md.days || 0; // Assurer que days est un nombre
                       console.log(`[DigiView] Ajout de jours pour ${mission.mission.label}:`, {
                         month: md.month,
-                        days: md.days,
+                        days: md.days || 0,
                         totalSoFar: missionDays
                       });
                     }
@@ -1767,6 +1774,20 @@ export function TeamForecastView({
               //   return adjustedWorkingDays > 0 ? (totalDaysDeclared[index] / adjustedWorkingDays) * 100 : 0;
               // });
               
+              // Ajouter des logs pour déboguer les valeurs
+              console.log(`[DigiView] DEBUG - Valeurs pour ${consultant.full_name}:`, {
+                totalMissionDays,
+                totalBillableDays,
+                totalBillableDaysWithPipe,
+                adjustedWorkingDays,
+                missions: consultant.missions.map(m => ({
+                  label: m.mission.label,
+                  type: m.mission.type,
+                  status: m.status,
+                  days: m.monthly_days.reduce((sum, md) => sum + md.days, 0)
+                }))
+              });
+
               // Calcul du taux de production
               let productionRate = adjustedWorkingDays > 0 ? (totalMissionDays / adjustedWorkingDays) * 100 : 0;
               // Capper à 100% maximum
