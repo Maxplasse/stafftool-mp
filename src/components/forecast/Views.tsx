@@ -1550,17 +1550,16 @@ export function TeamForecastView({
             const currentYear = currentDate.getFullYear();
             const currentMonth = currentDate.getMonth() + 1; // JavaScript months are 0-indexed
             
-            // Modification de la logique pour toujours utiliser les données des missions pour l'année 2025
-            // car c'est une année prévisionnelle (future)
-            const isPastPeriod = false; // Forcer l'utilisation des données des missions
+            // Vérifier si c'est une période passée pour utiliser les données CRA
+            const isPastPeriod = (year < currentYear) || (year === currentYear && selectedMonth < currentMonth);
             
             console.log(`[DigiView] Vérification période pour ${consultant.full_name}:`, {
               year,
               currentYear,
               selectedMonth,
               currentMonth,
-              isPastPeriod: false,
-              message: "Forçage de l'utilisation des données des missions pour le prévisionnel"
+              isPastPeriod,
+              message: isPastPeriod ? "Utilisation des données CRA pour période passée" : "Utilisation des données des missions pour période future"
             });
             
             if (isPastPeriod) {
