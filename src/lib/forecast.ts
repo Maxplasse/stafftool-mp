@@ -1,5 +1,44 @@
 import { supabase } from "@/integrations/supabase/client";
 
+// Fonction pour calculer le TJM pondéré en fonction des jours alloués par mois
+function calculateWeightedTJM(mc: MissionConsultantRow): number {
+  // Si pas de données mensuelles, retourner le TJM par défaut
+  if (!mc.monthly_days || mc.monthly_days.length === 0) {
+    return mc.daily_rate;
+  }
+  
+  // Filtrer les mois avec TJM > 0
+  const validMonths = mc.monthly_days.filter(m => {
+    // Si TJM spécifique est défini, l'utiliser, sinon utiliser le TJM global
+    const tjm = m.tjm !== undefined ? m.tjm : mc.daily_rate;
+    return tjm > 0 && m.days > 0;
+  });
+  
+  // Calculer le total des jours valides (avec TJM > 0)
+  const totalValidDays = validMonths.reduce((sum, m) => sum + (m.days || 0), 0);
+  
+  // Si aucun jour valide, retourner le TJM global
+  if (totalValidDays === 0) {
+    return mc.daily_rate;
+  }
+  
+  // Vérifier si des TJM spécifiques par mois existent
+  if (mc.monthly_days.some(m => m.tjm)) {
+    // Calculer la somme pondérée des TJM avec seulement les mois valides
+    const weightedSum = validMonths.reduce((sum, m) => {
+      // Si TJM spécifique est défini, l'utiliser, sinon utiliser le TJM global
+      const tjm = m.tjm !== undefined ? m.tjm : mc.daily_rate;
+      return sum + (tjm * m.days);
+    }, 0);
+    
+    // Calculer la moyenne pondérée et l'arrondir
+    return Math.round(weightedSum / totalValidDays);
+  }
+  
+  // Si aucun TJM spécifique n'est défini, retourner le TJM global
+  return mc.daily_rate;
+}
+
 // Types for Supabase responses
 export interface MissionConsultantRow {
   id: string;
@@ -8,6 +47,7 @@ export interface MissionConsultantRow {
   monthly_days: Array<{
     month: string;
     days: number;
+    tjm?: number;
   }>;
   daily_rate: number;
   status?: string;
@@ -44,6 +84,7 @@ export interface MissionConsultant {
   monthly_days: Array<{
     month: string;
     days: number;
+    tjm?: number;
   }>;
   status?: string;
 }
@@ -103,7 +144,7 @@ function formatMissionConsultant(mc: MissionConsultantRow, year: number, include
     mission: {
       id: mission.id,
       label: mission.label,
-      tjm: mc.daily_rate,
+      tjm: mission.tjm || mc.daily_rate,
       type: missionType,
       client: {
         name: ''

@@ -1478,14 +1478,15 @@ export function MissionDetailsDialog({
     // Les returns conditionnels viennent APRÈS tous les hooks
 
     // Fonctions utilitaires et handlers (doivent être définis avant les returns conditionnels)
-    const calculateRevenue = (mc: MissionConsultantData) => {
-      // Ensure we only count exact days, no rounding or defaults
-      const totalDays = mc.monthly_days?.reduce((sum, m) => {
-        const days = m.days || 0; // Default to 0 if days is undefined
-        return sum + days;
-      }, 0) || 0;
-      return totalDays * mc.daily_rate;
-    };
+  const calculateRevenue = (mc: MissionConsultantData) => {
+    // Calcul du CA en tenant compte des TJM spécifiques par mois
+    return mc.monthly_days?.reduce((sum, m) => {
+      const days = m.days || 0; // Default to 0 if days is undefined
+      // Utiliser le TJM spécifique au mois s'il existe, sinon le TJM global
+      const tjm = m.tjm || mc.daily_rate;
+      return sum + (days * tjm);
+    }, 0) || 0;
+  };
 
     const handleStatusChange = async (mcId: string, value: 'pipeline' | 'signed') => {
       // First update the consultant status
@@ -1798,7 +1799,33 @@ export function MissionDetailsDialog({
                           <TableCell className="p-3">
                             {mc.consultant.full_name}
                           </TableCell>
-                          <TableCell className="text-right">{mc.daily_rate}€</TableCell>
+                          <TableCell className="text-right">
+                            {(() => {
+                              // Filtrer les mois avec TJM > 0
+                              const validMonths = mc.monthly_days?.filter(m => {
+                                // Si TJM spécifique est défini, l'utiliser, sinon utiliser le TJM global
+                                const tjm = m.tjm !== undefined ? m.tjm : mc.daily_rate;
+                                return tjm > 0 && m.days > 0;
+                              }) || [];
+                              
+                              // Calculer le total des jours valides (avec TJM > 0)
+                              const totalValidDays = validMonths.reduce((sum, m) => sum + (m.days || 0), 0);
+                              
+                              // Si aucun jour valide, retourner le TJM global
+                              if (totalValidDays === 0) return `${mc.daily_rate}€`;
+                              
+                              // Calculer la somme pondérée avec seulement les mois valides
+                              const weightedSum = validMonths.reduce((sum, m) => {
+                                // Si TJM spécifique est défini, l'utiliser, sinon utiliser le TJM global
+                                const tjm = m.tjm !== undefined ? m.tjm : mc.daily_rate;
+                                return sum + (tjm * m.days);
+                              }, 0);
+                              
+                              // Calculer la moyenne pondérée et l'arrondir
+                              const weightedAverage = Math.round(weightedSum / totalValidDays);
+                              return `${weightedAverage}€`;
+                            })()}
+                          </TableCell>
                           <TableCell className="text-right">
                             {mc.monthly_days?.reduce((sum, m) => sum + (m.days || 0), 0)}
                           </TableCell>
@@ -4234,15 +4261,19 @@ export function MissionDetailsDialog({
                       <div className="flex justify-between">
                         <span className="text-sm">Budget consultant pipe:</span>
                         <span className="font-medium">{`€${(profitabilityData?.filter(mc => mc.status === 'pipeline').reduce((sum, mc) => {
-                          const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
-                          return sum + (totalDays * mc.daily_rate);
+                          return sum + mc.monthly_days?.reduce((monthSum, m) => {
+                            const tjm = m.tjm || mc.daily_rate;
+                            return monthSum + (m.days * tjm);
+                          }, 0) || 0;
                         }, 0) || 0).toLocaleString()}`}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-sm">Budget signé:</span>
                         <span className="font-medium">{`€${(profitabilityData?.filter(mc => mc.status === 'signed').reduce((sum, mc) => {
-                          const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
-                          return sum + (totalDays * mc.daily_rate);
+                          return sum + mc.monthly_days?.reduce((monthSum, m) => {
+                            const tjm = m.tjm || mc.daily_rate;
+                            return monthSum + (m.days * tjm);
+                          }, 0) || 0;
                         }, 0) || 0).toLocaleString()}`}</span>
                       </div>
                       <div className="flex justify-between">

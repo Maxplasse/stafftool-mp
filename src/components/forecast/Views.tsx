@@ -596,7 +596,33 @@ function MissionTable({ missions, calculationMissions, year }: { missions: Missi
                   </div>
                 </div>
               </td>
-              <td className="text-right py-1.5 px-2.5">{mission.mission.tjm}€</td>
+              <td className="text-right py-1.5 px-2.5">
+                {(() => {
+                  // Filtrer les mois avec TJM > 0
+                  const validMonths = mission.monthly_days.filter(m => {
+                    // Si TJM spécifique est défini, l'utiliser, sinon utiliser le TJM global
+                    const tjm = m.tjm !== undefined ? m.tjm : mission.mission.tjm;
+                    return tjm > 0 && m.days > 0;
+                  });
+                  
+                  // Calculer le total des jours valides (avec TJM > 0)
+                  const totalValidDays = validMonths.reduce((sum, m) => sum + (m.days || 0), 0);
+                  
+                  // Si aucun jour valide, retourner le TJM global
+                  if (totalValidDays === 0) return `${mission.mission.tjm}€`;
+                  
+                  // Calculer la somme pondérée avec seulement les mois valides
+                  const weightedSum = validMonths.reduce((sum, m) => {
+                    // Si TJM spécifique est défini, l'utiliser, sinon utiliser le TJM global
+                    const tjm = m.tjm !== undefined ? m.tjm : mission.mission.tjm;
+                    return sum + (tjm * m.days);
+                  }, 0);
+                  
+                  // Calculer la moyenne pondérée et l'arrondir
+                  const weightedAverage = Math.round(weightedSum / totalValidDays);
+                  return `${weightedAverage}€`;
+                })()}
+              </td>
               {months.map((_, index) => {
                 const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
                 const days = mission.monthly_days.find(md => md.month === monthStr)?.days || 0;

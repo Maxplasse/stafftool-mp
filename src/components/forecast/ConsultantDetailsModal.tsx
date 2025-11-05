@@ -12,7 +12,7 @@ interface ExtendedMissionConsultant extends Omit<MissionConsultant, 'status'> {
   status?: 'pipeline' | 'signed' | 'completed';
   // Add properties for storing pipeline information
   pipelineId?: string;
-  pipelineDays?: { month: string; days: number }[];
+  pipelineDays?: { month: string; days: number; tjm?: number }[];
 }
 
 interface ConsultantDetailsModalProps {
@@ -1000,7 +1000,39 @@ export function ConsultantDetailsModal({ consultant, year, month, isOpen, onClos
                       </div>
                     </div>
                   </td>
-                  <td className="text-right py-1.5 px-2.5">{mission.mission.tjm}€</td>
+                  <td className="text-right py-1.5 px-2.5">
+                    {(() => {
+                      // Filtrer les mois avec TJM > 0
+                      const validMonths = mission.monthly_days.filter(m => {
+                        // Si TJM spécifique est défini, l'utiliser, sinon utiliser le TJM global
+                        const tjm = m.tjm !== undefined ? m.tjm : mission.mission.tjm;
+                        return tjm > 0 && m.days > 0;
+                      });
+                      
+                      // Calculer le total des jours valides (avec TJM > 0)
+                      const totalValidDays = validMonths.reduce((sum, m) => sum + (m.days || 0), 0);
+                      
+                      // Si aucun jour valide, retourner le TJM global
+                      if (totalValidDays === 0) return `${mission.mission.tjm}€`;
+                      
+                      // Si des TJM spécifiques par mois existent dans monthly_days
+                      if (mission.monthly_days.some(m => m.tjm)) {
+                        // Calculer la somme pondérée avec seulement les mois valides
+                        const weightedSum = validMonths.reduce((sum, m) => {
+                          // Si TJM spécifique est défini, l'utiliser, sinon utiliser le TJM global
+                          const tjm = m.tjm !== undefined ? m.tjm : mission.mission.tjm;
+                          return sum + (tjm * m.days);
+                        }, 0);
+                        
+                        // Calculer la moyenne pondérée et l'arrondir
+                        const weightedAverage = Math.round(weightedSum / totalValidDays);
+                        return `${weightedAverage}€`;
+                      }
+                      
+                      // Si aucun TJM spécifique n'est défini, utiliser le TJM global
+                      return `${mission.mission.tjm}€`;
+                    })()}
+                  </td>
                   {months.map((_, index) => {
                     const monthStr = `${year}-${String(index + 1).padStart(2, '0')}`;
                     
