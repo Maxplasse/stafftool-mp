@@ -34,6 +34,7 @@ interface MissionConsultant {
   monthly_days: Array<{
     month: string;
     days: number;
+    tjm?: number;
   }>;
   status?: string;
 }
@@ -75,7 +76,7 @@ interface MissionConsultantData {
   id: string;
   mission_id: string;
   consultant_id: string;
-  monthly_days: Array<{ month: string; days: number; }>;
+  monthly_days: Array<{ month: string; days: number; tjm?: number; }>;
   daily_rate: number;
   missions: {
     id: string;
@@ -1412,26 +1413,17 @@ export function TeamForecastView({
       // Utiliser exactement la même méthode que dans la modal
       let workingDaysInPeriod = 0;
       
-      console.log(`[DigiView] Calcul des jours ouvrés pour ${selectedMonth > 0 ? `mois ${selectedMonth}` : 'année entière'} ${year}`);
       
       if (selectedMonth > 0) {
         // Pour un mois spécifique, utiliser getWorkingDaysInMonth
         // IMPORTANT: getWorkingDaysInMonth attend un index de mois (0-11)
         workingDaysInPeriod = getWorkingDaysInMonth(year, selectedMonth - 1); // -1 car la fonction attend un index 0-based
-        console.log(`[DigiView] Jours ouvrés pour ${year}-${selectedMonth}: ${workingDaysInPeriod} (mois ${selectedMonth-1} en index 0-based)`);
-        
-        // Double vérification avec la méthode de la modal
-        const workingDaysArray = Array(12).fill(0).map((_, index) => getWorkingDaysInMonth(year, index));
-        console.log(`[DigiView] Vérification - Jours ouvrés pour tous les mois:`, workingDaysArray);
-        console.log(`[DigiView] Vérification - Jours ouvrés pour ${year}-${selectedMonth}: ${workingDaysArray[selectedMonth-1]}`);
       } else {
         // Pour l'année entière, somme des jours ouvrés de chaque mois
         for (let month = 0; month < 12; month++) {
           const monthDays = getWorkingDaysInMonth(year, month);
           workingDaysInPeriod += monthDays;
-          console.log(`[DigiView] Mois ${month+1}: ${monthDays} jours ouvrés`);
         }
-        console.log(`[DigiView] Total jours ouvrés pour ${year}: ${workingDaysInPeriod}`);
       }
       
       // FIRST fetch absences data for all consultants
@@ -1582,14 +1574,6 @@ export function TeamForecastView({
             // En prod, on force à utiliser les données des missions pour 2025
             const isPastPeriod = year < 2025 || (year === currentYear && year < 2025 && selectedMonth < currentMonth);
             
-            console.log(`[DigiView] Vérification période pour ${consultant.full_name}:`, {
-              year,
-              currentYear,
-              selectedMonth,
-              currentMonth,
-              isPastPeriod,
-              message: isPastPeriod ? "Utilisation des données CRA pour période passée" : "Utilisation des données des missions pour période future"
-            });
             
             if (isPastPeriod) {
               if (consultantCras.length > 0) {
@@ -1669,7 +1653,6 @@ export function TeamForecastView({
                     const found = mission.monthly_days.find(md => md.month === format);
                     if (found) {
                       monthlyData = found;
-                      console.log(`[DigiView] Format de mois trouvé pour ${mission.mission.label}: ${format} - ${found.days} jours`);
                       break;
                     }
                   }
@@ -1684,9 +1667,7 @@ export function TeamForecastView({
                       md.month.includes(`${year}/${selectedMonth}`)
                     );
                     
-                    if (monthlyData) {
-                      console.log(`[DigiView] Format de mois trouvé par recherche souple: ${monthlyData.month} - ${monthlyData.days} jours`);
-                    }
+                    // Rien à faire si on trouve le mois
                   }
                   
                   // S'assurer que days est un nombre
@@ -1697,23 +1678,11 @@ export function TeamForecastView({
                     missionDays = parseFloat(missionDays as any) || 0;
                   }
                   
-                  // Log pour déboguer les jours mensuels
-                  console.log(`[DigiView] Mission ${mission.mission.label} pour ${consultant.full_name} en ${monthStr}:`, {
-                    monthStr,
-                    monthlyData,
-                    missionDays,
-                    allMonthlyDays: mission.monthly_days.map(md => ({ month: md.month, days: md.days }))
-                  });
                 } else {
                   mission.monthly_days.forEach(md => {
                     // Vérifier si le mois commence par l'année (plusieurs formats possibles)
                     if (md.month.startsWith(`${year}-`) || md.month.startsWith(`${year}/`)) {
                       missionDays += md.days || 0; // Assurer que days est un nombre
-                      console.log(`[DigiView] Ajout de jours pour ${mission.mission.label}:`, {
-                        month: md.month,
-                        days: md.days || 0,
-                        totalSoFar: missionDays
-                      });
                     }
                   });
                 }
@@ -1745,28 +1714,15 @@ export function TeamForecastView({
                   // Pour les missions facturables, ajouter les jours au total avec pipe
                   // (utilisé pour billingRateWithPipe)
                   totalBillableDaysWithPipe += missionDays;
-                  console.log(`[DigiView] Mission facturable ${mission.mission.label} pour ${consultant.full_name}: ${missionDays} jours (ajouté à totalBillableDaysWithPipe)`);
                   
                   // Pour les missions facturables non-pipeline, ajouter les jours au total sans pipe
                   // (utilisé pour billingRateWithoutPipe)
                   if (missionWithStatus.status !== 'pipeline') {
                     totalBillableDays += missionDays;
-                    console.log(`[DigiView] Mission facturable (non-pipeline) ${mission.mission.label} pour ${consultant.full_name}: ${missionDays} jours (ajouté à totalBillableDays)`);
-                  } else {
-                    console.log(`[DigiView] Mission facturable (pipeline) ${mission.mission.label} pour ${consultant.full_name}: ${missionDays} jours (non ajouté à totalBillableDays)`);
                   }
                 }
               });
 
-              // Log des données avant calcul des taux
-              console.log(`[DigiView] Données pour calcul des taux - ${consultant.full_name}:`, {
-                totalMissionDays,
-                totalBillableDays,
-                totalBillableDaysWithPipe,
-                adjustedWorkingDays,
-                selectedMonth,
-                year
-              });
               
               // UTILISER EXACTEMENT LES MÊMES CALCULS QUE DANS LA MODAL
               
@@ -1777,19 +1733,6 @@ export function TeamForecastView({
               //   return adjustedWorkingDays > 0 ? (totalDaysDeclared[index] / adjustedWorkingDays) * 100 : 0;
               // });
               
-              // Ajouter des logs pour déboguer les valeurs
-              console.log(`[DigiView] DEBUG - Valeurs pour ${consultant.full_name}:`, {
-                totalMissionDays,
-                totalBillableDays,
-                totalBillableDaysWithPipe,
-                adjustedWorkingDays,
-                missions: consultant.missions.map(m => ({
-                  label: m.mission.label,
-                  type: m.mission.type,
-                  status: m.status,
-                  days: m.monthly_days.reduce((sum, md) => sum + md.days, 0)
-                }))
-              });
 
               // Calcul du taux de production
               let productionRate = adjustedWorkingDays > 0 ? (totalMissionDays / adjustedWorkingDays) * 100 : 0;
@@ -1820,28 +1763,12 @@ export function TeamForecastView({
               // Capper à 100% maximum
               invoicingRateInclPipe = Math.min(invoicingRateInclPipe, 100);
               
-              // Log des calculs détaillés pour vérification
-              console.log(`[DigiView] Calculs détaillés pour ${consultant.full_name}:`, {
-                totalMissionDays,
-                totalBillableDays,
-                totalBillableDaysWithPipe,
-                adjustedWorkingDays,
-                productionRate: `${totalMissionDays} / ${adjustedWorkingDays} * 100 = ${productionRate.toFixed(1)}%`,
-                invoicingRateExclPipe: `${totalBillableDays} / ${adjustedWorkingDays} * 100 = ${invoicingRateExclPipe.toFixed(1)}%`,
-                invoicingRateInclPipe: `${totalBillableDaysWithPipe} / ${adjustedWorkingDays} * 100 = ${invoicingRateInclPipe.toFixed(1)}%`
-              });
               
               // Mise à jour des taux
               productionRates[consultantId] = productionRate;
               invoicingRatesExclPipe[consultantId] = invoicingRateExclPipe;
               invoicingRatesInclPipe[consultantId] = invoicingRateInclPipe;
               
-              // Log des taux calculés
-              console.log(`[DigiView] Taux calculés - ${consultant.full_name}:`, {
-                productionRate: productionRates[consultantId],
-                invoicingRateExclPipe: invoicingRatesExclPipe[consultantId],
-                invoicingRateInclPipe: invoicingRatesInclPipe[consultantId]
-              });
             }
           });
           
