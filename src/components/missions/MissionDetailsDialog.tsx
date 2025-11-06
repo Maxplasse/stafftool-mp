@@ -766,10 +766,10 @@ export function MissionDetailsDialog({
       const monthYear = parseInt(yearStr);
       const monthNum = parseInt(monthStr);
       
-      // Allow modification until the 5th of the following month
-      // If we're before the 5th day of the current month, the previous month is still editable
-      if (currentDay <= 5) {
-        // If we're in January (month 1) and before the 5th, December of the previous year is still editable
+      // Allow modification until the 7th of the following month
+      // If we're before the 7th day of the current month, the previous month is still editable
+      if (currentDay <= 7) {
+        // If we're in January (month 1) and before the 7th, December of the previous year is still editable
         if (currentMonth === 1) {
           return (monthYear < currentYear - 1) || 
                  (monthYear === currentYear - 1 && monthNum < 12);
@@ -813,7 +813,7 @@ export function MissionDetailsDialog({
       if (isMonthInPast(oldMonth)) {
         toast({
           title: "Modification non autorisée",
-          description: "Les mois passés ne peuvent être modifiés qu'avant le 5 du mois suivant.",
+          description: "Les mois passés ne peuvent être modifiés qu'avant le 7 du mois suivant.",
           variant: "destructive",
         });
         return;
@@ -857,7 +857,7 @@ export function MissionDetailsDialog({
       if (isMonthInPast(month)) {
         toast({
           title: "Modification non autorisée",
-          description: "Les mois passés ne peuvent être modifiés qu'avant le 5 du mois suivant.",
+          description: "Les mois passés ne peuvent être modifiés qu'avant le 7 du mois suivant.",
           variant: "destructive",
         });
         return;
@@ -1026,7 +1026,7 @@ export function MissionDetailsDialog({
       if (isMonthInPast(month)) {
         toast({
           title: "Modification non autorisée",
-          description: "Les mois passés ne peuvent être modifiés qu'avant le 5 du mois suivant.",
+          description: "Les mois passés ne peuvent être modifiés qu'avant le 7 du mois suivant.",
           variant: "destructive",
         });
         return;
@@ -1065,7 +1065,7 @@ export function MissionDetailsDialog({
       if (isMonthInPast(month)) {
         toast({
           title: "Modification non autorisée",
-          description: "Les mois passés ne peuvent être modifiés qu'avant le 5 du mois suivant.",
+          description: "Les mois passés ne peuvent être modifiés qu'avant le 7 du mois suivant.",
           variant: "destructive",
         });
         return;
@@ -1190,7 +1190,7 @@ export function MissionDetailsDialog({
         {canModifyConsultants && (
           <div className="flex justify-between mb-4">
             <div className="text-sm text-muted-foreground italic">
-              Note: Les mois passés peuvent être modifiés jusqu'au 5 du mois suivant.
+              Note: Les mois passés peuvent être modifiés jusqu'au 7 du mois suivant.
             </div>
             <Button 
               size="sm" 
