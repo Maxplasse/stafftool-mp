@@ -60,6 +60,20 @@ const formSchema = z.object({
       path: ["client_id"],
     });
   }
+  
+  // Vérification que les dates sont dans la même année
+  if (data.start_date && data.end_date) {
+    const startYear = new Date(data.start_date).getFullYear();
+    const endYear = new Date(data.end_date).getFullYear();
+    
+    if (startYear !== endYear) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "La date de fin doit être dans la même année que la date de début",
+        path: ["end_date"],
+      });
+    }
+  }
 });
 
 export type MissionFormValues = z.infer<typeof formSchema>;
@@ -421,6 +435,31 @@ export function CreateMissionForm({ onSuccess, onClose, mission, open }: Props) 
 
   async function onSubmit(values: MissionFormValues) {
     console.log("SUBMIT VALUES", values, consultantExpertises);
+    
+    // Vérifier si des mois sont en dehors de l'année de la mission
+    const startYear = new Date(values.start_date).getFullYear();
+    let hasMonthsOutsideYear = false;
+    
+    for (const consultantId of values.consultants) {
+      const monthlyDays = values.consultant_days[consultantId] || [];
+      for (const monthData of monthlyDays) {
+        const monthYear = new Date(monthData.month + "-01").getFullYear();
+        if (monthYear !== startYear) {
+          hasMonthsOutsideYear = true;
+          break;
+        }
+      }
+      if (hasMonthsOutsideYear) break;
+    }
+    
+    // Afficher un avertissement si des mois sont en dehors de l'année
+    if (hasMonthsOutsideYear) {
+      const confirm = window.confirm(
+        `Attention : certaines périodes sont en dehors de l'année ${startYear} de la mission. Voulez-vous continuer quand même ?`
+      );
+      if (!confirm) return;
+    }
+    
     try {
       // 1. Calcul du budget total
       const totalBudget = values.consultants.reduce((sum, consultantId) => {

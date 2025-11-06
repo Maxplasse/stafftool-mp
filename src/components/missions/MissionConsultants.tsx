@@ -18,11 +18,12 @@ import {
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Plus, Trash2, Check, ChevronsUpDown } from "lucide-react";
+import { Plus, Trash2, Check, ChevronsUpDown, AlertCircle } from "lucide-react";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import React from "react";
 import { cn } from "@/lib/utils";
+import { toast } from "@/components/ui/use-toast";
 
 interface Props {
   form: UseFormReturn<MissionFormValues>;
@@ -90,26 +91,39 @@ export function MissionConsultants({ form }: Props) {
   const startDate = new Date(form.watch('start_date'));
   const endDate = new Date(form.watch('end_date'));
 
-  // Generate array of months between start and end date
+  // Generate array of months for a wider range (current year and next year)
   const months = React.useMemo(() => {
     const months = [];
-    const currentDate = new Date(startDate);
+    const currentYear = new Date().getFullYear();
     
-    while (currentDate <= endDate) {
-      months.push({
-        value: format(currentDate, 'yyyy-MM'),
-        label: format(currentDate, 'MMMM yyyy', { locale: fr })
-      });
-      currentDate.setMonth(currentDate.getMonth() + 1);
+    // Générer les mois pour l'année courante et les deux années suivantes
+    for (let year = currentYear - 1; year <= currentYear + 2; year++) {
+      for (let month = 1; month <= 12; month++) {
+        const date = new Date(year, month - 1, 1);
+        months.push({
+          value: format(date, 'yyyy-MM'),
+          label: format(date, 'MMMM yyyy', { locale: fr })
+        });
+      }
     }
     return months;
-  }, [startDate, endDate]);
+  }, []);
 
   const addConsultant = (consultantId: string) => {
     if (!selectedConsultants.includes(consultantId)) {
       const consultant = profiles.find(c => c.id === consultantId);
       form.setValue('consultants', [...selectedConsultants, consultantId]);
       form.setValue(`consultant_tjm.${consultantId}`, consultant?.tjm || 0);
+      
+      // Ajouter uniquement le premier mois de la mission
+      const monthlyDays = [
+        {
+          month: format(startDate, 'yyyy-MM'),
+          days: 0
+        }
+      ];
+      
+      form.setValue(`consultant_days.${consultantId}`, monthlyDays);
     }
   };
 
@@ -122,8 +136,9 @@ export function MissionConsultants({ form }: Props) {
 
   const addMonthlyDays = (consultantId: string) => {
     const currentDays = consultantDays[consultantId] || [];
+    const missionYear = startDate.getFullYear();
     
-    // If no months exist yet, use the start date
+    // Si aucun mois n'existe encore, utiliser le mois de début
     if (currentDays.length === 0) {
       form.setValue(`consultant_days.${consultantId}`, [
         { month: format(startDate, 'yyyy-MM'), days: 0 }
@@ -131,28 +146,59 @@ export function MissionConsultants({ form }: Props) {
       return;
     }
     
-    // Find the latest month in the existing allocations
+    // Trouver le dernier mois dans les allocations existantes
     const sortedMonths = [...currentDays].sort((a, b) => 
       new Date(b.month).getTime() - new Date(a.month).getTime()
     );
     const latestMonth = sortedMonths[0].month;
     
-    // Parse the latest month to get the year and month
+    // Vérifier que le mois est valide
+    if (!latestMonth || !latestMonth.match(/^\d{4}-\d{2}$/)) {
+      // Si le format n'est pas valide, utiliser le mois de début de la mission
+      form.setValue(`consultant_days.${consultantId}`, [
+        ...currentDays,
+        { month: format(startDate, 'yyyy-MM'), days: 0 }
+      ]);
+      return;
+    }
+    
+    // Analyser le dernier mois pour obtenir l'année et le mois
     const [latestYear, latestMonthNum] = latestMonth.split('-').map(Number);
     
-    // Calculate the next month
+    // Calculer le mois suivant
     let nextYear = latestYear;
     let nextMonth = latestMonthNum + 1;
     
-    // Handle year rollover
+    // Gérer le passage à l'année suivante
     if (nextMonth > 12) {
+      // Si le passage à l'année suivante nous fait sortir de l'année de la mission,
+      // ne pas ajouter de nouveau mois et afficher un toast
+      if (nextYear >= missionYear) {
+        toast({
+          title: "Restriction de période",
+          description: `Vous ne pouvez pas ajouter de périodes en dehors de l'année ${missionYear} de la mission.`,
+          variant: "destructive",
+        });
+        return;
+      }
       nextMonth = 1;
       nextYear++;
     }
     
-    // Format the next month as YYYY-MM
+    // Vérifier que le mois suivant est dans l'année de la mission
+    if (nextYear !== missionYear) {
+      toast({
+        title: "Restriction de période",
+        description: `Vous ne pouvez pas ajouter de périodes en dehors de l'année ${missionYear} de la mission.`,
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    // Formater le mois suivant comme YYYY-MM
     const nextMonthStr = `${nextYear}-${nextMonth.toString().padStart(2, '0')}`;
     
+    // Ajouter le mois suivant aux jours existants
     form.setValue(`consultant_days.${consultantId}`, [
       ...currentDays,
       { month: nextMonthStr, days: 0 }
@@ -252,7 +298,10 @@ export function MissionConsultants({ form }: Props) {
         const consultant = profiles.find(c => c.id === consultantId);
         if (!consultant) return null;
 
-        const consultantMonthlyDays = consultantDays[consultantId] || [];
+        // Sort monthly days by date to ensure chronological order
+        const consultantMonthlyDays = (consultantDays[consultantId] || []).sort((a, b) => 
+          new Date(a.month).getTime() - new Date(b.month).getTime()
+        );
 
         return (
           <div key={consultantId} className="border rounded-lg p-4 space-y-4">
@@ -288,59 +337,171 @@ export function MissionConsultants({ form }: Props) {
                 <div></div>
               </div>
 
-              {consultantMonthlyDays.map((monthData: any, index: number) => (
-                <div key={index} className="grid grid-cols-[1fr,1fr,auto] gap-4 items-center">
-                  <Select
-                    value={monthData.month}
-                    onValueChange={(value) => {
-                      const newDays = [...consultantMonthlyDays];
-                      newDays[index].month = value;
-                      form.setValue(`consultant_days.${consultantId}`, newDays);
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {months.map((month) => (
-                        <SelectItem key={month.value} value={month.value}>
-                          {month.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+              {consultantMonthlyDays.map((monthData: any, index: number) => {
+                // Vérifier si le mois est valide
+                if (!monthData.month || !monthData.month.match(/^\d{4}-\d{2}$/)) {
+                  // Si le mois n'est pas valide, le corriger avec le mois courant
+                  const newDays = [...consultantMonthlyDays];
+                  newDays[index] = {
+                    ...newDays[index],
+                    month: format(new Date(), 'yyyy-MM')
+                  };
+                  form.setValue(`consultant_days.${consultantId}`, newDays);
+                  monthData.month = format(new Date(), 'yyyy-MM');
+                }
+                
+                // Vérifier que le mois est dans l'année de la mission
+                const monthDate = new Date(monthData.month + "-01");
+                const monthYear = monthDate.getFullYear();
+                const missionStartYear = startDate.getFullYear();
+                
+                // Si le mois est en dehors de l'année de la mission, le corriger automatiquement
+                if (monthYear !== missionStartYear) {
+                  // Trouver un mois équivalent dans l'année de la mission
+                  const monthNum = monthDate.getMonth() + 1;
+                  const correctedMonth = `${missionStartYear}-${monthNum.toString().padStart(2, '0')}`;
+                  
+                  // Mettre à jour le mois
+                  const newDays = [...consultantMonthlyDays];
+                  newDays[index].month = correctedMonth;
+                  form.setValue(`consultant_days.${consultantId}`, newDays);
+                  
+                  // Mettre à jour monthData pour l'affichage actuel
+                  monthData.month = correctedMonth;
+                }
+                
+                const isOutsideYear = false; // Toujours faux maintenant car nous corrigeons automatiquement
+                
+                return (
+                  <div key={index} className="grid grid-cols-[1fr,1fr,auto] gap-4 items-center">
+                    <div className="relative">
+                      <Select
+                        value={monthData.month}
+                        onValueChange={(value) => {
+                          // Vérifier que le mois sélectionné est dans l'année de la mission
+                          const selectedDate = new Date(value + "-01");
+                          const selectedYear = selectedDate.getFullYear();
+                          const missionYear = startDate.getFullYear();
+                          
+                          if (selectedYear !== missionYear) {
+                            toast({
+                              title: "Restriction de période",
+                              description: `Vous ne pouvez pas sélectionner un mois en dehors de l'année ${missionYear} de la mission.`,
+                              variant: "destructive",
+                            });
+                            return;
+                          }
+                          
+                          const newDays = [...consultantMonthlyDays];
+                          newDays[index].month = value;
+                          form.setValue(`consultant_days.${consultantId}`, newDays);
+                        }}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {months
+                            .filter(month => {
+                              // Ne montrer que les mois de l'année de la mission
+                              const monthDate = new Date(month.value + "-01");
+                              const monthYear = monthDate.getFullYear();
+                              const missionYear = startDate.getFullYear();
+                              return monthYear === missionYear;
+                            })
+                            .map((month) => (
+                              <SelectItem key={month.value} value={month.value}>
+                                {month.label}
+                              </SelectItem>
+                            ))
+                          }
+                        </SelectContent>
+                      </Select>
+                      {isOutsideYear && (
+                        <div className="absolute -top-2 -right-2 bg-amber-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs">
+                          !
+                        </div>
+                      )}
+                    </div>
 
-                  <Input
-                    type="number"
-                    value={monthData.days}
-                    onChange={(e) => {
-                      const newDays = [...consultantMonthlyDays];
-                      newDays[index].days = parseFloat(e.target.value) || 0;
-                      form.setValue(`consultant_days.${consultantId}`, newDays);
-                    }}
-                    placeholder="Nombre de jours"
-                  />
+                    <Input
+                      type="number"
+                      step="0.5"
+                      value={monthData.days}
+                      onChange={(e) => {
+                        // Accepter les valeurs décimales (0.5)
+                        let value = e.target.value;
+                        // Remplacer la virgule par un point si nécessaire
+                        value = value.replace(',', '.');
+                        const newDays = [...consultantMonthlyDays];
+                        newDays[index].days = parseFloat(value) || 0;
+                        form.setValue(`consultant_days.${consultantId}`, newDays);
+                      }}
+                      placeholder="Nombre de jours"
+                    />
 
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => removeMonthlyDays(consultantId, index)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                );
+              })}
+
+              <div className="space-y-2">
+                <div className="flex gap-2">
                   <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => removeMonthlyDays(consultantId, index)}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => addMonthlyDays(consultantId)}
+                    className="mt-2"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Plus className="h-4 w-4 mr-2" />
+                    Ajouter une période
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      const currentDays = consultantDays[consultantId] || [];
+                      const existingMonths = new Set(currentDays.map(day => day.month));
+                      const missionYear = startDate.getFullYear();
+                      
+                      // Générer uniquement les mois de l'année de la mission
+                      const allMonths = [];
+                      
+                      // Parcourir tous les mois de l'année de la mission (janvier à décembre)
+                      for (let month = 1; month <= 12; month++) {
+                        const monthDate = new Date(missionYear, month - 1, 1);
+                        const monthStr = format(monthDate, 'yyyy-MM');
+                        
+                        // Ajouter seulement si le mois n'existe pas déjà
+                        if (!existingMonths.has(monthStr)) {
+                          allMonths.push({
+                            month: monthStr,
+                            days: 0
+                          });
+                        }
+                      }
+                      
+                      // Ajouter tous les mois manquants de l'année
+                      form.setValue(`consultant_days.${consultantId}`, [
+                        ...currentDays,
+                        ...allMonths
+                      ]);
+                    }}
+                    className="mt-2"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Ajouter tous les mois de {startDate.getFullYear()}
                   </Button>
                 </div>
-              ))}
-
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => addMonthlyDays(consultantId)}
-                className="mt-2"
-              >
-                <Plus className="h-4 w-4 mr-2" />
-                Ajouter une période
-              </Button>
+              </div>
             </div>
           </div>
         );

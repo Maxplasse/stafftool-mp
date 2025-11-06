@@ -918,63 +918,77 @@ export function MissionDetailsDialog({
       onUpdate();
     };
 
-    // Get available future months excluding already selected ones
+    // Get available months for the next 36 months, excluding already selected ones
     const getAvailableMonths = () => {
       const selectedMonths = new Set(monthlyDays.map(md => md.month));
       const months = [];
-      const today = new Date();
       
-      // Get next 12 months
-      for (let i = 0; i < 12; i++) {
+      // Generate months for the next 36 months (3 years)
+      const today = new Date();
+      for (let i = 0; i < 36; i++) {
         const date = new Date(today.getFullYear(), today.getMonth() + i, 1);
-        const monthStr = date.toISOString().slice(0, 7);
+        const monthStr = format(date, 'yyyy-MM');
         if (!selectedMonths.has(monthStr)) {
           months.push(monthStr);
         }
       }
+      
       return months;
     };
 
+
+    // Fonction temporaire pour éviter l'erreur
+    const handleAddAllMonthsOfYear = () => {
+      console.log("Cette fonction a été supprimée");
+    };
+
     const handleAddMonth = async () => {
-      const availableMonths = getAvailableMonths();
-      if (availableMonths.length === 0) return;
-      
       // Find the next sequential month after the last month
       let nextMonthToAdd;
       
       if (monthlyDays.length === 0) {
-        // If no months exist yet, use the first available month
-        nextMonthToAdd = availableMonths[0];
+        // Si aucun mois n'existe encore, utiliser le mois actuel
+        const today = new Date();
+        nextMonthToAdd = format(today, 'yyyy-MM');
       } else {
-        // Find the latest month in the existing allocations
+        // Trouver le mois le plus récent dans les allocations existantes
         const sortedMonths = [...monthlyDays].sort((a, b) => 
-          new Date(b.month).getTime() - new Date(a.month).getTime()
+          new Date(b.month + '-01').getTime() - new Date(a.month + '-01').getTime()
         );
         const latestMonth = sortedMonths[0].month;
         
-        // Parse the latest month to get the year and month
+        // Analyser le mois le plus récent pour obtenir l'année et le mois
         const [latestYear, latestMonthNum] = latestMonth.split('-').map(Number);
         
-        // Calculate the next month
+        // Calculer le mois suivant
         let nextYear = latestYear;
         let nextMonth = latestMonthNum + 1;
         
-        // Handle year rollover
+        // Gérer le passage à l'année suivante
         if (nextMonth > 12) {
           nextMonth = 1;
           nextYear++;
         }
         
-        // Format the next month as YYYY-MM
-        const nextMonthStr = `${nextYear}-${nextMonth.toString().padStart(2, '0')}`;
+        // Formater le mois suivant comme YYYY-MM
+        nextMonthToAdd = `${nextYear}-${nextMonth.toString().padStart(2, '0')}`;
+      }
+      
+      // Vérifier si le mois est déjà sélectionné
+      const isMonthAlreadySelected = monthlyDays.some(md => md.month === nextMonthToAdd);
+      
+      // Si le mois est déjà sélectionné, passer au mois suivant
+      if (isMonthAlreadySelected) {
+        const [nextYear, nextMonthNum] = nextMonthToAdd.split('-').map(Number);
+        let newNextMonth = nextMonthNum + 1;
+        let newNextYear = nextYear;
         
-        // Check if it's available
-        if (availableMonths.includes(nextMonthStr)) {
-          nextMonthToAdd = nextMonthStr;
-        } else {
-          // If next sequential month is not available, use the first available month
-          nextMonthToAdd = availableMonths[0];
+        if (newNextMonth > 12) {
+          newNextMonth = 1;
+          newNextYear++;
         }
+        
+        nextMonthToAdd = `${newNextYear}-${newNextMonth.toString().padStart(2, '0')}`;
       }
       
       // Update local state first for immediate UI feedback
@@ -1259,7 +1273,7 @@ export function MissionDetailsDialog({
                               type="number"
                               step="0.5"
                               value={md.days}
-                              onChange={(e) => handleDaysChange(md.month, parseFloat(e.target.value))}
+                              onChange={(e) => handleDaysChange(md.month, parseFloat(e.target.value) || 0)}
                               className="w-[100px] ml-auto text-right h-7 text-sm"
                             />
                           ) : (
