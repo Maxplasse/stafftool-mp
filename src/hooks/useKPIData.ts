@@ -566,6 +566,40 @@ export function useKPIData(teamId: string | null, year: number) {
           
         if (year === 2026) {
           console.log(`Total missions for CAVA: ${filteredMissionsForCAVA.length}`);
+          
+          // Créer une liste de tous les mission_id inclus dans le calcul
+          const includedMissionIds = filteredMissionsForCAVA
+            .filter(mission => {
+              const monthlyDays = typeof mission.monthly_days === 'string'
+                ? JSON.parse(mission.monthly_days)
+                : mission.monthly_days;
+              
+              return monthlyDays?.some((md: any) => md.month === '2026-01');
+            })
+            .map(mission => mission.mission?.id);
+          
+          console.log(`=== INCLUDED MISSION IDS FOR JANUARY 2026 ===`);
+          console.log(JSON.stringify(includedMissionIds));
+          
+          // Calculer le total du CAVA pour janvier 2026 pour vérification
+          let januaryCavaTotal = 0;
+          filteredMissionsForCAVA.forEach(mission => {
+            const monthlyDays = typeof mission.monthly_days === 'string'
+              ? JSON.parse(mission.monthly_days)
+              : mission.monthly_days;
+            
+            const jan2026Data = monthlyDays?.find((md: any) => md.month === '2026-01');
+            if (jan2026Data) {
+              const days = Math.round(parseFloat(String(jan2026Data.days).replace(',', '.')) * 100) / 100;
+              const tjm = jan2026Data.tjm ?? mission.daily_rate;
+              const revenue = Math.round(days * tjm);
+              januaryCavaTotal += revenue;
+              
+              console.log(`Mission ${mission.mission?.id} revenue: ${revenue} (days=${days}, tjm=${tjm})`);
+            }
+          });
+          
+          console.log(`Total CAVA for January 2026: ${januaryCavaTotal}`);
         }
         
         filteredMissionsForCAVA
@@ -619,6 +653,40 @@ export function useKPIData(teamId: string | null, year: number) {
           
         if (year === 2026) {
           console.log(`Total missions for CAVA with AF: ${filteredMissionsForCAVAWithAF.length}`);
+          
+          // Créer une liste de tous les mission_id inclus dans le calcul avec AF
+          const includedMissionIdsWithAF = filteredMissionsForCAVAWithAF
+            .filter(mission => {
+              const monthlyDays = typeof mission.monthly_days === 'string'
+                ? JSON.parse(mission.monthly_days)
+                : mission.monthly_days;
+              
+              return monthlyDays?.some((md: any) => md.month === '2026-01');
+            })
+            .map(mission => mission.mission?.id);
+          
+          console.log(`=== INCLUDED MISSION IDS FOR JANUARY 2026 (WITH AF) ===`);
+          console.log(JSON.stringify(includedMissionIdsWithAF));
+          
+          // Calculer le total du CAVA pour janvier 2026 pour vérification (avec AF)
+          let januaryCavaTotalWithAF = 0;
+          filteredMissionsForCAVAWithAF.forEach(mission => {
+            const monthlyDays = typeof mission.monthly_days === 'string'
+              ? JSON.parse(mission.monthly_days)
+              : mission.monthly_days;
+            
+            const jan2026Data = monthlyDays?.find((md: any) => md.month === '2026-01');
+            if (jan2026Data) {
+              const days = Math.round(parseFloat(String(jan2026Data.days).replace(',', '.')) * 100) / 100;
+              const tjm = jan2026Data.tjm ?? mission.daily_rate;
+              const revenue = Math.round(days * tjm);
+              januaryCavaTotalWithAF += revenue;
+              
+              console.log(`Mission ${mission.mission?.id} revenue (with AF): ${revenue} (days=${days}, tjm=${tjm})`);
+            }
+          });
+          
+          console.log(`Total CAVA for January 2026 (with AF): ${januaryCavaTotalWithAF}`);
         }
         
         filteredMissionsForCAVAWithAF
