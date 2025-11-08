@@ -341,10 +341,11 @@ export function useKPIData(teamId: string | null, year: number) {
             // Pour l'année 2026, nous devons faire une requête supplémentaire pour récupérer les missions manquantes
             if (year === 2026) {
               try {
-                // Récupérer toutes les missions pour lesquelles nous n'avons pas encore de données
-                const { data: additionalData, error: additionalError } = await supabase
+                // Récupérer TOUTES les missions sans filtre d'année
+                const { data: allMissionsData, error: allMissionsError } = await supabase
                   .from('mission_consultants')
                   .select(`
+                    id,
                     monthly_days,
                     daily_rate,
                     year,
@@ -360,16 +361,34 @@ export function useKPIData(teamId: string | null, year: number) {
                     profiles!mission_consultants_consultant_id_fkey (
                       team
                     )
-                  `)
-                  .neq('year', year); // Exclure les missions déjà récupérées
+                  `);
                 
-                if (additionalError) {
-                  console.error('Error fetching additional missions:', additionalError);
-                } else if (additionalData) {
-                  console.log(`Fetched ${additionalData.length} additional missions`);
+                if (allMissionsError) {
+                  console.error('Error fetching all missions:', allMissionsError);
+                } else if (allMissionsData) {
+                  console.log(`Fetched ${allMissionsData.length} total missions from database`);
                   
-                  // Filtrer pour ne garder que les missions avec des données pour 2026
-                  const missionsFor2026 = additionalData.filter(mission => {
+                  // Créer un ensemble des IDs des missions déjà récupérées
+                  // Utiliser une combinaison de l'ID de mission et de consultant pour éviter les doublons
+                  const existingMissionIds = new Set();
+                  initialMissionsData.forEach(m => {
+                    const missionData = m.mission as any;
+                    const missionId = Array.isArray(missionData) ? missionData[0]?.id : missionData?.id;
+                    if (missionId) {
+                      existingMissionIds.add(missionId);
+                    }
+                  });
+                  
+                  // Filtrer pour ne garder que les missions avec des données pour 2026 et qui ne sont pas déjà dans initialMissionsData
+                  const missionsFor2026 = allMissionsData.filter(mission => {
+                    // Éviter les doublons
+                    const missionData = mission.mission as any;
+                    const missionId = Array.isArray(missionData) ? missionData[0]?.id : missionData?.id;
+                    if (missionId && existingMissionIds.has(missionId)) {
+                      return false;
+                    }
+                    
+                    // Vérifier si la mission a des données pour 2026
                     const monthlyDays = typeof mission.monthly_days === 'string'
                       ? JSON.parse(mission.monthly_days)
                       : mission.monthly_days;
@@ -381,6 +400,43 @@ export function useKPIData(teamId: string | null, year: number) {
                   });
                   
                   console.log(`Found ${missionsFor2026.length} additional missions with data for 2026`);
+                  
+                  // Log les missions manquantes spécifiques que nous recherchons
+                  const missingMissionIds = [
+                    'b3a63cb0-d5b5-49b6-b36f-7c757501f7b5',
+                    'cd5e0eb0-8896-404f-a7b6-94f0ecd0e4b1',
+                    'e5b40361-d742-4f9b-8c03-942c5062dbd1',
+                    'a64ff398-ece4-4c31-8a09-82f4df61d113'
+                  ];
+                  
+                  missingMissionIds.forEach(id => {
+                    const found = allMissionsData.find(m => {
+                      // Vérifier si mission est un tableau ou un objet
+                      const missionData = m.mission as any;
+                      if (Array.isArray(missionData)) {
+                        return missionData.length > 0 && missionData[0]?.id === id;
+                      } else {
+                        return missionData?.id === id;
+                      }
+                    });
+                    
+                    if (found) {
+                      const missionData = (found.mission as any);
+                      const missionInfo = Array.isArray(missionData) ? missionData[0] : missionData;
+                      const profileData = (found.profiles as any);
+                      const profileInfo = Array.isArray(profileData) ? profileData[0] : profileData;
+                      
+                      console.log(`Found missing mission ${id} in all missions data:`, {
+                        missionId: missionInfo?.id,
+                        label: missionInfo?.label,
+                        team: profileInfo?.team,
+                        status: found.status,
+                        hasMonthlyDays: !!found.monthly_days
+                      });
+                    } else {
+                      console.log(`Missing mission ${id} not found in database`);
+                    }
+                  });
                   
                   // Combiner les données
                   initialMissionsData = [...initialMissionsData, ...missionsFor2026];
