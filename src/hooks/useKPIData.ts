@@ -351,6 +351,25 @@ export function useKPIData(teamId: string | null, year: number) {
               
               console.log(`Missions with January 2026 data: ${jan2026Missions.length}`);
               
+              // Calculate total expected revenue for SQL comparison
+              let sqlTotalRevenue = 0;
+              jan2026Missions.forEach(mission => {
+                const monthlyDays = typeof mission.monthly_days === 'string'
+                  ? JSON.parse(mission.monthly_days)
+                  : mission.monthly_days;
+                
+                const jan2026Data = monthlyDays?.find((md: any) => md.month === '2026-01');
+                if (jan2026Data) {
+                  const days = parseFloat(String(jan2026Data.days).replace(',', '.'));
+                  const tjm = jan2026Data.tjm ?? mission.daily_rate;
+                  const revenue = Math.round(days * tjm);
+                  sqlTotalRevenue += revenue;
+                }
+              });
+              
+              console.log(`SQL COMPARISON - Total expected January 2026 revenue (all missions): ${sqlTotalRevenue}`);
+              console.log(`SQL COMPARISON - Difference from SQL query result (252975): ${sqlTotalRevenue - 252975}`);
+              
               // Log first few missions with January data
               jan2026Missions.slice(0, 3).forEach((mission, idx) => {
                 const monthlyDays = typeof mission.monthly_days === 'string'
@@ -493,6 +512,9 @@ export function useKPIData(teamId: string | null, year: number) {
                 // Debug log for 2026
                 if (year === 2026 && monthIndex === 0) {
                   console.log(`CAVA Debug (Without AF) - Mission: ${mission.mission?.id}, Month: ${monthData.month}, Days: ${days}, TJM: ${tjm}, Revenue: ${revenue}, Team: ${mission.profiles?.team}`);
+                  
+                  // Detailed SQL comparison for January 2026
+                  console.log(`SQL COMPARISON - Mission ${mission.mission?.id}: This would be included in SQL query with days=${days}, TJM=${tjm}, Revenue=${revenue}`);
                 }
               }
             });

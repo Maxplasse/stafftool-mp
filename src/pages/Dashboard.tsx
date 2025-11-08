@@ -40,19 +40,25 @@ export default function Dashboard() {
   useEffect(() => {
     if (kpiData && selectedYear === 2026) {
       console.log('--- KPI DATA FOR 2026 DEBUG ---');
-      console.log('CAVA January 2026:', kpiData.cavaWithAF[0]);
-      console.log('CAVA February 2026:', kpiData.cavaWithAF[1]);
-      console.log('CAVA March 2026:', kpiData.cavaWithAF[2]);
+      console.log('CAVA January 2026 (with AF):', kpiData.cavaWithAF[0]);
+      console.log('CAVA January 2026 (without AF):', kpiData.cava[0]);
+      console.log('CAVA February 2026 (with AF):', kpiData.cavaWithAF[1]);
+      console.log('CAVA March 2026 (with AF):', kpiData.cavaWithAF[2]);
       
-      // Log the raw monthly_days data for January 2026 missions
-      console.log('--- MISSIONS DATA DEBUG ---');
-      console.log('Year selected:', selectedYear);
-      console.log('CAVA calculation formula: sum of (days * daily_rate) for each month');
+      // Log detailed comparison with SQL result
+      console.log('--- COMPARISON WITH SQL QUERY ---');
+      console.log('SQL Query result for January 2026:', 252975);
+      console.log('Dashboard result for January 2026 (with AF):', kpiData.cavaWithAF[0]);
+      console.log('Dashboard result for January 2026 (without AF):', kpiData.cava[0]);
+      console.log('Difference with SQL (with AF):', 252975 - kpiData.cavaWithAF[0]);
+      console.log('Difference with SQL (without AF):', 252975 - kpiData.cava[0]);
       
       // Log the annual total
       console.log('--- ANNUAL TOTALS ---');
-      console.log('Annual CAVA (index 12):', kpiData.cavaWithAF[12]);
-      console.log('Sum of monthly values:', kpiData.cavaWithAF.slice(0, 12).reduce((sum, val) => sum + val, 0));
+      console.log('Annual CAVA (with AF, index 12):', kpiData.cavaWithAF[12]);
+      console.log('Annual CAVA (without AF, index 12):', kpiData.cava[12]);
+      console.log('Sum of monthly values (with AF):', kpiData.cavaWithAF.slice(0, 12).reduce((sum, val) => sum + val, 0));
+      console.log('Sum of monthly values (without AF):', kpiData.cava.slice(0, 12).reduce((sum, val) => sum + val, 0));
     }
   }, [kpiData, selectedYear]);
 
