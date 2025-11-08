@@ -333,9 +333,66 @@ export function useKPIData(teamId: string | null, year: number) {
               throw error;
             }
             
-            missionsData = data || [];
+            // Récupérer les données de base
+            let initialMissionsData = data || [];
             
-            console.log(`Successfully fetched ${missionsData.length} missions for year ${year}${teamName ? ` and team ${teamName}` : ''}`);
+            console.log(`Successfully fetched ${initialMissionsData.length} missions for year ${year}${teamName ? ` and team ${teamName}` : ''}`);
+            
+            // Pour l'année 2026, nous devons faire une requête supplémentaire pour récupérer les missions manquantes
+            if (year === 2026) {
+              try {
+                // Récupérer toutes les missions pour lesquelles nous n'avons pas encore de données
+                const { data: additionalData, error: additionalError } = await supabase
+                  .from('mission_consultants')
+                  .select(`
+                    monthly_days,
+                    daily_rate,
+                    year,
+                    status,
+                    mission:missions (
+                      id,
+                      label,
+                      type,
+                      status,
+                      start_date,
+                      end_date
+                    ),
+                    profiles!mission_consultants_consultant_id_fkey (
+                      team
+                    )
+                  `)
+                  .neq('year', year); // Exclure les missions déjà récupérées
+                
+                if (additionalError) {
+                  console.error('Error fetching additional missions:', additionalError);
+                } else if (additionalData) {
+                  console.log(`Fetched ${additionalData.length} additional missions`);
+                  
+                  // Filtrer pour ne garder que les missions avec des données pour 2026
+                  const missionsFor2026 = additionalData.filter(mission => {
+                    const monthlyDays = typeof mission.monthly_days === 'string'
+                      ? JSON.parse(mission.monthly_days)
+                      : mission.monthly_days;
+                    
+                    return monthlyDays?.some((md: any) => {
+                      const month = md.month;
+                      return month && month.startsWith('2026-');
+                    });
+                  });
+                  
+                  console.log(`Found ${missionsFor2026.length} additional missions with data for 2026`);
+                  
+                  // Combiner les données
+                  initialMissionsData = [...initialMissionsData, ...missionsFor2026];
+                  console.log(`Combined data now has ${initialMissionsData.length} missions`);
+                }
+              } catch (additionalError) {
+                console.error('Error processing additional missions:', additionalError);
+              }
+            }
+            
+            // Assigner les données combinées
+            missionsData = initialMissionsData;
             
             // Debug log for 2026
             if (year === 2026) {
