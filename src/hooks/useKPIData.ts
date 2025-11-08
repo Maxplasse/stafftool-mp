@@ -353,6 +353,15 @@ export function useKPIData(teamId: string | null, year: number) {
               
               // Calculate total expected revenue for SQL comparison
               let sqlTotalRevenue = 0;
+              let sqlTotalRevenueExcludingAF = 0;
+              let sqlTotalRevenueExcludingInternal = 0;
+              let sqlTotalRevenueExcludingPipeline = 0;
+              
+              // Count missions by type
+              let afMissionsCount = 0;
+              let internalMissionsCount = 0;
+              let pipelineMissionsCount = 0;
+              
               jan2026Missions.forEach(mission => {
                 const monthlyDays = typeof mission.monthly_days === 'string'
                   ? JSON.parse(mission.monthly_days)
@@ -363,12 +372,61 @@ export function useKPIData(teamId: string | null, year: number) {
                   const days = parseFloat(String(jan2026Data.days).replace(',', '.'));
                   const tjm = jan2026Data.tjm ?? mission.daily_rate;
                   const revenue = Math.round(days * tjm);
+                  
+                  // Add to total revenue (all missions)
                   sqlTotalRevenue += revenue;
+                  
+                  // Track by mission type
+                  if (mission.profiles?.team === 'af') {
+                    afMissionsCount++;
+                  } else {
+                    sqlTotalRevenueExcludingAF += revenue;
+                  }
+                  
+                  if (mission.mission?.type === 'internal') {
+                    internalMissionsCount++;
+                  } else {
+                    sqlTotalRevenueExcludingInternal += revenue;
+                  }
+                  
+                  if (mission.status === 'pipeline') {
+                    pipelineMissionsCount++;
+                  } else {
+                    sqlTotalRevenueExcludingPipeline += revenue;
+                  }
+                  
+                  // Log individual mission revenue
+                  console.log(`SQL COMPARISON - Mission ${mission.mission?.id}: team=${mission.profiles?.team}, type=${mission.mission?.type}, status=${mission.status}, days=${days}, tjm=${tjm}, revenue=${revenue}`);
                 }
               });
               
               console.log(`SQL COMPARISON - Total expected January 2026 revenue (all missions): ${sqlTotalRevenue}`);
               console.log(`SQL COMPARISON - Difference from SQL query result (252975): ${sqlTotalRevenue - 252975}`);
+              
+              // Log breakdown by mission type
+              console.log(`SQL COMPARISON - Missions breakdown: AF=${afMissionsCount}, Internal=${internalMissionsCount}, Pipeline=${pipelineMissionsCount}`);
+              console.log(`SQL COMPARISON - Revenue excluding AF: ${sqlTotalRevenueExcludingAF}`);
+              console.log(`SQL COMPARISON - Revenue excluding Internal: ${sqlTotalRevenueExcludingInternal}`);
+              console.log(`SQL COMPARISON - Revenue excluding Pipeline: ${sqlTotalRevenueExcludingPipeline}`);
+              
+              // Calculate revenue with different combinations of filters
+              const revenueExcludingAFAndInternal = jan2026Missions
+                .filter(m => m.profiles?.team !== 'af' && m.mission?.type !== 'internal')
+                .reduce((total, mission) => {
+                  const monthlyDays = typeof mission.monthly_days === 'string'
+                    ? JSON.parse(mission.monthly_days)
+                    : mission.monthly_days;
+                  
+                  const jan2026Data = monthlyDays?.find((md: any) => md.month === '2026-01');
+                  if (jan2026Data) {
+                    const days = parseFloat(String(jan2026Data.days).replace(',', '.'));
+                    const tjm = jan2026Data.tjm ?? mission.daily_rate;
+                    return total + Math.round(days * tjm);
+                  }
+                  return total;
+                }, 0);
+                
+              console.log(`SQL COMPARISON - Revenue excluding AF and Internal: ${revenueExcludingAFAndInternal}`);
               
               // Log first few missions with January data
               jan2026Missions.slice(0, 3).forEach((mission, idx) => {
@@ -466,6 +524,22 @@ export function useKPIData(teamId: string | null, year: number) {
         console.log(`=== DEBUG: CAVA CALCULATION (WITHOUT AF) FOR YEAR ${year} ===`);
         const filteredMissionsForCAVA = missionsData
           .filter(mission => {
+            // IMPORTANT: For January 2026 debugging, log mission details before filtering
+            if (year === 2026) {
+              const monthlyDays = typeof mission.monthly_days === 'string'
+                ? JSON.parse(mission.monthly_days)
+                : mission.monthly_days;
+              
+              const jan2026Data = monthlyDays?.find((md: any) => md.month === '2026-01');
+              if (jan2026Data) {
+                const days = parseFloat(String(jan2026Data.days).replace(',', '.'));
+                const tjm = jan2026Data.tjm ?? mission.daily_rate;
+                const revenue = Math.round(days * tjm);
+                
+                console.log(`FILTERING CHECK - Mission ${mission.mission?.id}: team=${mission.profiles?.team}, type=${mission.mission?.type}, status=${mission.status}, days=${days}, tjm=${tjm}, revenue=${revenue}`);
+              }
+            }
+            
             // Skip if not the right team
             if (teamName && mission.profiles?.team !== teamName) {
               if (year === 2026) console.log(`Excluding mission ${mission.mission?.id} due to team mismatch: ${mission.profiles?.team} vs ${teamName}`);
