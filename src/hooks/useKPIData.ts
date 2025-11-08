@@ -307,6 +307,7 @@ export function useKPIData(teamId: string | null, year: number) {
                 status,
                 mission:missions (
                   id,
+                  label,
                   type,
                   status,
                   start_date,
@@ -316,7 +317,8 @@ export function useKPIData(teamId: string | null, year: number) {
                   team
                 )
               `)
-              .eq('year', year); // Filter by year at the database level
+              // Utiliser une condition OR pour récupérer les missions avec year=2026 OU monthly_days contenant 2026
+              .or(`year.eq.${year},monthly_days.ilike.%${year}%`)
               
             // Add team filter if needed
             if (teamName) {
