@@ -13,6 +13,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import { useNotifications } from "@/contexts/NotificationContext";
+import { Briefcase, Building2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 
 interface Mission {
   id: string;
@@ -31,6 +33,7 @@ interface MissionConsultant {
   mission: {
     id: string;
     label: string;
+    type: 'billable' | 'internal';
     client: {
       name: string;
     };
@@ -42,6 +45,7 @@ interface MissionDetails {
     id: string;
     missionName: string;
     clientName: string;
+    missionType: 'billable' | 'internal';
     plannedDays: number;
     reportedDays: number;
     isAbsence: boolean;
@@ -347,7 +351,7 @@ export function MissionDetailsDialog({
   const { data: missionDetails } = useQuery<MissionDetails>({
     queryKey: ["mission-details", consultantId, month],
     queryFn: async () => {
-      if (!consultantId || !month) return { missions: [], totalAbsenceDays: 0 };
+      if (!consultantId || !month) return { missions: [], totalAbsenceDays: 0 } as MissionDetails;
 
       console.log('1. Looking for missions for consultant:', consultantId, 'in month:', month);
 
@@ -359,6 +363,7 @@ export function MissionDetailsDialog({
           mission:missions!inner (
             id,
             label,
+            type,
             client:clients!inner (
               name
             )
@@ -464,6 +469,7 @@ export function MissionDetailsDialog({
         id: string;
         missionName: string;
         clientName: string;
+        missionType: 'billable' | 'internal';
         plannedDays: number;
         reportedDays: number;
         isAbsence: boolean;
@@ -486,6 +492,7 @@ export function MissionDetailsDialog({
             id: missionId,
             missionName: (mission.mission as any).label,
             clientName: (mission.mission as any).client.name,
+            missionType: (mission.mission as any).type,
             plannedDays: monthData.days,
             reportedDays,
             isAbsence: false
@@ -500,7 +507,7 @@ export function MissionDetailsDialog({
       return {
         missions: groupedMissions,
         totalAbsenceDays
-      };
+      } as MissionDetails;
     },
     enabled: isOpen && !!consultantId && !!month
   });
@@ -524,6 +531,7 @@ export function MissionDetailsDialog({
               <thead>
                 <tr>
                   <th className="text-left">Mission</th>
+                  <th className="text-left">Type</th>
                   <th className="text-right">Jours prévus</th>
                   <th className="text-right">Jours déclarés</th>
                 </tr>
@@ -534,6 +542,19 @@ export function MissionDetailsDialog({
                     <td className="py-2">
                       {mission.missionName}
                       {mission.clientName && ` (${mission.clientName})`}
+                    </td>
+                    <td className="py-2">
+                      {mission.missionType === 'billable' ? (
+                        <Badge className="bg-green-100 text-green-800 hover:bg-green-100 flex items-center gap-1 w-fit">
+                          <Briefcase className="h-3 w-3" />
+                          Facturable
+                        </Badge>
+                      ) : (
+                        <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100 flex items-center gap-1 w-fit">
+                          <Building2 className="h-3 w-3" />
+                          Interne
+                        </Badge>
+                      )}
                     </td>
                     <td className="text-right py-2">{mission.plannedDays}</td>
                     <td className="text-right py-2">{mission.reportedDays}</td>

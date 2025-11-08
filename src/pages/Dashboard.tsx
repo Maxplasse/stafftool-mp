@@ -38,32 +38,21 @@ export default function Dashboard() {
   const { data: kpiData, isLoading: kpiLoading, refetch: refetchKpi } = useKPIData(selectedTeam, selectedYear);
 
   useEffect(() => {
-    if (kpiData && selectedYear === 2024) {
-      console.log('--- KPI DATA FOR JANUARY 2024 ---');
-      console.log('Taux de facturation hors pipe (January 2024):', kpiData.tauxFacturationHorsPipe[0]);
-      console.log('FINAL VALUE DISPLAYED ON DASHBOARD:', kpiData.tauxFacturationHorsPipe[0].toFixed(2) + '%');
+    if (kpiData && selectedYear === 2026) {
+      console.log('--- KPI DATA FOR 2026 DEBUG ---');
+      console.log('CAVA January 2026:', kpiData.cavaWithAF[0]);
+      console.log('CAVA February 2026:', kpiData.cavaWithAF[1]);
+      console.log('CAVA March 2026:', kpiData.cavaWithAF[2]);
       
-      console.log('--- KPI DATA FOR AUGUST 2024 ---');
-      console.log('Taux de facturation hors pipe (August 2024):', kpiData.tauxFacturationHorsPipe[7]);
-      console.log('FINAL VALUE DISPLAYED ON DASHBOARD:', kpiData.tauxFacturationHorsPipe[7].toFixed(2) + '%');
+      // Log the raw monthly_days data for January 2026 missions
+      console.log('--- MISSIONS DATA DEBUG ---');
+      console.log('Year selected:', selectedYear);
+      console.log('CAVA calculation formula: sum of (days * daily_rate) for each month');
       
-      console.log('--- KPI DATA FOR SEPTEMBER 2024 ---');
-      console.log('Taux de facturation hors pipe (September 2024):', kpiData.tauxFacturationHorsPipe[8]);
-      console.log('FINAL VALUE DISPLAYED ON DASHBOARD:', kpiData.tauxFacturationHorsPipe[8].toFixed(2) + '%');
-      
-      console.log('--- KPI DATA FOR OCTOBER 2024 ---');
-      console.log('Taux de facturation hors pipe (October 2024):', kpiData.tauxFacturationHorsPipe[9]);
-      console.log('FINAL VALUE DISPLAYED ON DASHBOARD:', kpiData.tauxFacturationHorsPipe[9].toFixed(2) + '%');
-      
-      console.log('--- KPI DATA FOR NOVEMBER 2024 ---');
-      console.log('Taux de facturation hors pipe (November 2024):', kpiData.tauxFacturationHorsPipe[10]);
-      console.log('FINAL VALUE DISPLAYED ON DASHBOARD:', kpiData.tauxFacturationHorsPipe[10].toFixed(2) + '%');
-      
-      console.log('--- KPI DATA FOR DECEMBER 2024 ---');
-      console.log('Taux de facturation hors pipe (December 2024):', kpiData.tauxFacturationHorsPipe[11]);
-      console.log('FINAL VALUE DISPLAYED ON DASHBOARD:', kpiData.tauxFacturationHorsPipe[11].toFixed(2) + '%');
-      
-      console.log('All monthly values:', kpiData.tauxFacturationHorsPipe);
+      // Log the annual total
+      console.log('--- ANNUAL TOTALS ---');
+      console.log('Annual CAVA (index 12):', kpiData.cavaWithAF[12]);
+      console.log('Sum of monthly values:', kpiData.cavaWithAF.slice(0, 12).reduce((sum, val) => sum + val, 0));
     }
   }, [kpiData, selectedYear]);
 

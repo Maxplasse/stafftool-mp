@@ -335,6 +335,42 @@ export function useKPIData(teamId: string | null, year: number) {
             
             console.log(`Successfully fetched ${missionsData.length} missions for year ${year}${teamName ? ` and team ${teamName}` : ''}`);
             
+            // Debug log for 2026
+            if (year === 2026) {
+              console.log(`=== DEBUG: MISSIONS DATA FOR 2026 ===`);
+              console.log(`Total missions count: ${missionsData.length}`);
+              
+              // Check for missions with January 2026 data
+              const jan2026Missions = missionsData.filter(mission => {
+                const monthlyDays = typeof mission.monthly_days === 'string'
+                  ? JSON.parse(mission.monthly_days)
+                  : mission.monthly_days;
+                
+                return monthlyDays?.some((md: any) => md.month === '2026-01');
+              });
+              
+              console.log(`Missions with January 2026 data: ${jan2026Missions.length}`);
+              
+              // Log first few missions with January data
+              jan2026Missions.slice(0, 3).forEach((mission, idx) => {
+                const monthlyDays = typeof mission.monthly_days === 'string'
+                  ? JSON.parse(mission.monthly_days)
+                  : mission.monthly_days;
+                
+                const jan2026Data = monthlyDays?.find((md: any) => md.month === '2026-01');
+                
+                console.log(`Mission ${idx+1}:`, {
+                  id: mission.mission?.id,
+                  type: mission.mission?.type,
+                  status: mission.status,
+                  team: mission.profiles?.team,
+                  daily_rate: mission.daily_rate,
+                  jan_days: jan2026Data?.days,
+                  jan_tjm: jan2026Data?.tjm
+                });
+              });
+            }
+            
             if (missionsData.length > 0) {
               // Log a sample mission for verification
               const sampleMission = missionsData[0];
@@ -408,27 +444,38 @@ export function useKPIData(teamId: string | null, year: number) {
         const monthlyCAVAWithAF = Array(12).fill(0);
 
         // Simple calculation: sum of (days * daily_rate) for each month
-        missionsData
+        console.log(`=== DEBUG: CAVA CALCULATION (WITHOUT AF) FOR YEAR ${year} ===`);
+        const filteredMissionsForCAVA = missionsData
           .filter(mission => {
             // Skip if not the right team
             if (teamName && mission.profiles?.team !== teamName) {
+              if (year === 2026) console.log(`Excluding mission ${mission.mission?.id} due to team mismatch: ${mission.profiles?.team} vs ${teamName}`);
               return false;
             }
             // Skip internal missions always
             if (mission.mission?.type === 'internal') {
+              if (year === 2026) console.log(`Excluding mission ${mission.mission?.id} because it's internal`);
               return false;
             }
             // Skip pipeline mission_consultants
             if (mission.status === 'pipeline') {
-              console.log(`Excluding pipeline mission_consultant from CAVA calculation: ${mission.mission?.id}`);
+              if (year === 2026) console.log(`Excluding pipeline mission_consultant from CAVA calculation: ${mission.mission?.id}`);
               return false;
             }
             // Exclude AF team members only if we're not specifically looking at the AF team
             if (mission.profiles?.team === 'af' && teamName !== 'af') {
+              if (year === 2026) console.log(`Excluding AF team mission ${mission.mission?.id}`);
               return false;
             }
+            if (year === 2026) console.log(`Including mission ${mission.mission?.id} in CAVA calculation`);
             return true;
-          })
+          });
+          
+        if (year === 2026) {
+          console.log(`Total missions for CAVA: ${filteredMissionsForCAVA.length}`);
+        }
+        
+        filteredMissionsForCAVA
           .forEach((mission) => {
             const monthlyDays = typeof mission.monthly_days === 'string' 
               ? JSON.parse(mission.monthly_days) 
@@ -442,27 +489,43 @@ export function useKPIData(teamId: string | null, year: number) {
                 const tjm = monthData.tjm ?? mission.daily_rate;
                 const revenue = Math.round(days * tjm);
                 monthlyCAVA[monthIndex] += revenue;
+                
+                // Debug log for 2026
+                if (year === 2026 && monthIndex === 0) {
+                  console.log(`CAVA Debug (Without AF) - Mission: ${mission.mission?.id}, Month: ${monthData.month}, Days: ${days}, TJM: ${tjm}, Revenue: ${revenue}, Team: ${mission.profiles?.team}`);
+                }
               }
             });
           });
 
         // Calculate CAVA including AF team
-        missionsData
+        console.log(`=== DEBUG: CAVA CALCULATION (WITH AF) FOR YEAR ${year} ===`);
+        const filteredMissionsForCAVAWithAF = missionsData
           .filter(mission => {
             // Skip if not the right team (but ALWAYS include AF team)
             if (teamName && mission.profiles?.team !== teamName && mission.profiles?.team !== 'af') {
+              if (year === 2026) console.log(`Excluding mission ${mission.mission?.id} due to team mismatch (with AF): ${mission.profiles?.team} vs ${teamName}`);
               return false;
             }
             // Skip internal missions always
             if (mission.mission?.type === 'internal') {
+              if (year === 2026) console.log(`Excluding mission ${mission.mission?.id} because it's internal (with AF)`);
               return false;
             }
             // Skip pipeline mission_consultants
             if (mission.status === 'pipeline') {
+              if (year === 2026) console.log(`Excluding pipeline mission_consultant from CAVA calculation (with AF): ${mission.mission?.id}`);
               return false;
             }
+            if (year === 2026) console.log(`Including mission ${mission.mission?.id} in CAVA calculation (with AF)`);
             return true;
-          })
+          });
+          
+        if (year === 2026) {
+          console.log(`Total missions for CAVA with AF: ${filteredMissionsForCAVAWithAF.length}`);
+        }
+        
+        filteredMissionsForCAVAWithAF
           .forEach((mission) => {
             const monthlyDays = typeof mission.monthly_days === 'string' 
               ? JSON.parse(mission.monthly_days) 
@@ -476,6 +539,11 @@ export function useKPIData(teamId: string | null, year: number) {
                 const tjm = monthData.tjm ?? mission.daily_rate;
                 const revenue = Math.round(days * tjm);
                 monthlyCAVAWithAF[monthIndex] += revenue;
+                
+                // Debug log for 2026
+                if (year === 2026 && monthIndex === 0) {
+                  console.log(`CAVA Debug (With AF) - Mission: ${mission.mission?.id}, Month: ${monthData.month}, Days: ${days}, TJM: ${tjm}, Revenue: ${revenue}, Team: ${mission.profiles?.team}`);
+                }
               }
             });
           });
