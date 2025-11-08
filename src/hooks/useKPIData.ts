@@ -293,170 +293,131 @@ export function useKPIData(teamId: string | null, year: number) {
             return result;
           })(),
 
-          // Missions revenue query - simplified to use the year column directly
-          (async () => {
-            console.log(`Fetching missions for year ${year} using year column filter`);
-            
-            // Build the query with all filters at the database level
-            const query = supabase
-              .from('mission_consultants')
-              .select(`
-                monthly_days,
-                daily_rate,
-                year,
+      // Missions revenue query - using a more comprehensive approach to fetch all relevant missions
+      (async () => {
+        console.log(`Fetching missions for year ${year}`);
+
+        try {
+          // Approche en deux étapes pour s'assurer de récupérer toutes les missions pertinentes
+          // 1. Récupérer les missions avec l'année explicitement définie
+          const { data: yearFilteredData, error: yearFilterError } = await supabase
+            .from('mission_consultants')
+            .select(`
+              id,
+              monthly_days,
+              daily_rate,
+              year,
+              status,
+              mission:missions (
+                id,
+                label,
+                type,
                 status,
-                mission:missions (
-                  id,
-                  label,
-                  type,
-                  status,
-                  start_date,
-                  end_date
-                ),
-                profiles!mission_consultants_consultant_id_fkey (
-                  team
-                )
-              `)
-              // Revenir à la requête originale pour éviter les erreurs
-              .eq('year', year)
-              
-            // Add team filter if needed
-            if (teamName) {
-              query.eq('profiles.team', teamName);
+                start_date,
+                end_date
+              ),
+              profiles!mission_consultants_consultant_id_fkey (
+                team
+              )
+            `)
+            .eq('year', year);
+
+          if (yearFilterError) {
+            console.error('Error fetching missions by year:', yearFilterError);
+            throw yearFilterError;
+          }
+
+          // 2. Récupérer toutes les missions et filtrer côté client pour celles qui ont des données pour l'année cible
+          const { data: allMissionsData, error: allMissionsError } = await supabase
+            .from('mission_consultants')
+            .select(`
+              id,
+              monthly_days,
+              daily_rate,
+              year,
+              status,
+              mission:missions (
+                id,
+                label,
+                type,
+                status,
+                start_date,
+                end_date
+              ),
+              profiles!mission_consultants_consultant_id_fkey (
+                team
+              )
+            `);
+
+          if (allMissionsError) {
+            console.error('Error fetching all missions:', allMissionsError);
+            throw allMissionsError;
+          }
+
+          // Créer un ensemble des IDs des missions déjà récupérées
+          const existingMissionConsultantIds = new Set();
+          (yearFilteredData || []).forEach(m => {
+            existingMissionConsultantIds.add(m.id);
+          });
+
+          // Filtrer pour ne garder que les missions avec des données pour l'année cible
+          const additionalMissions = (allMissionsData || []).filter(mission => {
+            // Éviter les doublons
+            if (existingMissionConsultantIds.has(mission.id)) {
+              return false;
             }
-            
-            // Execute the query
-            const { data, error } = await query;
-            
-            if (error) {
-              console.error('Error fetching missions by year:', error);
-              throw error;
+
+            // Vérifier si la mission a des données pour l'année cible
+            if (!mission.monthly_days) {
+              return false;
             }
+
+            const yearPrefix = `${year}-`;
             
-            // Récupérer les données de base
-            let initialMissionsData = data || [];
-            
-            console.log(`Successfully fetched ${initialMissionsData.length} missions for year ${year}${teamName ? ` and team ${teamName}` : ''}`);
-            
-            // Pour l'année 2026, nous devons faire une requête supplémentaire pour récupérer les missions manquantes
-            if (year === 2026) {
-              try {
-                // Récupérer TOUTES les missions sans filtre d'année
-                const { data: allMissionsData, error: allMissionsError } = await supabase
-                  .from('mission_consultants')
-                  .select(`
-                    id,
-                    monthly_days,
-                    daily_rate,
-                    year,
-                    status,
-                    mission:missions (
-                      id,
-                      label,
-                      type,
-                      status,
-                      start_date,
-                      end_date
-                    ),
-                    profiles!mission_consultants_consultant_id_fkey (
-                      team
-                    )
-                  `);
-                
-                if (allMissionsError) {
-                  console.error('Error fetching all missions:', allMissionsError);
-                } else if (allMissionsData) {
-                  console.log(`Fetched ${allMissionsData.length} total missions from database`);
-                  
-                  // Créer un ensemble des IDs des missions déjà récupérées
-                  // Utiliser une combinaison de l'ID de mission et de consultant pour éviter les doublons
-                  const existingMissionIds = new Set();
-                  initialMissionsData.forEach(m => {
-                    const missionData = m.mission as any;
-                    const missionId = Array.isArray(missionData) ? missionData[0]?.id : missionData?.id;
-                    if (missionId) {
-                      existingMissionIds.add(missionId);
-                    }
-                  });
-                  
-                  // Filtrer pour ne garder que les missions avec des données pour 2026 et qui ne sont pas déjà dans initialMissionsData
-                  const missionsFor2026 = allMissionsData.filter(mission => {
-                    // Éviter les doublons
-                    const missionData = mission.mission as any;
-                    const missionId = Array.isArray(missionData) ? missionData[0]?.id : missionData?.id;
-                    if (missionId && existingMissionIds.has(missionId)) {
-                      return false;
-                    }
-                    
-                    // Vérifier si la mission a des données pour 2026
-                    const monthlyDays = typeof mission.monthly_days === 'string'
-                      ? JSON.parse(mission.monthly_days)
-                      : mission.monthly_days;
-                    
-                    return monthlyDays?.some((md: any) => {
-                      const month = md.month;
-                      return month && month.startsWith('2026-');
-                    });
-                  });
-                  
-                  console.log(`Found ${missionsFor2026.length} additional missions with data for 2026`);
-                  
-                  // Log les missions manquantes spécifiques que nous recherchons
-                  const missingMissionIds = [
-                    'b3a63cb0-d5b5-49b6-b36f-7c757501f7b5',
-                    'cd5e0eb0-8896-404f-a7b6-94f0ecd0e4b1',
-                    'e5b40361-d742-4f9b-8c03-942c5062dbd1',
-                    'a64ff398-ece4-4c31-8a09-82f4df61d113'
-                  ];
-                  
-                  missingMissionIds.forEach(id => {
-                    const found = allMissionsData.find(m => {
-                      // Vérifier si mission est un tableau ou un objet
-                      const missionData = m.mission as any;
-                      if (Array.isArray(missionData)) {
-                        return missionData.length > 0 && missionData[0]?.id === id;
-                      } else {
-                        return missionData?.id === id;
-                      }
-                    });
-                    
-                    if (found) {
-                      const missionData = (found.mission as any);
-                      const missionInfo = Array.isArray(missionData) ? missionData[0] : missionData;
-                      const profileData = (found.profiles as any);
-                      const profileInfo = Array.isArray(profileData) ? profileData[0] : profileData;
-                      
-                      console.log(`Found missing mission ${id} in all missions data:`, {
-                        missionId: missionInfo?.id,
-                        label: missionInfo?.label,
-                        team: profileInfo?.team,
-                        status: found.status,
-                        hasMonthlyDays: !!found.monthly_days
-                      });
-                    } else {
-                      console.log(`Missing mission ${id} not found in database`);
-                    }
-                  });
-                  
-                  // Combiner les données
-                  initialMissionsData = [...initialMissionsData, ...missionsFor2026];
-                  console.log(`Combined data now has ${initialMissionsData.length} missions`);
-                }
-              } catch (additionalError) {
-                console.error('Error processing additional missions:', additionalError);
-              }
+            try {
+              const monthlyDays = Array.isArray(mission.monthly_days) 
+                ? mission.monthly_days 
+                : typeof mission.monthly_days === 'string' 
+                  ? JSON.parse(mission.monthly_days) 
+                  : [];
+
+              return monthlyDays.some((md: any) => {
+                const month = md.month;
+                return month && month.startsWith(yearPrefix);
+              });
+            } catch (e) {
+              console.error(`Error parsing monthly_days for mission ${mission.id}:`, e);
+              return false;
             }
+          });
+
+          console.log(`Found ${yearFilteredData?.length || 0} missions with year=${year}`);
+          console.log(`Found ${additionalMissions.length} additional missions with data for year ${year}`);
+
+          // Combiner les données
+          const combinedData = [...(yearFilteredData || []), ...additionalMissions];
+          
+          // Appliquer le filtre d'équipe si nécessaire
+          let filteredByTeam = combinedData;
+          if (teamName) {
+            filteredByTeam = combinedData.filter(mission => {
+              const profileData = mission.profiles as any;
+              const team = Array.isArray(profileData) ? profileData[0]?.team : profileData?.team;
+              return team === teamName;
+            });
+            console.log(`Filtered to ${filteredByTeam.length} missions for team ${teamName}`);
+          }
+
+          // Assigner les données combinées
+          missionsData = filteredByTeam;
             
-            // Assigner les données combinées
-            missionsData = initialMissionsData;
+          // Debug log for 2026
+          if (year === 2026) {
+            console.log(`=== DEBUG: MISSIONS DATA FOR 2026 ===`);
+            console.log(`Total missions count: ${missionsData.length}`);
             
-            // Debug log for 2026
-            if (year === 2026) {
-              console.log(`=== DEBUG: MISSIONS DATA FOR 2026 ===`);
-              console.log(`Total missions count: ${missionsData.length}`);
-              
-              // Check for missions with January 2026 data
-              const jan2026Missions = missionsData.filter(mission => {
+            // Check for missions with January 2026 data
+            const jan2026Missions = missionsData.filter(mission => {
                 const monthlyDays = typeof mission.monthly_days === 'string'
                   ? JSON.parse(mission.monthly_days)
                   : mission.monthly_days;
@@ -609,7 +570,11 @@ export function useKPIData(teamId: string | null, year: number) {
               }
             }
             
-            return { data, error };
+            return { data: filteredByTeam, error: null };
+        } catch (error) {
+          console.error("Error fetching missions:", error);
+          return { data: [], error };
+        }
           })()
         ]);
 
