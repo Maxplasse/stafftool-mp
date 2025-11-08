@@ -555,10 +555,15 @@ export function useKPIData(teamId: string | null, year: number) {
               if (year === 2026) console.log(`Excluding pipeline mission_consultant from CAVA calculation: ${mission.mission?.id}`);
               return false;
             }
-            // Exclude AF team members only if we're not specifically looking at the AF team
-            if (mission.profiles?.team === 'af' && teamName !== 'af') {
-              if (year === 2026) console.log(`Excluding AF team mission ${mission.mission?.id}`);
-              return false;
+            // Commenté pour inclure les missions AF dans le calcul du CAVA
+            // if (mission.profiles?.team === 'af' && teamName !== 'af') {
+            //   if (year === 2026) console.log(`Excluding AF team mission ${mission.mission?.id}`);
+            //   return false;
+            // }
+            
+            // Log si c'est une mission AF pour débogage
+            if (year === 2026 && mission.profiles?.team === 'af') {
+              console.log(`Including AF team mission ${mission.mission?.id} in CAVA calculation`);
             }
             if (year === 2026) console.log(`Including mission ${mission.mission?.id} in CAVA calculation`);
             return true;
@@ -583,7 +588,17 @@ export function useKPIData(teamId: string | null, year: number) {
           
           // Calculer le total du CAVA pour janvier 2026 pour vérification
           let januaryCavaTotal = 0;
+          
+          // Créer une map pour suivre les revenus par mission_id
+          const missionRevenues = new Map();
+          
           filteredMissionsForCAVA.forEach(mission => {
+            const missionId = mission.mission?.id;
+            const missionLabel = mission.mission?.label;
+            const teamName = mission.profiles?.team;
+            const missionType = mission.mission?.type;
+            const missionStatus = mission.status;
+            
             const monthlyDays = typeof mission.monthly_days === 'string'
               ? JSON.parse(mission.monthly_days)
               : mission.monthly_days;
@@ -595,11 +610,44 @@ export function useKPIData(teamId: string | null, year: number) {
               const revenue = Math.round(days * tjm);
               januaryCavaTotal += revenue;
               
-              console.log(`Mission ${mission.mission?.id} revenue: ${revenue} (days=${days}, tjm=${tjm})`);
+              // Stocker les informations dans la map
+              if (missionRevenues.has(missionId)) {
+                const existing = missionRevenues.get(missionId);
+                missionRevenues.set(missionId, {
+                  ...existing,
+                  count: existing.count + 1,
+                  totalRevenue: existing.totalRevenue + revenue,
+                  details: [...existing.details, { days, tjm, revenue }]
+                });
+              } else {
+                missionRevenues.set(missionId, {
+                  label: missionLabel,
+                  team: teamName,
+                  type: missionType,
+                  status: missionStatus,
+                  count: 1,
+                  totalRevenue: revenue,
+                  details: [{ days, tjm, revenue }]
+                });
+              }
+              
+              console.log(`Mission ${missionId} (${missionLabel}) revenue: ${revenue} (days=${days}, tjm=${tjm}, team=${teamName}, type=${missionType}, status=${missionStatus})`);
             }
           });
           
+          console.log(`=== MISSION REVENUE SUMMARY ===`);
+          let totalRevenueCheck = 0;
+          missionRevenues.forEach((data, missionId) => {
+            console.log(`Mission ${missionId} (${data.label}): ${data.totalRevenue}€ (${data.count} occurrences, team=${data.team}, type=${data.type}, status=${data.status})`);
+            if (data.count > 1) {
+              console.log(`  Details: ${JSON.stringify(data.details)}`);
+            }
+            totalRevenueCheck += data.totalRevenue;
+          });
+          
           console.log(`Total CAVA for January 2026: ${januaryCavaTotal}`);
+          console.log(`Total CAVA (check): ${totalRevenueCheck}`);
+          console.log(`Total unique missions: ${missionRevenues.size}`);
         }
         
         filteredMissionsForCAVA
@@ -628,7 +676,7 @@ export function useKPIData(teamId: string | null, year: number) {
             });
           });
 
-        // Calculate CAVA including AF team
+        // Calculate CAVA including AF team (maintenant identique au calcul sans AF puisque nous incluons déjà les missions AF)
         console.log(`=== DEBUG: CAVA CALCULATION (WITH AF) FOR YEAR ${year} ===`);
         const filteredMissionsForCAVAWithAF = missionsData
           .filter(mission => {
