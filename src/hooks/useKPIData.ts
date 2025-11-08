@@ -461,6 +461,37 @@ export function useKPIData(teamId: string | null, year: number) {
                     ? sampleMission.monthly_days.length 
                     : 'Not an array'
               });
+              
+              // Vérifier si les missions manquantes sont présentes dans les données brutes
+              if (year === 2026) {
+                const missingMissionIds = [
+                  '35094258-1009-476d-8cd4-f8fd7f954988',  // LFM Régie SEO
+                  'b3a63cb0-d5b5-49b6-b36f-7c757501f7b5',  // LFM Régie Paid ads
+                  'cd5e0eb0-8896-404f-a7b6-94f0ecd0e4b1',  // Celltrion Sensibilisation Pharmaciens
+                  'e5b40361-d742-4f9b-8c03-942c5062dbd1',  // PF Dermaweb & webinaires
+                  'a64ff398-ece4-4c31-8a09-82f4df61d113'   // LFM SEO Netlinking
+                ];
+                
+                console.log('=== CHECKING FOR MISSING MISSIONS IN RAW DATA ===');
+                missingMissionIds.forEach(id => {
+                  const missionsWithId = missionsData.filter(m => m.mission?.id === id);
+                  if (missionsWithId.length > 0) {
+                    missionsWithId.forEach((mission, index) => {
+                      console.log(`Found missing mission ${id} (${index + 1}/${missionsWithId.length}):`, {
+                        missionId: mission.mission?.id,
+                        missionLabel: mission.mission?.label,
+                        team: mission.profiles?.team,
+                        type: mission.mission?.type,
+                        status: mission.status,
+                        dailyRate: mission.daily_rate,
+                        monthlyDays: mission.monthly_days
+                      });
+                    });
+                  } else {
+                    console.log(`Mission ${id} not found in raw data`);
+                  }
+                });
+              }
             }
             
             return { data, error };
