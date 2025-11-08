@@ -317,8 +317,8 @@ export function useKPIData(teamId: string | null, year: number) {
                   team
                 )
               `)
-              // Utiliser une condition OR pour récupérer les missions avec year=2026 OU monthly_days contenant 2026
-              .or(`year.eq.${year},monthly_days.ilike.%${year}%`)
+              // Revenir à la requête originale pour éviter les erreurs
+              .eq('year', year)
               
             // Add team filter if needed
             if (teamName) {
