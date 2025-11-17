@@ -206,8 +206,22 @@ export default function ExpenseDetail() {
         isPdfAnalysis: analysisData.isPdfAnalysis || false,
         isImageAnalysis: analysisData.isImageAnalysis || false,
         fileName: fileName,
-        analysisTimestamp: new Date().toISOString()
+        analysisTimestamp: new Date().toISOString(),
+        guests: analysisData.guests || null,
+        mealContext: analysisData.mealContext || null,
       };
+
+      // Gestion TVA restaurant
+      let taxValue = analysisData.tax || 0;
+      if (["restaurant", "repas"].includes(analysisData.category?.toLowerCase())) {
+        if (analysisData.mealContext === "solo") {
+          taxValue = 0;
+        }
+        // sinon, garder la valeur extraite
+      }
+
+      // S'assurer que format n'est pas undefined
+      const fileFormat = selectedFile?.type || 'application/pdf';
 
       const { data: expenseLine, error: insertError } = await supabase
         .from("expense_lines")
@@ -216,10 +230,10 @@ export default function ExpenseDetail() {
           date: analysisData.date || new Date().toISOString().split('T')[0],
           category: analysisData.category || 'autre',
           amount_before_tax: analysisData.amountBeforeTax || 0,
-          tax: analysisData.tax || 0,
+          tax: taxValue,
           total_amount: analysisData.totalAmount || 0,
           receipt_url: receiptUrl,
-          format: selectedFile?.type,
+          format: fileFormat,
           supplier: analysisData.supplier || 'Fournisseur inconnu',
           metadata: metadata,
           guests: analysisData.guests || null,
@@ -229,7 +243,8 @@ export default function ExpenseDetail() {
         .single();
 
       if (insertError) {
-        throw new Error('Erreur lors de la sauvegarde de la ligne de frais');
+        console.error('Error creating expense line:', insertError);
+        throw new Error(`Erreur lors de la sauvegarde de la ligne de frais: ${insertError.message || JSON.stringify(insertError)}`);
       }
 
       // Rafraîchir les données
