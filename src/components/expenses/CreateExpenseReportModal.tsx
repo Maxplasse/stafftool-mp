@@ -34,7 +34,7 @@ function getAvailableQuarters(today = new Date()) {
 export function CreateExpenseReportModal({ open, onClose, onSuccess }: {
   open: boolean;
   onClose: () => void;
-  onSuccess?: () => void;
+  onSuccess?: (expenseReportId: string) => void;
 }) {
   const { user } = useAuth();
   const quarters = React.useMemo(() => getAvailableQuarters(), []);
@@ -48,19 +48,76 @@ export function CreateExpenseReportModal({ open, onClose, onSuccess }: {
   const handleCreate = async () => {
     setLoading(true);
     setError(null);
-    let payload: any = {
-      user_id: user?.id,
-      report_type: type,
-      status: "draft",
-    };
-    if (type === "Trimestrielle") payload.quarter = quarter;
-    if (type === "Mensuelle") payload.month = month;
-    if (type === "Exceptionnelle") payload.specific_date = date;
+    
+    if (!user?.id) {
+      setError("Utilisateur non connecté");
+      setLoading(false);
+      return;
+    }
+
     try {
-      const { error } = await supabase.from("expense_reports").insert([payload]);
-      if (error) throw error;
+      // Vérifier si une note de frais existe déjà pour ce trimestre/année
+      if (type === "Trimestrielle") {
+        const { data: existingReports, error: checkError } = await supabase
+          .from("expense_reports")
+          .select("id, quarter, report_type, status")
+          .eq("user_id", user.id)
+          .eq("quarter", quarter)
+          .limit(10); // Limiter pour éviter trop de résultats
+
+        if (checkError) {
+          console.error('Error checking existing reports:', checkError);
+          throw checkError;
+        }
+
+        if (existingReports && existingReports.length > 0) {
+          setError(`Une note de frais existe déjà pour le trimestre ${quarter}.`);
+          setLoading(false);
+          return;
+        }
+      }
+
+      // Vérifier si une note de frais existe déjà pour ce mois/année
+      if (type === "Mensuelle") {
+        const { data: existingReports, error: checkError } = await supabase
+          .from("expense_reports")
+          .select("id, month, report_type, status")
+          .eq("user_id", user.id)
+          .eq("month", month)
+          .limit(10); // Limiter pour éviter trop de résultats
+
+        if (checkError) {
+          console.error('Error checking existing reports:', checkError);
+          throw checkError;
+        }
+
+        if (existingReports && existingReports.length > 0) {
+          setError(`Une note de frais existe déjà pour le mois ${month}.`);
+          setLoading(false);
+          return;
+        }
+      }
+
+      let payload: any = {
+        user_id: user.id,
+        report_type: type,
+        status: "draft",
+      };
+      if (type === "Trimestrielle") payload.quarter = quarter;
+      if (type === "Mensuelle") payload.month = month;
+      if (type === "Exceptionnelle") payload.specific_date = date;
+
+      const { data: newReport, error: insertError } = await supabase
+        .from("expense_reports")
+        .insert([payload])
+        .select("id")
+        .single();
+
+      if (insertError) throw insertError;
+      if (!newReport) throw new Error("Erreur lors de la création de la note de frais");
+
       onClose();
-      if (onSuccess) onSuccess();
+      if (onSuccess) onSuccess(newReport.id);
     } catch (e: any) {
       setError(e.message || "Erreur lors de la création");
     } finally {

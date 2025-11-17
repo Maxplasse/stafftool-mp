@@ -78,9 +78,13 @@ export default function Expenses() {
     // eslint-disable-next-line
   }, [user]);
 
-  const handleSuccess = () => {
+  const handleSuccess = (expenseReportId?: string) => {
     fetchReports();
     setModalOpen(false);
+    // Rediriger vers la page de détail de la note de frais créée
+    if (expenseReportId) {
+      navigate(`/expenses/${expenseReportId}`);
+    }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
