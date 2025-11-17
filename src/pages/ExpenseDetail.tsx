@@ -196,9 +196,24 @@ export default function ExpenseDetail() {
   }
 
   async function createExpenseLine(analysisData: any, receiptUrl: string, fileName: string) {
-    if (!user?.id || !id) return;
+    if (!user?.id || !id) {
+      console.error('Missing user.id or id:', { userId: user?.id, expenseReportId: id });
+      return;
+    }
     
     try {
+      // Vérifier que l'expense_report existe
+      const { data: reportCheck, error: reportError } = await supabase
+        .from("expense_reports")
+        .select("id")
+        .eq("id", id)
+        .single();
+
+      if (reportError || !reportCheck) {
+        console.error('Expense report not found:', reportError);
+        throw new Error('Note de frais introuvable');
+      }
+
       const metadata = {
         originalCurrency: analysisData.originalCurrency || 'EUR',
         exchangeRate: analysisData.exchangeRate || 1,
@@ -220,30 +235,52 @@ export default function ExpenseDetail() {
         // sinon, garder la valeur extraite
       }
 
-      // S'assurer que format n'est pas undefined
+      // S'assurer que format n'est pas undefined - utiliser selectedFile si disponible, sinon valeur par défaut
       const fileFormat = selectedFile?.type || 'application/pdf';
+
+      // Formatage des valeurs numériques - s'assurer qu'elles sont des nombres
+      const amountBeforeTax = typeof analysisData.amountBeforeTax === 'number' 
+        ? analysisData.amountBeforeTax 
+        : parseFloat(analysisData.amountBeforeTax) || 0;
+      const tax = typeof taxValue === 'number' 
+        ? taxValue 
+        : parseFloat(taxValue.toString()) || 0;
+      const totalAmount = typeof analysisData.totalAmount === 'number' 
+        ? analysisData.totalAmount 
+        : parseFloat(analysisData.totalAmount) || 0;
+
+      const insertData = {
+        expense_report_id: id,
+        date: analysisData.date || new Date().toISOString().split('T')[0],
+        category: analysisData.category || 'autre',
+        amount_before_tax: amountBeforeTax,
+        tax: tax,
+        total_amount: totalAmount,
+        receipt_url: receiptUrl,
+        format: fileFormat,
+        supplier: analysisData.supplier || 'Fournisseur inconnu',
+        metadata: metadata,
+        guests: analysisData.guests || null,
+        meal_context: analysisData.mealContext || null
+      };
+
+      console.log('Attempting to insert expense line with data:', JSON.stringify(insertData, null, 2));
 
       const { data: expenseLine, error: insertError } = await supabase
         .from("expense_lines")
-        .insert({
-          expense_report_id: id, // Utiliser l'ID du rapport actuel
-          date: analysisData.date || new Date().toISOString().split('T')[0],
-          category: analysisData.category || 'autre',
-          amount_before_tax: analysisData.amountBeforeTax || 0,
-          tax: taxValue,
-          total_amount: analysisData.totalAmount || 0,
-          receipt_url: receiptUrl,
-          format: fileFormat,
-          supplier: analysisData.supplier || 'Fournisseur inconnu',
-          metadata: metadata,
-          guests: analysisData.guests || null,
-          meal_context: analysisData.mealContext || null
-        })
+        .insert(insertData)
         .select()
         .single();
 
       if (insertError) {
-        console.error('Error creating expense line:', insertError);
+        console.error('Error creating expense line - Full error object:', insertError);
+        console.error('Error details:', {
+          message: insertError.message,
+          details: insertError.details,
+          hint: insertError.hint,
+          code: insertError.code
+        });
+        console.error('Data that was attempted to insert:', insertData);
         throw new Error(`Erreur lors de la sauvegarde de la ligne de frais: ${insertError.message || JSON.stringify(insertError)}`);
       }
 
