@@ -20,6 +20,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Download } from "lucide-react";
 import { ChevronUp, ChevronDown } from "lucide-react";
+import * as XLSX from "xlsx";
 
 interface MissionConsultant {
   consultant: {
@@ -847,35 +848,131 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
   const renderTabContent = () => {
     switch (activeTab) {
       case 'rentabilite':
+        // Function to export rentability data to Excel
+        const exportRentabiliteToExcel = () => {
+          if (!missions || missions.length === 0) return;
+          
+          // Prepare data for export
+          const headers = [
+            "Mission",
+            "Budget CLT",
+            "Coût CLT",
+            "Renta. CLT",
+            "Budget CR",
+            "Coût CR",
+            "Renta. CR",
+            "Renta. globale"
+          ];
+          
+          // Create rows with mission data
+          const rows = missions.map(mission => [
+            mission.name,
+            mission.budgetConsultant,
+            mission.costConsultant,
+            mission.rentaConsultant,
+            mission.budgetCR,
+            mission.costCR,
+            mission.rentaCR,
+            mission.rentaGlobale
+          ]);
+          
+          // Add a total row
+          const totalBudgetCLT = missions.reduce((sum, m) => sum + m.budgetConsultant, 0);
+          const totalCostCLT = missions.reduce((sum, m) => sum + m.costConsultant, 0);
+          const totalRentaCLT = totalBudgetCLT - totalCostCLT;
+          const totalRentaCLTPercent = totalBudgetCLT ? ((totalRentaCLT / totalBudgetCLT) * 100).toFixed(0) : 0;
+          
+          const totalRow = [
+            "TOTAL",
+            totalBudgetCLT,
+            totalCostCLT,
+            `${totalRentaCLT.toLocaleString()}€ (${totalRentaCLTPercent}%)`,
+            missions.reduce((sum, m) => sum + m.budgetCR, 0),
+            missions.reduce((sum, m) => sum + m.costCR, 0),
+            "0%",
+            "0%"
+          ];
+          
+          rows.push(totalRow);
+          
+          // Create worksheet
+          const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+          
+          // Set column widths
+          worksheet['!cols'] = [
+            { wch: 40 }, // Mission
+            { wch: 15 }, // Budget CLT
+            { wch: 15 }, // Coût CLT
+            { wch: 20 }, // Renta. CLT
+            { wch: 15 }, // Budget CR
+            { wch: 15 }, // Coût CR
+            { wch: 15 }, // Renta. CR
+            { wch: 15 }  // Renta. globale
+          ];
+          
+          // Create workbook
+          const workbook = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(workbook, worksheet, "Rentabilité");
+          
+          // Generate filename with year and team info
+          const teamSuffix = selectedTeam ? `_${teams?.find(t => t.id === selectedTeam)?.name || 'team'}` : '';
+          const fileName = `Rentabilite_${selectedYear}${teamSuffix}.xlsx`;
+          
+          // Save workbook as an XLSX file
+          XLSX.writeFile(workbook, fileName);
+        };
+        
         return (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Mission</TableHead>
-                <TableHead className="text-right">Budget CLT</TableHead>
-                <TableHead className="text-right">Coût CLT</TableHead>
-                <TableHead className="text-right">Renta. CLT</TableHead>
-                <TableHead className="text-right">Budget CR</TableHead>
-                <TableHead className="text-right">Coût CR</TableHead>
-                <TableHead className="text-right">Renta. CR</TableHead>
-                <TableHead className="text-right">Renta. globale</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {missions?.map((mission) => (
-                <TableRow key={mission.id}>
-                  <TableCell>{mission.name}</TableCell>
-                  <TableCell className="text-right">{mission.budgetConsultant}</TableCell>
-                  <TableCell className="text-right">{mission.costConsultant}</TableCell>
-                  <TableCell className="text-right">{mission.rentaConsultant}</TableCell>
-                  <TableCell className="text-right">{mission.budgetCR}</TableCell>
-                  <TableCell className="text-right">{mission.costCR}</TableCell>
-                  <TableCell className="text-right">{mission.rentaCR}</TableCell>
-                  <TableCell className="text-right">{mission.rentaGlobale}</TableCell>
+          <div className="flex flex-col gap-6">
+            <div className="flex justify-between items-center">
+              <h2 className="text-lg font-medium">Rentabilité {selectedYear}</h2>
+              <Button 
+                variant="outline" 
+                size="sm" 
+                onClick={exportRentabiliteToExcel} 
+                className="flex items-center gap-1"
+                disabled={!missions || missions.length === 0}
+              >
+                <Download className="h-4 w-4" />
+                <span>Exporter</span>
+              </Button>
+            </div>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Mission</TableHead>
+                  <TableHead className="text-right">Budget CLT</TableHead>
+                  <TableHead className="text-right">Coût CLT</TableHead>
+                  <TableHead className="text-right">Renta. CLT</TableHead>
+                  <TableHead className="text-right">Budget CR</TableHead>
+                  <TableHead className="text-right">Coût CR</TableHead>
+                  <TableHead className="text-right">Renta. CR</TableHead>
+                  <TableHead className="text-right">Renta. globale</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {missions?.map((mission) => (
+                  <TableRow key={mission.id}>
+                    <TableCell>{mission.name}</TableCell>
+                    <TableCell className="text-right">{mission.budgetConsultant}</TableCell>
+                    <TableCell className="text-right">{mission.costConsultant}</TableCell>
+                    <TableCell className="text-right">{mission.rentaConsultant}</TableCell>
+                    <TableCell className="text-right">{mission.budgetCR}</TableCell>
+                    <TableCell className="text-right">{mission.costCR}</TableCell>
+                    <TableCell className="text-right">{mission.rentaCR}</TableCell>
+                    <TableCell className="text-right">{mission.rentaGlobale}</TableCell>
+                  </TableRow>
+                ))}
+                {!missions?.length && (
+                  <TableRow>
+                    <TableCell colSpan={8} className="text-center py-4 text-muted-foreground">
+                      Aucune donnée disponible
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
         );
       
       case 'pipe':
