@@ -937,11 +937,6 @@ export function MissionDetailsDialog({
     };
 
 
-    // Fonction temporaire pour éviter l'erreur
-    const handleAddAllMonthsOfYear = () => {
-      console.log("Cette fonction a été supprimée");
-    };
-
     const handleAddMonth = async () => {
       // Find the next sequential month after the last month
       let nextMonthToAdd;
@@ -1018,6 +1013,74 @@ export function MissionDetailsDialog({
         // On error, revert local state
         setLocalMonthlyDays(monthlyDays);
         console.error('Error adding month:', error);
+      }
+    };
+
+    const handleAddAllMonthsOfYear = async () => {
+      // Déterminer l'année à utiliser
+      let yearToUse: number;
+      
+      if (mission.start_date) {
+        // Utiliser l'année de début de la mission
+        yearToUse = parseInt(mission.start_date.slice(0, 4));
+      } else {
+        // Fallback sur l'année actuelle
+        yearToUse = new Date().getFullYear();
+      }
+      
+      // Créer un Set des mois existants pour éviter les doublons
+      const existingMonths = new Set(monthlyDays.map(md => md.month));
+      
+      // Générer tous les mois de l'année qui n'existent pas déjà
+      const newMonths = [];
+      for (let month = 1; month <= 12; month++) {
+        const monthStr = `${yearToUse}-${month.toString().padStart(2, '0')}`;
+        
+        if (!existingMonths.has(monthStr)) {
+          newMonths.push({
+            month: monthStr,
+            days: 0,
+            tjm: daily_rate
+          });
+        }
+      }
+      
+      if (newMonths.length === 0) {
+        toast({
+          title: "Information",
+          description: `Tous les mois de ${yearToUse} sont déjà ajoutés.`,
+        });
+        return;
+      }
+      
+      // Update local state first for immediate UI feedback
+      const updatedLocalMonthlyDays = [...localMonthlyDays, ...newMonths];
+      setLocalMonthlyDays(updatedLocalMonthlyDays);
+      
+      const updatedMonthlyDays = [...monthlyDays, ...newMonths];
+
+      const { error } = await supabase
+        .from('mission_consultants')
+        .update({
+          monthly_days: updatedMonthlyDays
+        })
+        .eq('id', consultantId);
+
+      if (!error) {
+        toast({
+          title: "Succès",
+          description: `${newMonths.length} mois ajoutés pour l'année ${yearToUse}.`,
+        });
+        onUpdate();
+      } else {
+        // On error, revert local state
+        setLocalMonthlyDays(monthlyDays);
+        console.error('Error adding months:', error);
+        toast({
+          title: "Erreur",
+          description: "Impossible d'ajouter les mois.",
+          variant: "destructive",
+        });
       }
     };
 
@@ -1192,14 +1255,24 @@ export function MissionDetailsDialog({
             <div className="text-sm text-muted-foreground italic">
               Note: Les mois passés peuvent être modifiés jusqu'au 7 du mois suivant.
             </div>
-            <Button 
-              size="sm" 
-              variant="outline"
-              onClick={handleAddMonth}
-              className="flex items-center gap-2"
-            >
-              <Plus className="h-4 w-4" /> Ajouter un mois
-            </Button>
+            <div className="flex gap-2">
+              <Button 
+                size="sm" 
+                variant="outline"
+                onClick={handleAddMonth}
+                className="flex items-center gap-2"
+              >
+                <Plus className="h-4 w-4" /> Ajouter un mois
+              </Button>
+              <Button 
+                size="sm" 
+                variant="secondary"
+                onClick={handleAddAllMonthsOfYear}
+                className="flex items-center gap-2"
+              >
+                <Plus className="h-4 w-4" /> Ajouter tous les mois de {mission.start_date ? parseInt(mission.start_date.slice(0, 4)) : new Date().getFullYear()}
+              </Button>
+            </div>
           </div>
         )}
         <div className="overflow-hidden rounded-lg border">
@@ -1502,6 +1575,33 @@ export function MissionDetailsDialog({
     }, 0) || 0;
   };
 
+  const getAssignmentPeriod = (mc: MissionConsultantData) => {
+    if (!mc.monthly_days || mc.monthly_days.length === 0) return null;
+    
+    // Filtrer les mois avec des jours > 0 et trier
+    const validMonths = mc.monthly_days
+      .filter(m => m.days > 0)
+      .map(m => m.month)
+      .sort();
+    
+    if (validMonths.length === 0) return null;
+    
+    const firstMonth = validMonths[0];
+    const lastMonth = validMonths[validMonths.length - 1];
+    
+    // Formater les dates
+    const formatMonth = (monthStr: string) => {
+      const date = parse(monthStr, 'yyyy-MM', new Date());
+      return format(date, 'MMM yyyy', { locale: fr });
+    };
+    
+    if (firstMonth === lastMonth) {
+      return formatMonth(firstMonth);
+    }
+    
+    return `${formatMonth(firstMonth)} - ${formatMonth(lastMonth)}`;
+  };
+
     const handleStatusChange = async (mcId: string, value: 'pipeline' | 'signed') => {
       // First update the consultant status
       const { error: statusError } = await supabase
@@ -1573,11 +1673,20 @@ export function MissionDetailsDialog({
 
     const handleConfirmTJM = async (tjm: number) => {
       if (!selectedConsultant) return;
-      // Get the current month in YYYY-MM format
-      const today = new Date();
-      const currentMonth = today.toISOString().slice(0, 7);
-      // Extract year from the current month
-      const year = today.getFullYear();
+      // Get the mission start month if available, otherwise use current month
+      let currentMonth: string;
+      let year: number;
+      
+      if (mission.start_date) {
+        // Use mission start date as the default month
+        currentMonth = mission.start_date.slice(0, 7); // Format: YYYY-MM
+        year = parseInt(mission.start_date.slice(0, 4));
+      } else {
+        // Fallback to current month if no start date
+        const today = new Date();
+        currentMonth = today.toISOString().slice(0, 7);
+        year = today.getFullYear();
+      }
       // Create new mission_consultant with the confirmed TJM
       const { error: insertError } = await supabase
         .from('mission_consultants')
@@ -1811,7 +1920,14 @@ export function MissionDetailsDialog({
                           onClick={() => setSelectedConsultantId(mc.id)}
                         >
                           <TableCell className="p-3">
-                            {mc.consultant.full_name}
+                            <div className="flex items-center gap-2">
+                              <span>{mc.consultant.full_name}</span>
+                              {getAssignmentPeriod(mc) && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
+                                  {getAssignmentPeriod(mc)}
+                                </span>
+                              )}
+                            </div>
                           </TableCell>
                           <TableCell className="text-right">
                             {(() => {
