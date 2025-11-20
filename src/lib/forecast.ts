@@ -307,8 +307,38 @@ export async function fetchAllForecast(year: number, selectedTeam: string = 'all
   console.log(`[fetchAllForecast] Fetching forecast for year ${year} and team ${selectedTeam || 'all'}`);
   
   try {
-    // Direct query for mission consultants without pre-filtering by profile
-    let query = supabase
+    // Step 1: Fetch all active consultants (with or without missions)
+    // A consultant is active if departure_date is null OR departure_date >= first day of the year
+    const firstDayOfYear = `${year}-01-01`;
+    
+    let profileQuery = supabase
+      .from('profiles')
+      .select('id, full_name, team, departure_date')
+      .or(`departure_date.is.null,departure_date.gte.${firstDayOfYear}`);
+    
+    // Add team filter if applicable
+    if (selectedTeam && selectedTeam !== 'all') {
+      profileQuery = profileQuery.eq('team', selectedTeam);
+    }
+    
+    const { data: profiles, error: profileError } = await profileQuery;
+    
+    if (profileError) {
+      console.error('[fetchAllForecast] Error fetching profiles:', profileError);
+      return { consultants: [], metrics: defaultMetrics };
+    }
+    
+    if (!profiles || profiles.length === 0) {
+      console.log('[fetchAllForecast] No active profiles found');
+      return { consultants: [], metrics: defaultMetrics };
+    }
+    
+    console.log(`[fetchAllForecast] Found ${profiles.length} active consultants`);
+    
+    // Step 2: Fetch missions for these consultants
+    const consultantIds = profiles.map(p => p.id);
+    
+    const { data: missionData, error: missionError } = await supabase
       .from('mission_consultants')
       .select(`
         id,
@@ -317,80 +347,70 @@ export async function fetchAllForecast(year: number, selectedTeam: string = 'all
         monthly_days,
         daily_rate,
         status,
-        missions!inner (
+        missions (
           id,
           label,
           client_id,
           type
-        ),
-        profiles!inner (
-          id,
-          full_name,
-          team
         )
-      `);
+      `)
+      .in('consultant_id', consultantIds);
     
-    // Add team filter if applicable (not "all" and not undefined)
-    if (selectedTeam && selectedTeam !== 'all') {
-      // Use eq instead of ilike to be compatible with both text and enum types
-      query = query.eq('profiles.team', selectedTeam);
+    if (missionError) {
+      console.error('[fetchAllForecast] Error fetching missions:', missionError);
+      // Continue with empty missions instead of returning empty result
     }
     
-    const { data, error } = await query;
+    console.log(`[fetchAllForecast] Found ${missionData?.length || 0} mission_consultant records`);
     
-    if (error) {
-      console.error('[fetchAllForecast] Error fetching data:', error);
-      return { consultants: [], metrics: defaultMetrics };
-    }
-    
-    console.log(`[fetchAllForecast] Found ${data?.length || 0} mission_consultant records`);
-    
-    if (!data || data.length === 0) {
-      return { consultants: [], metrics: defaultMetrics };
-    }
-    
+    // Step 3: Build consultant map with all active consultants
     const consultantMap = new Map<string, ConsultantWithMissions>();
     
-    data.forEach(mc => {
-      // Extract profile and mission from the API response
-      const profileData = Array.isArray(mc.profiles) ? mc.profiles[0] : mc.profiles;
-      const missionData = Array.isArray(mc.missions) ? mc.missions[0] : mc.missions;
-      
-      // Skip if missing essential data
-      if (!profileData || !missionData) return;
-      
-      const formattedMission = formatMissionConsultant({
-        ...mc,
-        mission: missionData
-      }, year);
-      
-      if (!formattedMission) return;
-      
-      if (!consultantMap.has(mc.consultant_id)) {
-        consultantMap.set(mc.consultant_id, {
-          id: mc.consultant_id,
-          full_name: profileData.full_name,
-          team: profileData.team,
-          missions: [],
-          metrics: {
-            productionRate: 0,
-            billingRateExclPipe: 0,
-            billingRateInclPipe: 0,
-            workingDays: calculateWorkingDaysForYear(year)
-          }
-        });
-      }
-      
-      consultantMap.get(mc.consultant_id)!.missions.push(formattedMission);
+    // Initialize all consultants (even those without missions)
+    profiles.forEach(profile => {
+      consultantMap.set(profile.id, {
+        id: profile.id,
+        full_name: profile.full_name,
+        team: profile.team,
+        missions: [],
+        metrics: {
+          productionRate: 0,
+          billingRateExclPipe: 0,
+          billingRateInclPipe: 0,
+          workingDays: calculateWorkingDaysForYear(year)
+        }
+      });
     });
+    
+    // Step 4: Add missions to consultants
+    if (missionData && missionData.length > 0) {
+      missionData.forEach(mc => {
+        const missionObj = Array.isArray(mc.missions) ? mc.missions[0] : mc.missions;
+        
+        // Skip if missing mission data
+        if (!missionObj) return;
+        
+        const formattedMission = formatMissionConsultant({
+          ...mc,
+          mission: missionObj
+        }, year);
+        
+        if (!formattedMission) return;
+        
+        const consultant = consultantMap.get(mc.consultant_id);
+        if (consultant) {
+          consultant.missions.push(formattedMission);
+        }
+      });
+    }
     
     // Calculate metrics for each consultant
     consultantMap.forEach(consultant => {
       consultant.metrics = calculateMetrics(consultant, year);
     });
     
+    // Return ALL consultants (even those with 0 missions)
     const consultants = Array.from(consultantMap.values())
-      .filter(c => c.missions.length > 0)
       .sort((a, b) => a.full_name.localeCompare(b.full_name)); // Sort alphabetically by name
     
     return {
@@ -436,8 +456,32 @@ export async function fetchTeamForecast(managerId: string, year: number): Promis
     // Admin users can see all consultants (handled below)
   }
 
-  // Fetch all related mission consultant data
-  const { data, error } = await supabase
+  // Step 1: Fetch all active managed consultants (with or without missions)
+  // A consultant is active if departure_date is null OR departure_date >= first day of the year
+  const firstDayOfYear = `${year}-01-01`;
+  
+  const { data: profiles, error: profileError } = await supabase
+    .from('profiles')
+    .select('id, full_name, team, departure_date')
+    .in('id', managedIds)
+    .or(`departure_date.is.null,departure_date.gte.${firstDayOfYear}`);
+
+  if (profileError) {
+    console.error('[fetchTeamForecast] Error fetching profiles:', profileError);
+    return { consultants: [], metrics: defaultMetrics };
+  }
+  
+  if (!profiles || profiles.length === 0) {
+    console.log('[fetchTeamForecast] No active managed profiles found');
+    return { consultants: [], metrics: defaultMetrics };
+  }
+
+  console.log(`[fetchTeamForecast] Found ${profiles.length} active managed consultants`);
+
+  // Step 2: Fetch missions for these consultants
+  const consultantIds = profiles.map(p => p.id);
+  
+  const { data: missionData, error: missionError } = await supabase
     .from('mission_consultants')
     .select(`
       id,
@@ -446,65 +490,70 @@ export async function fetchTeamForecast(managerId: string, year: number): Promis
       monthly_days,
       daily_rate,
       status,
-      missions!inner (
+      missions (
         id,
         label,
         client_id,
         type
-      ),
-      profiles!inner (
-        id,
-        full_name,
-        team
       )
     `)
-    .in('consultant_id', managedIds);
+    .in('consultant_id', consultantIds);
 
-  if (error) throw error;
-  if (!data) return { consultants: [], metrics: defaultMetrics };
+  if (missionError) {
+    console.error('[fetchTeamForecast] Error fetching missions:', missionError);
+    // Continue with empty missions instead of returning empty result
+  }
 
+  console.log(`[fetchTeamForecast] Found ${missionData?.length || 0} mission_consultant records`);
+
+  // Step 3: Build consultant map with all active consultants
   const consultantMap = new Map<string, ConsultantWithMissions>();
   
-  data.forEach(mc => {
-    // Extract profile and mission from the API response
-    const profileData = Array.isArray(mc.profiles) ? mc.profiles[0] : mc.profiles;
-    const missionData = Array.isArray(mc.missions) ? mc.missions[0] : mc.missions;
-    
-    // Skip if missing essential data
-    if (!profileData || !missionData) return;
-    
-    const formattedMission = formatMissionConsultant({
-      ...mc,
-      mission: missionData
-    }, year);
-    
-    if (!formattedMission) return;
-
-    if (!consultantMap.has(mc.consultant_id)) {
-      consultantMap.set(mc.consultant_id, {
-        id: mc.consultant_id,
-        full_name: profileData.full_name,
-        team: profileData.team,
-        missions: [],
-        metrics: {
-          productionRate: 0,
-          billingRateExclPipe: 0,
-          billingRateInclPipe: 0,
-          workingDays: calculateWorkingDaysForYear(year)
-        }
-      });
-    }
-    
-    consultantMap.get(mc.consultant_id)!.missions.push(formattedMission);
+  // Initialize all consultants (even those without missions)
+  profiles.forEach(profile => {
+    consultantMap.set(profile.id, {
+      id: profile.id,
+      full_name: profile.full_name,
+      team: profile.team,
+      missions: [],
+      metrics: {
+        productionRate: 0,
+        billingRateExclPipe: 0,
+        billingRateInclPipe: 0,
+        workingDays: calculateWorkingDaysForYear(year)
+      }
+    });
   });
+
+  // Step 4: Add missions to consultants
+  if (missionData && missionData.length > 0) {
+    missionData.forEach(mc => {
+      const missionObj = Array.isArray(mc.missions) ? mc.missions[0] : mc.missions;
+      
+      // Skip if missing mission data
+      if (!missionObj) return;
+      
+      const formattedMission = formatMissionConsultant({
+        ...mc,
+        mission: missionObj
+      }, year);
+      
+      if (!formattedMission) return;
+
+      const consultant = consultantMap.get(mc.consultant_id);
+      if (consultant) {
+        consultant.missions.push(formattedMission);
+      }
+    });
+  }
 
   // Calculate metrics for each consultant
   consultantMap.forEach(consultant => {
     consultant.metrics = calculateMetrics(consultant, year);
   });
 
+  // Return ALL consultants (even those with 0 missions)
   const consultants = Array.from(consultantMap.values())
-    .filter(c => c.missions.length > 0)
     .sort((a, b) => a.full_name.localeCompare(b.full_name)); // Sort alphabetically by name
 
   return {
