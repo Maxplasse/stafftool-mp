@@ -140,13 +140,17 @@ export default function CRACalendar({ year, month, onDayClick, isClickable = tru
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return null;
 
+      // Calculate next month and handle year rollover
+      const nextMonth = month === 12 ? 1 : month + 1;
+      const nextYear = month === 12 ? year + 1 : year;
+
       // First get CRAs using date range
       const { data: cras } = await supabase
         .from('cra')
         .select('days_values, mission_id, mission_consultant_id')
         .eq('user_id', session.user.id)
         .gte('date', `${year}-${String(month).padStart(2, '0')}-01`)
-        .lt('date', `${year}-${String(month + 1).padStart(2, '0')}-01`);
+        .lt('date', `${nextYear}-${String(nextMonth).padStart(2, '0')}-01`);
 
       if (!cras) return null;
 

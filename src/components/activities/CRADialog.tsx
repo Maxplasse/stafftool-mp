@@ -157,6 +157,10 @@ export function CRAViewDialog({ mission, open, onOpenChange, selectedMonth, miss
       const year = selectedMonth.getFullYear();
       const month = selectedMonth.getMonth() + 1;
       
+      // Calculate next month and handle year rollover
+      const nextMonth = month === 12 ? 1 : month + 1;
+      const nextYear = month === 12 ? year + 1 : year;
+      
       // Modified query to include mission_consultant_id condition
       const query = supabase
         .from('cra')
@@ -164,7 +168,7 @@ export function CRAViewDialog({ mission, open, onOpenChange, selectedMonth, miss
         .eq('mission_id', mission.id)
         .eq('user_id', session.user.id)
         .gte('date', `${year}-${String(month).padStart(2, '0')}-01`)
-        .lt('date', `${year}-${String(month + 1).padStart(2, '0')}-01`);
+        .lt('date', `${nextYear}-${String(nextMonth).padStart(2, '0')}-01`);
       
       // Only add mission_consultant_id filter if we have it
       if (missionConsultantId) {
@@ -371,13 +375,17 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
       const year = selectedMonth.getFullYear();
       const month = selectedMonth.getMonth() + 1;
       
+      // Calculate next month and handle year rollover
+      const nextMonth = month === 12 ? 1 : month + 1;
+      const nextYear = month === 12 ? year + 1 : year;
+      
       // Get all CRAs for this month
       const { data, error } = await supabase
         .from('cra')
         .select('status')
         .eq('user_id', session.user.id)
         .gte('date', `${year}-${String(month).padStart(2, '0')}-01`)
-        .lt('date', `${year}-${String(month+1).padStart(2, '0')}-01`);
+        .lt('date', `${nextYear}-${String(nextMonth).padStart(2, '0')}-01`);
 
       if (error) {
         console.error('Error checking CRA status:', error);
@@ -404,6 +412,10 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
       const year = selectedMonth.getFullYear();
       const month = selectedMonth.getMonth() + 1;
       
+      // Calculate next month and handle year rollover
+      const nextMonth = month === 12 ? 1 : month + 1;
+      const nextYear = month === 12 ? year + 1 : year;
+      
       console.log('Fetching CRA with params:', {
         mission_id: mission.id,
         user_id: session.user.id,
@@ -419,7 +431,7 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
         .eq('mission_id', mission.id)
         .eq('user_id', session.user.id)
         .gte('date', `${year}-${String(month).padStart(2, '0')}-01`)
-        .lt('date', `${year}-${String(month + 1).padStart(2, '0')}-01`);
+        .lt('date', `${nextYear}-${String(nextMonth).padStart(2, '0')}-01`);
       
       // Add mission_consultant_id filter if available
       if (missionConsultant?.id) {
@@ -445,13 +457,17 @@ export function CRADialog({ mission, open, onOpenChange, selectedMonth, mission_
       const year = selectedMonth.getFullYear();
       const month = selectedMonth.getMonth() + 1;
 
+      // Calculate next month and handle year rollover
+      const nextMonth = month === 12 ? 1 : month + 1;
+      const nextYear = month === 12 ? year + 1 : year;
+
       // First get CRAs using date range
       const { data: cras } = await supabase
         .from('cra')
         .select('days_values, mission_id, mission_consultant_id')
         .eq('user_id', session.user.id)
         .gte('date', `${year}-${String(month).padStart(2, '0')}-01`)
-        .lt('date', `${year}-${String(month + 1).padStart(2, '0')}-01`);
+        .lt('date', `${nextYear}-${String(nextMonth).padStart(2, '0')}-01`);
 
       if (!cras) return null;
 
