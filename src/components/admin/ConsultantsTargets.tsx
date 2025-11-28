@@ -25,7 +25,7 @@ interface EditingTarget {
 }
 
 export function ConsultantsTargets() {
-  const [selectedYear, setSelectedYear] = useState<number>(2025);
+  const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
   const { data: targets, isLoading: targetsLoading, updateTarget } = useConsultantsTargets(selectedYear);
   const [teams, setTeams] = useState<Team[]>([]);
   const [teamsLoading, setTeamsLoading] = useState(true);
