@@ -24,6 +24,7 @@ import { fr } from "date-fns/locale";
 import React from "react";
 import { cn } from "@/lib/utils";
 import { toast } from "@/components/ui/use-toast";
+import { getTJM, YearlyRates } from "@/lib/rates";
 
 interface Props {
   form: UseFormReturn<MissionFormValues>;
@@ -32,7 +33,7 @@ interface Props {
 interface Profile {
   id: string;
   full_name: string;
-  tjm?: number;
+  tjm?: YearlyRates | null;
 }
 
 export function MissionConsultants({ form }: Props) {
@@ -78,7 +79,7 @@ export function MissionConsultants({ form }: Props) {
     roleUsers.map(profile => ({
       id: profile.id,
       full_name: profile.full_name || 'Utilisateur sans nom',
-      tjm: profile.tjm || 0
+      tjm: profile.tjm as YearlyRates | null
     })),
     [roleUsers]
   );
@@ -112,8 +113,11 @@ export function MissionConsultants({ form }: Props) {
   const addConsultant = (consultantId: string) => {
     if (!selectedConsultants.includes(consultantId)) {
       const consultant = profiles.find(c => c.id === consultantId);
+      // Get TJM for the mission's start year
+      const missionYear = startDate.getFullYear().toString();
+      const tjmForYear = getTJM(consultant?.tjm, missionYear);
       form.setValue('consultants', [...selectedConsultants, consultantId]);
-      form.setValue(`consultant_tjm.${consultantId}`, consultant?.tjm || 0);
+      form.setValue(`consultant_tjm.${consultantId}`, tjmForYear);
       
       // Ajouter uniquement le premier mois de la mission
       const monthlyDays = [

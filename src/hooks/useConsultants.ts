@@ -1,5 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { YearlyRates } from "@/lib/rates";
+
+export interface Consultant {
+  id: string;
+  full_name: string | null;
+  tjm: YearlyRates | null;
+  cjm: YearlyRates | null;
+  user_roles: { role: string }[] | null;
+}
 
 export function useConsultants() {
   return useQuery({
@@ -24,7 +33,7 @@ export function useConsultants() {
       console.log('Consultants error:', error);
 
       if (error) throw error;
-      return data;
+      return data as Consultant[];
     }
   });
-} 
+}

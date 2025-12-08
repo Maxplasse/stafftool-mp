@@ -21,12 +21,13 @@ import { Button } from "@/components/ui/button";
 import { Download } from "lucide-react";
 import { ChevronUp, ChevronDown } from "lucide-react";
 import * as XLSX from "xlsx";
+import { getCJM, getYearFromMonth, YearlyRates } from "@/lib/rates";
 
 interface MissionConsultant {
   consultant: {
     id: string;
     team: string;
-    cjm: number;
+    cjm: YearlyRates | null;
     first_name?: string;
     last_name?: string;
   };
@@ -180,9 +181,15 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         const consultantCosts = mission.mission_consultants.map((mc:any) => {
           const monthlyDays = mc.monthly_days || [];
           const totalDays = monthlyDays.reduce((sum, md) => sum + (md.days || 0), 0);
+          // Calculate cost per month to use the correct yearly CJM
+          const cost = monthlyDays.reduce((sum, md) => {
+            const year = getYearFromMonth(md.month);
+            const cjm = getCJM(mc.consultant.cjm, year);
+            return sum + ((md.days || 0) * cjm);
+          }, 0);
           return {
             days: totalDays,
-            cost: totalDays * (mc.consultant.cjm || 0)
+            cost
           };
         });
 
@@ -530,9 +537,15 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         const consultantCosts = mission.mission_consultants.map((mc:any) => {
           const monthlyDays = mc.monthly_days || [];
           const totalDays = monthlyDays.reduce((sum, md) => sum + (md.days || 0), 0);
+          // Calculate cost per month to use the correct yearly CJM
+          const cost = monthlyDays.reduce((sum, md) => {
+            const year = getYearFromMonth(md.month);
+            const cjm = getCJM(mc.consultant.cjm, year);
+            return sum + ((md.days || 0) * cjm);
+          }, 0);
           return {
             days: totalDays,
-            cost: totalDays * (mc.consultant.cjm || 0)
+            cost
           };
         });
 
@@ -664,7 +677,8 @@ export function AnalysesTable({ selectedYear, selectedMonth, selectedTeam, searc
         .map((mc: any) => {
           const consultant = mc.consultant;
           const monthlyDays = mc.monthly_days || [];
-          const cjm = consultant.cjm || 0;
+          // Get CJM for the selected year
+          const cjm = getCJM(consultant.cjm, selectedYear?.toString());
           const consultantId = consultant.id;
           
           // Calculate planned days from monthly_days

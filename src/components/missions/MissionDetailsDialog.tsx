@@ -89,6 +89,7 @@ import { cn } from "@/lib/utils";
 import { format, parse } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import axios from 'axios';
+import { getCJM, getTJM, getYearFromMonth, YearlyRates, getCurrentYear } from "@/lib/rates";
 
 // Add the Ollama chat function
 export async function chatWithOllama(prompt: string): Promise<string> {
@@ -169,7 +170,7 @@ interface MissionConsultant {
   consultant: {
     id: string;
     full_name: string;
-    tjm: number;
+    tjm: YearlyRates | null;
   };
   allocations: {
     month: string;
@@ -223,7 +224,7 @@ interface MissionConsultantData {
     id: string;
     full_name: string;
     email: string;
-    cjm?: number;
+    cjm?: YearlyRates | null;
   };
 }
 
@@ -243,15 +244,18 @@ interface MonthlyAllocation {
 
 // Add this new component for TJM input
 const ConsultantTJMDialog = ({ 
-  consultant, 
+  consultant,
+  missionYear,
   onConfirm, 
   onCancel 
 }: { 
-  consultant: { id: string; full_name: string; tjm: number }; 
+  consultant: { id: string; full_name: string; tjm: YearlyRates | null }; 
+  missionYear: string;
   onConfirm: (tjm: number) => void;
   onCancel: () => void;
 }) => {
-  const [tjm, setTjm] = useState(consultant.tjm);
+  const profileTjm = getTJM(consultant.tjm, missionYear);
+  const [tjm, setTjm] = useState(profileTjm);
 
   return (
     <div className="space-y-4 p-4">
@@ -259,13 +263,13 @@ const ConsultantTJMDialog = ({
         <Label>TJM pour {consultant.full_name}</Label>
         <div className="space-y-1">
           <div className="text-sm text-muted-foreground">
-            TJM du profil: {consultant.tjm}€
+            TJM du profil ({missionYear}): {profileTjm}€
           </div>
           <Input
             type="number"
             value={tjm}
             onChange={(e) => {
-              const value = e.target.value === '' ? consultant.tjm : Number(e.target.value);
+              const value = e.target.value === '' ? profileTjm : Number(e.target.value);
               setTjm(value);
             }}
             placeholder="TJM pour cette mission"
@@ -348,7 +352,7 @@ export function MissionDetailsDialog({
   const [availableConsultants, setAvailableConsultants] = useState<Array<{
     id: string;
     full_name: string;
-    tjm: number;
+    tjm: YearlyRates | null;
   }>>([]);
   const [isSendingFeedback, setIsSendingFeedback] = useState(false);
   const [aiResponse, setAiResponse] = useState<{
@@ -487,7 +491,7 @@ export function MissionDetailsDialog({
           .map(c => ({
             id: c.id,
             full_name: c.full_name,
-            tjm: c.tjm || 800
+            tjm: c.tjm as YearlyRates | null
           }));
         console.log('Available consultants after filtering:', available);
         
@@ -631,14 +635,18 @@ export function MissionDetailsDialog({
       }
 
       // Upsert all current consultants
-      const consultantData = (mission.consultants || []).map(({ consultant, allocations }) => ({
-        mission_id: mission.id,
-        consultant_id: consultant.id,
-        monthly_days: allocations,
-        daily_rate: consultant.tjm,
-        revenue: allocations.reduce((total, curr) => total + (curr.days * consultant.tjm), 0),
-        validated: false
-      }));
+      const missionYear = mission.start_date ? mission.start_date.substring(0, 4) : getCurrentYear();
+      const consultantData = (mission.consultants || []).map(({ consultant, allocations }) => {
+        const tjmForYear = getTJM(consultant.tjm, missionYear);
+        return {
+          mission_id: mission.id,
+          consultant_id: consultant.id,
+          monthly_days: allocations,
+          daily_rate: tjmForYear,
+          revenue: allocations.reduce((total, curr) => total + (curr.days * tjmForYear), 0),
+          validated: false
+        };
+      });
 
       console.log('Consultant data to upsert:', consultantData);
 
@@ -686,9 +694,11 @@ export function MissionDetailsDialog({
     const monthlyDays = consultant.allocations || [];
     const updatedDays = monthlyDays.filter(md => md.month !== month);
     
-    // Calculate new revenue
+    // Calculate new revenue using TJM for the mission year
+    const missionYear = mission.start_date ? mission.start_date.substring(0, 4) : getCurrentYear();
+    const tjmForYear = getTJM(consultant.consultant.tjm, missionYear);
     const totalDays = updatedDays.reduce((sum, m) => sum + (m.days || 0), 0);
-    const revenue = totalDays * (consultant.consultant.tjm || 0);
+    const revenue = totalDays * tjmForYear;
 
     const { error } = await supabase
       .from('mission_consultants')
@@ -1535,7 +1545,7 @@ export function MissionDetailsDialog({
     const [selectedConsultant, setSelectedConsultant] = useState<{
       id: string;
       full_name: string;
-      tjm: number;
+      tjm: YearlyRates | null;
     } | null>(null);
     const [consultantOpen, setConsultantOpen] = useState(false);
     const [consultantSearch, setConsultantSearch] = useState("");
@@ -1779,9 +1789,14 @@ export function MissionDetailsDialog({
 
       // Calculate consultant cost
       const consultantCost = consultants?.reduce((sum, mc) => {
-        const totalDays = mc.monthly_days?.reduce((days, m) => days + (m.days || 0), 0) || 0;
         const consultant = Array.isArray(mc.consultant) ? mc.consultant[0] : mc.consultant;
-        return sum + (totalDays * (consultant?.cjm || 0));
+        // Calculate cost per month to use the correct yearly CJM
+        const cost = mc.monthly_days?.reduce((monthCost, m) => {
+          const year = getYearFromMonth(m.month);
+          const cjm = getCJM(consultant?.cjm as YearlyRates | null, year);
+          return monthCost + ((m.days || 0) * cjm);
+        }, 0) || 0;
+        return sum + cost;
       }, 0) || 0;
 
       // Update mission with new budgets and cost
@@ -2007,6 +2022,7 @@ export function MissionDetailsDialog({
                   <DialogTitle>Définir le TJM</DialogTitle>
                   <ConsultantTJMDialog
                     consultant={selectedConsultant}
+                    missionYear={mission.start_date ? mission.start_date.substring(0, 4) : getCurrentYear()}
                     onConfirm={handleConfirmTJM}
                     onCancel={() => setSelectedConsultant(null)}
                   />
@@ -2067,7 +2083,7 @@ export function MissionDetailsDialog({
 
       return (data || []).map(item => ({
         ...item,
-        consultant: item.consultant || { id: '', full_name: '', email: '', cjm: 0 }
+        consultant: item.consultant || { id: '', full_name: '', email: '', cjm: null }
       })) as MissionConsultantData[];
     },
     enabled: activeTab === 'profitability' || activeTab === 'financial' // Enable for both profitability and financial tabs
@@ -2107,14 +2123,20 @@ export function MissionDetailsDialog({
     return consultants.reduce((total, mc) => {
       if (month === "all") {
         // Sum up all months using CJM (default to 0 if not set)
-        return total + (mc.monthly_days?.reduce((monthTotal, m) => 
-          monthTotal + (m.days * (mc.consultant.cjm || 0)), 0) || 0);
+        // Use the year from each month to get the correct CJM
+        return total + (mc.monthly_days?.reduce((monthTotal, m) => {
+          const year = getYearFromMonth(m.month);
+          const cjm = getCJM(mc.consultant.cjm, year);
+          return monthTotal + (m.days * cjm);
+        }, 0) || 0);
       }
       
       // Single month calculation
       const monthData = mc.monthly_days?.find(m => m.month === month);
       if (!monthData) return total;
-      return total + (monthData.days * (mc.consultant.cjm || 0));
+      const year = getYearFromMonth(month);
+      const cjm = getCJM(mc.consultant.cjm, year);
+      return total + (monthData.days * cjm);
     }, 0);
   };
 
@@ -2584,8 +2606,9 @@ export function MissionDetailsDialog({
               return total;
             }
             
-            // Use CJM (internal cost) for cost calculation
-            const cjm = consultant.cjm || 0;
+            // Use CJM (internal cost) for cost calculation - get year from CRA date
+            const craYear = cra.date ? cra.date.substring(0, 4) : getCurrentYear();
+            const cjm = getCJM(consultant.cjm as YearlyRates | null, craYear);
             
             // Extract total days from the CRA
             let totalDays = 0;
@@ -2719,8 +2742,9 @@ export function MissionDetailsDialog({
             const consultant = consultantsWithCjm.find(c => c.id === missionConsultant.consultant_id);
             if (!consultant) return total;
             
-            // Use CJM (internal cost) for cost calculation
-            const cjm = consultant.cjm || 0;
+            // Use CJM (internal cost) for cost calculation - get year from CRA date
+            const craYear = cra.date ? cra.date.substring(0, 4) : getCurrentYear();
+            const cjm = getCJM(consultant.cjm as YearlyRates | null, craYear);
             
             // Extract total days from the CRA
             let totalDays = 0;
@@ -2851,8 +2875,9 @@ export function MissionDetailsDialog({
             const consultant = consultantsWithCjm.find(c => c.id === missionConsultant.consultant_id);
             if (!consultant) return total;
             
-            // Use CJM (internal cost) for cost calculation
-            const cjm = consultant.cjm || 0;
+            // Use CJM (internal cost) for cost calculation - get year from CRA date
+            const craYear = cra.date ? cra.date.substring(0, 4) : getCurrentYear();
+            const cjm = getCJM(consultant.cjm as YearlyRates | null, craYear);
             
             // Extract total days from the CRA
             let totalDays = 0;
@@ -2985,8 +3010,9 @@ export function MissionDetailsDialog({
             const consultant = consultantsWithCjm.find(c => c.id === missionConsultant.consultant_id);
             if (!consultant) return total;
             
-            // Use CJM (internal cost) for cost calculation
-            const cjm = consultant.cjm || 0;
+            // Use CJM (internal cost) for cost calculation - get year from CRA date
+            const craYear = cra.date ? cra.date.substring(0, 4) : getCurrentYear();
+            const cjm = getCJM(consultant.cjm as YearlyRates | null, craYear);
             
             // Extract total days from the CRA
             let totalDays = 0;
