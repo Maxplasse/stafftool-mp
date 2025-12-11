@@ -637,27 +637,27 @@ export default function ExpenseDetail() {
               <tbody>
                 {expenseLines.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="text-center text-muted-foreground py-8">Aucune ligne de frais</td>
+                    <td colSpan={8} className="text-center text-muted-foreground py-8">Aucune ligne de frais</td>
                   </tr>
                 ) : (
                   expenseLines.map((line) => (
                     <tr key={line.id} className="border-b last:border-0">
-                      <td>{line.category}</td>
-                      <td>{line.date}</td>
-                      <td>{line.supplier}</td>
-                      <td>{line.amount_before_tax?.toFixed(2)} €</td>
-                      <td>{line.tax?.toFixed(2)} €</td>
-                      <td className="font-semibold">{line.total_amount?.toFixed(2)} €</td>
-                      <td>
+                      <td className="p-2 text-left">{line.category}</td>
+                      <td className="p-2 text-left">{line.date}</td>
+                      <td className="p-2 text-left">{line.supplier}</td>
+                      <td className="p-2 text-right">{line.amount_before_tax?.toFixed(2)} €</td>
+                      <td className="p-2 text-right">{line.tax?.toFixed(2)} €</td>
+                      <td className="p-2 text-right font-semibold">{line.total_amount?.toFixed(2)} €</td>
+                      <td className="p-2 text-center">
                         {line.receipt_url ? (
-                          <a href={line.receipt_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-blue-600 hover:underline">
+                          <a href={line.receipt_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-blue-600 hover:underline">
                             <FileText className="h-4 w-4" /> Voir
                           </a>
                         ) : (
                           <span className="text-muted-foreground">-</span>
                         )}
                       </td>
-                      <td className="flex gap-2 items-center">
+                      <td className="p-2 text-center flex gap-2 items-center justify-center">
                         <Button
                           variant="ghost"
                           size="icon"
