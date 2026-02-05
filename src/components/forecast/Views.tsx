@@ -49,7 +49,67 @@ interface Absence {
   days_count: number;
   status: string;
   dates_list: string[];
-  dates_with_values?: { date: string; days: number }[];
+  dates_with_values?: { date: string; days: number }[] | Record<string, number> | string;
+}
+
+/** Compute absence days for a given period from one absence record. Handles array, object and string formats for dates_with_values. */
+function getAbsenceDaysInPeriod(
+  absence: { dates_with_values?: any; days_count?: number; start_date?: string; end_date?: string },
+  year: number,
+  selectedMonth: number
+): number {
+  const monthStr = selectedMonth > 0 ? `${year}-${String(selectedMonth).padStart(2, "0")}` : null;
+  let total = 0;
+
+  if (absence.dates_with_values != null && absence.dates_with_values !== "") {
+    try {
+      let list: Array<{ date: string; days?: number }> | Record<string, number> =
+        typeof absence.dates_with_values === "string"
+          ? JSON.parse(absence.dates_with_values)
+          : absence.dates_with_values;
+
+      if (Array.isArray(list)) {
+        list.forEach((item: { date?: string; days?: number }) => {
+          const date = item?.date;
+          if (!date) return;
+          const dateNorm = date.split("T")[0];
+          if (monthStr ? dateNorm.startsWith(monthStr) : dateNorm.startsWith(String(year))) {
+            total += parseFloat(String(item?.days ?? 0)) || 0;
+          }
+        });
+      } else if (list && typeof list === "object" && !Array.isArray(list)) {
+        Object.entries(list).forEach(([dateStr, days]) => {
+          const dateNorm = dateStr.split("T")[0];
+          if (monthStr ? dateNorm.startsWith(monthStr) : dateNorm.startsWith(String(year))) {
+            total += parseFloat(String(days)) || 0;
+          }
+        });
+      }
+    } catch (_) {
+      /* fallback below */
+    }
+  }
+
+  if (total > 0) return total;
+
+  const startDate = absence.start_date ? new Date(absence.start_date) : null;
+  const endDate = absence.end_date ? new Date(absence.end_date) : null;
+  if (!startDate || !endDate) return 0;
+
+  if (selectedMonth > 0) {
+    const monthStart = new Date(year, selectedMonth - 1, 1);
+    const monthEnd = new Date(year, selectedMonth, 0);
+    if (startDate <= monthEnd && endDate >= monthStart) {
+      return parseFloat(String(absence.days_count)) || 0;
+    }
+    return 0;
+  }
+  const yearStart = new Date(year, 0, 1);
+  const yearEnd = new Date(year, 11, 31);
+  if (startDate <= yearEnd && endDate >= yearStart) {
+    return parseFloat(String(absence.days_count)) || 0;
+  }
+  return 0;
 }
 
 interface ForecastViewProps {
@@ -1426,80 +1486,44 @@ export function TeamForecastView({
         }
       }
       
-      // FIRST fetch absences data for all consultants
+      // FIRST fetch absences data for all consultants (filter by user_id for clarity and ID consistency)
+      const consultantIds = data.consultants.map(c => c.id);
+      const consultantsByStringIdLower = new Map<string, typeof data.consultants[0]>();
+      data.consultants.forEach(c => {
+        consultantsByStringIdLower.set(c.id.toString().toLowerCase(), c);
+      });
+
       try {
         const { data: absencesData, error } = await supabase
           .from('absences')
           .select('user_id, days_count, dates_with_values, start_date, end_date')
-          .eq('status', 'approved');
-        
+          .eq('status', 'approved')
+          .in('user_id', consultantIds);
+
         if (error) throw error;
-        
-        // Group absences by consultant ID
-        const absencesByConsultant = new Map();
-        
+
+        // Group absences by consultant ID (normalize UUID to lowercase for reliable matching)
+        const absencesByConsultant = new Map<string, Array<{ user_id?: string; days_count?: number; dates_with_values?: any; start_date?: string; end_date?: string }>>();
+
         (absencesData || []).forEach(absence => {
           if (!absence.user_id) return;
-          
-          const userId = absence.user_id.toString();
-          
-          if (!consultantsByStringId.has(userId)) return;
-          
+          const userId = (absence.user_id as string).toString().toLowerCase();
+          if (!consultantsByStringIdLower.has(userId)) return;
           if (!absencesByConsultant.has(userId)) {
             absencesByConsultant.set(userId, []);
           }
-          
-          absencesByConsultant.get(userId).push(absence);
+          absencesByConsultant.get(userId)!.push(absence);
         });
-        
-        // Calculate total absence days for each consultant
+
+        // Calculate total absence days for each consultant using helper (handles all dates_with_values formats)
         data.consultants.forEach(consultant => {
           const consultantId = consultant.id.toString();
-          const consultantAbsences = absencesByConsultant.get(consultantId) || [];
+          const keyLower = consultantId.toLowerCase();
+          const consultantAbsences = absencesByConsultant.get(keyLower) || [];
           let totalAbsenceDays = 0;
-          
           consultantAbsences.forEach(absence => {
-            // Use dates_with_values if available for more accurate counting
-            if (absence.dates_with_values?.length) {
-              absence.dates_with_values.forEach(item => {
-                // Apply month/year filter
-                if (selectedMonth > 0) {
-                  const monthStr = `${year}-${String(selectedMonth).padStart(2, '0')}`;
-                  if (item.date.startsWith(monthStr)) {
-                    totalAbsenceDays += parseFloat(item.days.toString()) || 0;
-                  }
-                } else if (item.date.startsWith(`${year}`)) {
-                  totalAbsenceDays += parseFloat(item.days.toString()) || 0;
-                }
-              });
-            } else {
-              // Fallback to days_count if dates_with_values not available
-              const startDate = new Date(absence.start_date);
-              const endDate = new Date(absence.end_date);
-              
-              // Check if the absence period overlaps with our selected time period
-              if (selectedMonth > 0) {
-                // For specific month
-                const monthStart = new Date(year, selectedMonth - 1, 1);
-                const monthEnd = new Date(year, selectedMonth, 0);
-                
-                if (startDate <= monthEnd && endDate >= monthStart) {
-                  // Calculate overlap
-                  totalAbsenceDays += absence.days_count || 0;
-                }
-              } else {
-                // For whole year
-                const yearStart = new Date(year, 0, 1);
-                const yearEnd = new Date(year, 11, 31);
-                
-                if (startDate <= yearEnd && endDate >= yearStart) {
-                  totalAbsenceDays += absence.days_count || 0;
-                }
-              }
-            }
+            totalAbsenceDays += getAbsenceDaysInPeriod(absence, year, selectedMonth);
           });
-          
-          // Store the total
           absenceDays[consultantId] = totalAbsenceDays;
         });
         
